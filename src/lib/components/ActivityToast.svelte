@@ -1,0 +1,49 @@
+<script lang="ts">
+	import { activityToast } from '$lib/stores/activityToast';
+
+	const HIDE_DELAY_MS = 2500;
+
+	let visible = $state(false);
+	let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+	$effect(() => {
+		const current = $activityToast;
+		if (hideTimer !== null) {
+			clearTimeout(hideTimer);
+			hideTimer = null;
+		}
+
+		if (!current) {
+			visible = false;
+			return;
+		}
+
+		visible = true;
+		const timer = setTimeout(() => {
+			visible = false;
+			hideTimer = null;
+		}, HIDE_DELAY_MS);
+		hideTimer = timer;
+
+		return () => {
+			clearTimeout(timer);
+			if (hideTimer === timer) hideTimer = null;
+		};
+	});
+</script>
+
+<div
+	class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[56] w-max max-w-[calc(100vw-2rem)] min-[720px]:bottom-6 transition-opacity duration-200 {visible
+		? 'opacity-100'
+		: 'opacity-0'} pointer-events-none"
+	aria-live="polite"
+	role="status"
+>
+	{#if visible && $activityToast}
+		<div
+			class="paper-card paper-btn bg-[#FFFDF8] px-4 py-2.5 text-xs font-extrabold text-gray-900 shadow-[3px_3px_0_#1f2937]"
+		>
+			{$activityToast.message}
+		</div>
+	{/if}
+</div>

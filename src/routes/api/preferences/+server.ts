@@ -1,11 +1,12 @@
 import { json, error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { parsePatch } from '$lib/preferences';
+import { fromUserRow, parsePatch } from '$lib/preferences';
+import { updateCachedSessionUser } from '$lib/server/auth';
 import { getDb } from '$lib/server/db';
 import { users } from '$lib/server/db/schema';
 
-export const PATCH: RequestHandler = async ({ locals, request }) => {
+export const PATCH: RequestHandler = async ({ locals, request, cookies, url }) => {
 	if (!locals.user) throw error(401, 'Unauthorized');
 
 	const parsed = parsePatch(await request.json().catch(() => null));
@@ -25,6 +26,13 @@ export const PATCH: RequestHandler = async ({ locals, request }) => {
 		.update(users)
 		.set(updates as Partial<typeof users.$inferInsert>)
 		.where(eq(users.id, locals.user.id));
+
+	updateCachedSessionUser(
+		locals.sessionToken,
+		cookies,
+		url?.protocol === 'https:',
+		{ ...locals.user, ...fromUserRow({ ...locals.user, ...parsed.patch }) }
+	);
 
 	return json({ ok: true });
 };

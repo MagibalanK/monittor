@@ -7,6 +7,7 @@
 		LogOut,
 		SlidersHorizontal,
 		User as UserIcon,
+		ArrowDownToLine,
 	} from "lucide-svelte";
 	import type { AuthUser, SemesterDTO } from "$lib/types";
 	import { clientPreferences } from "$lib/preferences/client";
@@ -24,6 +25,7 @@
 		onOpenPreferences,
 		onOpenSemesters,
 		onOpenNewCourse,
+		onOpenImportCourses,
 	}: {
 		user: AuthUser;
 		activeSemester: SemesterDTO | null;
@@ -36,6 +38,7 @@
 		onOpenPreferences: () => void;
 		onOpenSemesters: () => void;
 		onOpenNewCourse: () => void;
+		onOpenImportCourses: () => void;
 	} = $props();
 
 	let menuOpen = $state(false);
@@ -176,6 +179,20 @@
 						>
 							<BookPlus class="w-4 h-4 text-emerald-700" />
 							Add Course
+						</button>
+					{/if}
+
+					{#if activeSemester}
+						<button
+							type="button"
+							onclick={() => {
+								menuOpen = false;
+								onOpenImportCourses();
+							}}
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-[#EFF6FF] transition-colors text-left"
+						>
+							<ArrowDownToLine class="w-4 h-4 text-blue-700" />
+							Import Courses
 						</button>
 					{/if}
 

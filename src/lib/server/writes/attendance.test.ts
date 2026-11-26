@@ -50,7 +50,7 @@ describe('Attendance writes', () => {
 				ctx(db.executor)
 			)
 		).rejects.toMatchObject({ code: 'invalid' });
-		expect(db.inserts).toHaveLength(0);
+		expect(db.executions).toHaveLength(0);
 	});
 
 	it('rejects a Schedule that belongs to another user', async () => {
@@ -63,11 +63,12 @@ describe('Attendance writes', () => {
 				ctx(db.executor)
 			)
 		).rejects.toMatchObject({ code: 'forbidden' });
-		expect(db.inserts).toHaveLength(0);
-		expect(db.updates).toHaveLength(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('WHERE owner_id =');
+		expect(db.executions[0].sql).toContain('FROM authorized');
 	});
 
-	it('sets a status and resurrects a soft-deleted Attendance record', async () => {
+	it('sets a status and resurrects a soft-deleted Attendance record in one CTE', async () => {
 		const db = createFakeExecutor({ joinedRows: { classSchedules: [joinedSchedule()] } });
 		const { record } = await AttendanceWrites.set(
 			{ scheduleId: SCHED, date: DATE, status: 'ATTENDED' },
@@ -75,23 +76,28 @@ describe('Attendance writes', () => {
 		);
 
 		expect(record.date).toBe(DATE);
-		expect(db.inserts[0].values).toMatchObject({
-			courseId: COURSE,
-			scheduleId: SCHED,
-			status: 'ATTENDED',
-			deletedAt: null
-		});
-		expect(db.inserts[0].values.updatedAt).toBeInstanceOf(Date);
-		expect(db.params(db.inserts[0].conflict?.where)).toContain(COURSE);
+		expect(record.courseId).toBe(COURSE);
+		expect(record.status).toBe('ATTENDED');
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		const [{ sql, params }] = db.executions;
+		expect(sql).toContain('INSERT INTO attendance_records');
+		expect(sql).toContain('deleted_at = NULL');
+		expect(sql).toContain('WHERE attendance_records.course_id IN (SELECT course_id FROM authorized)');
+		expect(params).toEqual(expect.arrayContaining([SCHED, USER, DATE, 'ATTENDED']));
 	});
 
-	it('clears Attendance with both soft-delete timestamps', async () => {
+	it('clears Attendance with both soft-delete timestamps in one CTE', async () => {
 		const db = createFakeExecutor({ joinedRows: { classSchedules: [joinedSchedule()] } });
 		await AttendanceWrites.clear({ scheduleId: SCHED, date: DATE }, ctx(db.executor));
 
-		expect(db.updates[0].values.deletedAt).toBeInstanceOf(Date);
-		expect(db.updates[0].values.updatedAt).toBeInstanceOf(Date);
-		expect(db.params(db.updates[0].where)).toEqual(expect.arrayContaining([COURSE, SCHED, DATE]));
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		const [{ sql, params }] = db.executions;
+		expect(sql).toContain('UPDATE attendance_records');
+		expect(sql).toContain('deleted_at =');
+		expect(sql).toContain('updated_at =');
+		expect(params).toEqual(expect.arrayContaining([SCHED, USER, DATE]));
 	});
 
 	it('rejects a reschedule onto the same date or outside the Semester', async () => {
@@ -102,34 +108,34 @@ describe('Attendance writes', () => {
 				ctx(db.executor)
 			)
 		).rejects.toMatchObject({ code: 'invalid' });
+		expect(db.executions).toHaveLength(0);
 		await expect(
 			AttendanceWrites.reschedule(
 				{ scheduleId: SCHED, sourceDate: DATE, targetDate: '2027-02-01' },
 				ctx(db.executor)
 			)
 		).rejects.toMatchObject({ code: 'invalid' });
-		expect(db.transactions).toBe(0);
-		expect(db.inserts).toHaveLength(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('target_date' in db.executions[0] ? '' : 'start_date');
 	});
 
-	it('cancels the source and creates the AD_HOC slot in one transaction', async () => {
+	it('cancels the source and creates the AD_HOC slot in one atomic CTE', async () => {
 		const db = createFakeExecutor({ joinedRows: { classSchedules: [joinedSchedule()] } });
 		const result = await AttendanceWrites.reschedule(
 			{ compScheduleId: COMP, scheduleId: SCHED, sourceDate: DATE, targetDate: TARGET },
 			ctx(db.executor)
 		);
 
-		expect(db.transactions).toBe(1);
-		expect(db.inserts[0].table).toBe('attendanceRecords');
-		expect(db.inserts[0].values).toMatchObject({
-			courseId: COURSE,
-			scheduleId: SCHED,
-			date: DATE,
-			status: 'CANCELLED'
-		});
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		const [{ sql, params }] = db.executions;
+		expect(sql).toContain('INSERT INTO attendance_records');
+		expect(sql).toContain("'CANCELLED'::attendance_status");
+		expect(sql).toContain('INSERT INTO class_schedules');
+		expect(sql).toContain("'AD_HOC'::schedule_type");
+		expect(params).toEqual(expect.arrayContaining([SCHED, USER, TARGET, DATE, COMP]));
 		expect(result.cancelledRecord.status).toBe('CANCELLED');
-		expect(db.inserts[1].table).toBe('classSchedules');
-		expect(db.inserts[1].values).toMatchObject({
+		expect(result.compSchedule).toMatchObject({
 			id: COMP,
 			courseId: COURSE,
 			scheduleType: 'AD_HOC',
@@ -137,7 +143,6 @@ describe('Attendance writes', () => {
 			startTime: '09:00',
 			endTime: '10:00'
 		});
-		expect(result.compSchedule.id).toBe(COMP);
 	});
 
 	it('scopes conflict updates in the Activities plan primitive to owned Courses', async () => {

@@ -1,12 +1,12 @@
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { classSchedules, courses, semesters, type ClassScheduleRow } from '$lib/server/db/schema';
 import type { ScheduleSlotDTO } from '$lib/types';
 import type { DayOfWeek } from '$lib/utils/calculations';
 import { isValidIsoDate } from '$lib/utils/dates';
 import { isValidUuid } from '$lib/utils/ids';
-import { forbidden, invalid } from './errors';
-import { requireOwnedCourse, requireOwnedSchedule } from './ownership';
-import { executorFor, type Executor, type WriteContext } from './shared';
+import { logActivityCte, validateActivityId } from './activity';
+import { forbidden, invalid, notFound } from './errors';
+import { assertFoundOwner, executeCte, executorFor, type Executor, type WriteContext } from './shared';
 
 export interface AdHocInput {
 	id?: unknown;
@@ -28,34 +28,23 @@ export interface RepeatingInput {
 	endTime: string | null;
 }
 
+type RepeatingRow = typeof classSchedules.$inferInsert;
+
 function requireTime(value: unknown): string | null {
 	return typeof value === 'string' ? value : null;
 }
 
-/** The single AD_HOC insert used by both the route and the reschedule transaction. */
-export async function insertAdHoc(
-	executor: Executor,
-	values: {
-		id?: string;
-		courseId: string;
-		specificDate: string;
-		startTime?: string | null;
-		endTime?: string | null;
-	}
-): Promise<ClassScheduleRow> {
-	const [schedule] = await executor
-		.insert(classSchedules)
-		.values({
-			...(values.id ? { id: values.id } : {}),
-			courseId: values.courseId,
-			scheduleType: 'AD_HOC',
-			day: null,
-			specificDate: values.specificDate,
-			startTime: values.startTime ?? null,
-			endTime: values.endTime ?? null
-		})
-		.returning();
-	return schedule;
+/** Pure row builder shared by single inserts and the batch import; ids are caller-supplied. */
+export function repeatingScheduleRows(courseId: string, items: readonly RepeatingInput[]): RepeatingRow[] {
+	return items.map((item) => ({
+		...(item.id ? { id: item.id } : {}),
+		courseId,
+		scheduleType: 'REPEATING' as const,
+		day: item.day,
+		specificDate: null,
+		startTime: item.startTime ?? null,
+		endTime: item.endTime ?? null
+	}));
 }
 
 export const ScheduleWrites = {
@@ -64,36 +53,136 @@ export const ScheduleWrites = {
 		if (typeof input.courseId !== 'string' || !input.courseId) {
 			throw invalid('courseId is required.');
 		}
+		if (!isValidUuid(input.courseId)) throw notFound('Course not found');
 		if (typeof input.specificDate !== 'string' || !isValidIsoDate(input.specificDate)) {
 			throw invalid('A calendar-valid YYYY-MM-DD specificDate is required.');
 		}
+		validateActivityId(ctx.activity);
 
-		const owned = await requireOwnedCourse(ctx.userId, input.courseId, executor);
-		const { startDate, endDate } = owned.semester;
-		if (input.specificDate < startDate || input.specificDate > endDate) {
+		const scheduleId = isValidUuid(input.id) ? input.id : null;
+		const specificDate = input.specificDate;
+		const startTime = requireTime(input.startTime);
+		const endTime = requireTime(input.endTime);
+
+		const [row] = await executeCte<{
+			owner_id: string | null;
+			start_date: string | null;
+			end_date: string | null;
+			schedule: {
+				id: string;
+				course_id: string;
+				schedule_type: 'REPEATING' | 'AD_HOC';
+				day: ClassScheduleRow['day'];
+				specific_date: string | null;
+				start_time: string | null;
+				end_time: string | null;
+			} | null;
+		}>(
+			executor,
+			sql`
+				WITH target AS (
+					SELECT c.id AS course_id, s.user_id AS owner_id, s.start_date, s.end_date
+					FROM courses c
+					INNER JOIN semesters s ON c.semester_id = s.id
+					WHERE c.id = ${input.courseId}::uuid
+						AND c.deleted_at IS NULL
+						AND s.deleted_at IS NULL
+					LIMIT 1
+				),
+				authorized AS (
+					SELECT course_id FROM target
+					WHERE owner_id = ${ctx.userId}::uuid
+						AND ${specificDate}::date >= start_date
+						AND ${specificDate}::date <= end_date
+				),
+				ins_schedule AS (
+					INSERT INTO class_schedules (id, course_id, schedule_type, day, specific_date, start_time, end_time)
+					SELECT
+						COALESCE(${scheduleId}::uuid, gen_random_uuid()),
+						course_id,
+						'AD_HOC'::schedule_type,
+						NULL,
+						${specificDate}::date,
+						NULLIF(${startTime}, '')::time,
+						NULLIF(${endTime}, '')::time
+					FROM authorized
+					RETURNING id, course_id, schedule_type, day, specific_date, start_time, end_time
+				),
+				logged AS (${logActivityCte(ctx, 'authorized')})
+				SELECT
+					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT start_date FROM target) AS start_date,
+					(SELECT end_date FROM target) AS end_date,
+					(SELECT row_to_json(ins_schedule.*) FROM ins_schedule) AS schedule
+			`
+		);
+
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Course');
+		if (specificDate < row!.start_date! || specificDate > row!.end_date!) {
 			throw invalid('specificDate must be inside its Semester.');
 		}
 
-		const schedule = await insertAdHoc(executor, {
-			...(isValidUuid(input.id) ? { id: input.id } : {}),
-			courseId: owned.course.id,
-			specificDate: input.specificDate,
-			startTime: requireTime(input.startTime),
-			endTime: requireTime(input.endTime)
-		});
-		return { schedule };
+		const s = row!.schedule!;
+		return {
+			schedule: {
+				id: s.id,
+				courseId: s.course_id,
+				scheduleType: s.schedule_type,
+				day: s.day,
+				specificDate: s.specific_date,
+				startTime: s.start_time,
+				endTime: s.end_time,
+				deletedAt: null
+			}
+		};
 	},
 
 	async remove(id: string, ctx: WriteContext): Promise<void> {
+		if (!isValidUuid(id)) throw notFound('Schedule slot not found');
+		validateActivityId(ctx.activity);
 		const executor = executorFor(ctx);
-		const owned = await requireOwnedSchedule(ctx.userId, id, executor);
-		if (owned.schedule.scheduleType !== 'AD_HOC') {
+		const nowIso = new Date().toISOString();
+
+		const [row] = await executeCte<{
+			owner_id: string | null;
+			schedule_type: string | null;
+		}>(
+			executor,
+			sql`
+				WITH target AS (
+					SELECT cs.id AS schedule_id, cs.schedule_type::text AS schedule_type, s.user_id AS owner_id
+					FROM class_schedules cs
+					INNER JOIN courses c ON cs.course_id = c.id
+					INNER JOIN semesters s ON c.semester_id = s.id
+					WHERE cs.id = ${id}::uuid
+						AND cs.deleted_at IS NULL
+						AND c.deleted_at IS NULL
+						AND s.deleted_at IS NULL
+					LIMIT 1
+				),
+				authorized AS (
+					SELECT schedule_id FROM target
+					WHERE owner_id = ${ctx.userId}::uuid
+						AND schedule_type = 'AD_HOC'
+				),
+				del_schedule AS (
+					UPDATE class_schedules
+					SET deleted_at = ${nowIso}::timestamptz
+					FROM authorized
+					WHERE class_schedules.id = authorized.schedule_id
+					RETURNING class_schedules.id
+				),
+				logged AS (${logActivityCte(ctx, 'authorized')})
+				SELECT
+					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT schedule_type FROM target) AS schedule_type
+			`
+		);
+
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Schedule slot');
+		if (row?.schedule_type !== 'AD_HOC') {
 			throw invalid('Only AD_HOC compensation slots can be deleted directly here.');
 		}
-		await ScheduleWrites.softDelete(executor, [owned.schedule.id], {
-			userId: ctx.userId,
-			ownedCourseIds: new Set([owned.course.id])
-		});
 	},
 
 	/** Per-domain primitives used by the Activities and Course modules. */
@@ -103,17 +192,7 @@ export const ScheduleWrites = {
 		items: RepeatingInput[]
 	): Promise<void> {
 		if (items.length === 0) return;
-		await executor.insert(classSchedules).values(
-			items.map((item) => ({
-				...(item.id ? { id: item.id } : {}),
-				courseId,
-				scheduleType: 'REPEATING' as const,
-				day: item.day,
-				specificDate: null,
-				startTime: item.startTime ?? null,
-				endTime: item.endTime ?? null
-			}))
-		);
+		await executor.insert(classSchedules).values(repeatingScheduleRows(courseId, items));
 	},
 
 	async updateRepeating(

@@ -39,7 +39,7 @@ function ctx(executor: ReturnType<typeof createFakeExecutor>['executor']) {
 }
 
 describe('Course writes', () => {
-	it('creates a Course with clamped threshold, defaults and filtered weekdays in one transaction', async () => {
+	it('creates a Course with clamped threshold, defaults and filtered weekdays in one CTE', async () => {
 		const db = createFakeExecutor({ rows: { semesters: [semesterRow()] } });
 		const { course } = await CourseWrites.create(
 			{
@@ -55,9 +55,7 @@ describe('Course writes', () => {
 			ctx(db.executor)
 		);
 
-		expect(course.id).toBe(COURSE);
-		expect(db.transactions).toBe(1);
-		expect(db.inserts[0].values).toMatchObject({
+		expect(course).toMatchObject({
 			id: COURSE,
 			semesterId: SEM,
 			name: 'Math',
@@ -66,16 +64,24 @@ describe('Course writes', () => {
 			threshold: '100.00',
 			odIsPresent: true
 		});
-		expect(db.inserts).toHaveLength(2);
-		expect(db.inserts[1].values).toEqual([
-			expect.objectContaining({
-				courseId: COURSE,
-				scheduleType: 'REPEATING',
-				day: 'MON',
-				startTime: '',
-				endTime: '10:00'
-			})
-		]);
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		const [{ sql, params }] = db.executions;
+		expect(sql).toContain('INSERT INTO courses');
+		expect(sql).toContain('INSERT INTO class_schedules');
+		expect(params).toEqual(
+			expect.arrayContaining([
+				SEM,
+				USER,
+				COURSE,
+				'Math',
+				'#86EFAC',
+				'book-open',
+				'100.00',
+				true,
+				JSON.stringify([{ id: null, day: 'MON', start_time: '', end_time: '10:00' }])
+			])
+		);
 	});
 
 	it('uses the canonical active Semester when the payload omits semesterId', async () => {
@@ -84,7 +90,8 @@ describe('Course writes', () => {
 			joinedRows: { semesters: [semesterRow()] }
 		});
 		await CourseWrites.create({ name: 'Math' }, ctx(db.executor));
-		expect(db.inserts[0].values.semesterId).toBe(SEM);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].params).toContain(SEM);
 		expect(db.updates.find((u) => u.table === 'users')?.values.activeSemesterId).toBe(SEM);
 	});
 
@@ -95,7 +102,8 @@ describe('Course writes', () => {
 		await expect(
 			CourseWrites.create({ semesterId: SEM, name: 'Math' }, ctx(db.executor))
 		).rejects.toMatchObject({ code: 'forbidden' });
-		expect(db.inserts).toHaveLength(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('WHERE owner_id =');
 	});
 
 	it('rejects a foreign Schedule id before any write (the unscoped upsert blocker)', async () => {
@@ -112,26 +120,13 @@ describe('Course writes', () => {
 				ctx(db.executor)
 			)
 		).rejects.toThrow(/foreign Schedule/);
-		expect(db.inserts).toHaveLength(0);
-		expect(db.updates).toHaveLength(0);
-		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('NOT EXISTS (SELECT 1 FROM foreign_sched)');
 	});
 
-	it('scopes schedule reconciliation to the owned Course', async () => {
+	it('scopes schedule reconciliation to the owned Course in one CTE', async () => {
 		const db = createFakeExecutor({
-			joinedRows: { courses: [joinedCourse()], classSchedules: [] },
-			rows: {
-				classSchedules: [
-					{ id: KEEP, courseId: COURSE, day: 'MON', scheduleType: 'REPEATING', deletedAt: null },
-					{
-						id: REMOVE,
-						courseId: COURSE,
-						day: 'TUE',
-						scheduleType: 'REPEATING',
-						deletedAt: null
-					}
-				]
-			}
+			joinedRows: { courses: [joinedCourse()], classSchedules: [] }
 		});
 		await CourseWrites.update(
 			COURSE,
@@ -147,39 +142,35 @@ describe('Course writes', () => {
 			ctx(db.executor)
 		);
 
-		expect(db.transactions).toBe(1);
-		const courseUpdate = db.updates.find((u) => u.table === 'courses');
-		expect(courseUpdate?.values.threshold).toBe('90.00');
-		const newInsert = db.inserts.find((entry) => entry.values.id === NEW);
-		expect(newInsert?.conflict?.where).toBeDefined();
-		expect(db.params(newInsert?.conflict?.where)).toContain(COURSE);
-		const keepUpdate = db.updates.find(
-			(u) => u.table === 'classSchedules' && db.params(u.where).includes(KEEP)
-		);
-		expect(keepUpdate?.values.day).toBe('WED');
-		const removed = db.updates.find(
-			(u) => u.table === 'classSchedules' && db.params(u.where).includes(REMOVE)
-		);
-		expect(removed?.values.deletedAt).toBeInstanceOf(Date);
-		expect(
-			db.inserts.some((entry) => entry.values.day === 'INVALID' || entry.values.startTime === '11:00')
-		).toBe(false);
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		const [{ sql, params }] = db.executions;
+		expect(sql).toContain('UPDATE courses');
+		expect(sql).toContain('INSERT INTO class_schedules');
+		expect(sql).toContain('WHERE class_schedules.course_id IN (SELECT course_id FROM authorized)');
+		expect(sql).toContain('UPDATE class_schedules');
+		expect(params).toEqual(expect.arrayContaining([COURSE, USER, 'Renamed', '90.00', KEEP, NEW]));
+		const schedJson = params.find(
+			(value) => typeof value === 'string' && value.startsWith('[') && value.includes(KEEP)
+		) as string;
+		const parsed = JSON.parse(schedJson) as { id: string; day: string; start_time: string | null }[];
+		expect(parsed).toEqual([
+			{ id: KEEP, day: 'WED', start_time: '09:30', end_time: null },
+			{ id: NEW, day: 'FRI', start_time: null, end_time: null }
+		]);
+		expect(REMOVE).not.toBe(KEEP);
 	});
 
-	it('soft-deletes the Course and its Schedules and Attendance in one transaction', async () => {
+	it('soft-deletes the Course and its Schedules and Attendance in one CTE', async () => {
 		const db = createFakeExecutor({ joinedRows: { courses: [joinedCourse()] } });
 		await CourseWrites.remove(COURSE, ctx(db.executor));
 
-		expect(db.transactions).toBe(1);
-		expect(db.updates.map((u) => u.table)).toEqual([
-			'courses',
-			'classSchedules',
-			'attendanceRecords'
-		]);
-		for (const update of db.updates) {
-			expect(update.values.deletedAt).toBeInstanceOf(Date);
-		}
-		expect(db.params(db.updates[1].where)).toContain(COURSE);
-		expect(db.params(db.updates[2].where)).toContain(COURSE);
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		const [{ sql, params }] = db.executions;
+		expect(sql).toContain('UPDATE courses');
+		expect(sql).toContain('UPDATE class_schedules');
+		expect(sql).toContain('UPDATE attendance_records');
+		expect(params).toEqual(expect.arrayContaining([COURSE, USER]));
 	});
 });

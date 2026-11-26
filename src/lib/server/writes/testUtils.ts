@@ -1,6 +1,7 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import {
+	activityLogs,
 	attendanceRecords,
 	classSchedules,
 	courses,
@@ -9,19 +10,52 @@ import {
 } from '$lib/server/db/schema';
 import type { Executor } from './shared';
 
-export type TableKey = 'users' | 'semesters' | 'courses' | 'classSchedules' | 'attendanceRecords';
+export type TableKey =
+	| 'users'
+	| 'semesters'
+	| 'courses'
+	| 'classSchedules'
+	| 'attendanceRecords'
+	| 'activityLogs';
 type Row = Record<string, unknown>;
 
 export interface CapturedInsert {
 	table: TableKey;
 	values: Row;
 	conflict?: { where?: unknown };
+	/** True when the insert was issued on the handle passed into transaction(). */
+	viaTx?: boolean;
 }
 
 export interface CapturedUpdate {
 	table: TableKey;
 	values: Row;
 	where?: unknown;
+}
+
+export interface CapturedExecution {
+	sql: string;
+	params: unknown[];
+}
+
+function matchParam(querySql: string, params: unknown[], pattern: RegExp): unknown {
+	const match = querySql.match(pattern);
+	return match ? params[Number(match[1]) - 1] : undefined;
+}
+
+function resolveActiveSemester(
+	candidates: Row[],
+	persistedActiveId: unknown
+): string | null {
+	const ordered = [...candidates].sort((a, b) => {
+		const dateCmp = String(b.startDate ?? '').localeCompare(String(a.startDate ?? ''));
+		if (dateCmp !== 0) return dateCmp;
+		const aTime = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
+		const bTime = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
+		return bTime - aTime;
+	});
+	const kept = ordered.find((row) => row.id === persistedActiveId);
+	return (kept?.id ?? ordered[0]?.id ?? null) as string | null;
 }
 
 /**
@@ -39,6 +73,7 @@ export function createFakeExecutor(options: {
 		courses: [],
 		classSchedules: [],
 		attendanceRecords: [],
+		activityLogs: [],
 		...options.rows
 	};
 	const joinedRows: Partial<Record<TableKey, Row[]>> = options.joinedRows ?? {};
@@ -46,6 +81,7 @@ export function createFakeExecutor(options: {
 	const updates: CapturedUpdate[] = [];
 	const selectWheres: unknown[] = [];
 	const deletes: { table: TableKey; where?: unknown }[] = [];
+	const executions: CapturedExecution[] = [];
 	let transactions = 0;
 	let sequence = 0;
 
@@ -58,7 +94,9 @@ export function createFakeExecutor(options: {
 					? 'courses'
 					: table === classSchedules
 						? 'classSchedules'
-						: 'attendanceRecords';
+						: table === activityLogs
+							? 'activityLogs'
+							: 'attendanceRecords';
 
 	function flattenSql(value: unknown, out: unknown[] = []): unknown[] {
 		if (value && typeof value === 'object') {
@@ -160,12 +198,14 @@ export function createFakeExecutor(options: {
 					return builder;
 				},
 				then(resolve: (value: unknown[]) => unknown, reject: (error: unknown) => unknown) {
-					const inserted = {
-						...(entry.values.id ? {} : { id: `generated-${++sequence}` }),
-						...entry.values
-					};
-					rows[key].push(inserted);
-					return Promise.resolve([inserted]).then(resolve, reject);
+					// A multi-row insert passes an array to values(); model one returned row per value.
+					const values = Array.isArray(entry.values) ? entry.values : [entry.values];
+					const inserted = values.map((value) => ({
+						...(value.id ? {} : { id: `generated-${++sequence}` }),
+						...value
+					}));
+					rows[key].push(...inserted);
+					return Promise.resolve(inserted).then(resolve, reject);
 				}
 			};
 			inserts.push(entry);
@@ -206,7 +246,267 @@ export function createFakeExecutor(options: {
 		},
 		transaction<T>(work: (tx: Executor) => Promise<T>) {
 			transactions += 1;
-			return work(executor as unknown as Executor);
+			// A distinct handle that records which writes really went through the
+			// transaction, so tests can tell an atomic fold from a separate write.
+			const tx = {
+				...executor,
+				insert(table: unknown) {
+					const builder = executor.insert(table);
+					inserts[inserts.length - 1].viaTx = true;
+					return builder;
+				}
+			} as unknown as Executor;
+			return work(tx);
+		},
+		async execute(statement: SQL) {
+			const rendered = new PgDialect().sqlToQuery(statement);
+			const querySql = rendered.sql;
+			const params = rendered.params;
+			executions.push({ sql: querySql, params });
+
+			if (querySql.includes('WITH foreign_hit AS')) {
+				if (joinedRows.semesters?.length) {
+					return [{ foreign_kind: 'Semester', foreign_id: joinedRows.semesters[0].id }];
+				}
+				if (joinedRows.courses?.length) {
+					return [{ foreign_kind: 'Course', foreign_id: joinedRows.courses[0].id }];
+				}
+				if (joinedRows.classSchedules?.length) {
+					return [{ foreign_kind: 'Schedule', foreign_id: joinedRows.classSchedules[0].id }];
+				}
+				if (joinedRows.attendanceRecords?.length) {
+					const rec = joinedRows.attendanceRecords[0];
+					return [{ foreign_kind: 'Attendance', foreign_id: `${rec.scheduleId}|${rec.date}` }];
+				}
+				return [{ foreign_kind: null, foreign_id: null }];
+			}
+
+			if (querySql.includes('AS foreign_sched_id')) {
+				const joined = joinedRows.courses?.[0] as
+					| { course?: Row; semester?: Row }
+					| undefined;
+				const foreignSched = joinedRows.classSchedules?.[0];
+				return [
+					{
+						owner_id: joined?.semester?.userId ?? null,
+						foreign_sched_id: foreignSched?.id ?? null
+					}
+				];
+			}
+
+			if (querySql.includes('FROM courses c') && querySql.includes('del_records AS')) {
+				const joined = joinedRows.courses?.[0] as
+					| { course?: Row; semester?: Row }
+					| undefined;
+				return [{ owner_id: joined?.semester?.userId ?? null }];
+			}
+
+			if (/\bAS schedule_type\b/.test(querySql)) {
+				const joined = joinedRows.classSchedules?.[0] as
+					| { schedule?: Row; semester?: Row }
+					| undefined;
+				return [
+					{
+						owner_id: joined?.semester?.userId ?? null,
+						schedule_type: joined?.schedule?.scheduleType ?? null
+					}
+				];
+			}
+
+			if (querySql.includes('INSERT INTO class_schedules') && /\bAS schedule\b/.test(querySql)) {
+				const joined = joinedRows.courses?.[0] as
+					| { course?: Row; semester?: Row }
+					| undefined;
+				const id =
+					(matchParam(querySql, params, /COALESCE\(\$(\d+)::uuid, gen_random_uuid\(\)\)/) as
+						| string
+						| null) ?? `generated-${++sequence}`;
+				const specificDate = matchParam(querySql, params, /NULL,\s*\$(\d+)::date/) as
+					| string
+					| null;
+				const timeMatches = [...querySql.matchAll(/NULLIF\(\$(\d+), ''\)::time/g)].map(
+					(m) => params[Number(m[1]) - 1]
+				);
+				return [
+					{
+						owner_id: joined?.semester?.userId ?? null,
+						start_date: joined?.semester?.startDate ?? null,
+						end_date: joined?.semester?.endDate ?? null,
+						schedule: {
+							id,
+							course_id: joined?.course?.id ?? null,
+							schedule_type: 'AD_HOC',
+							day: null,
+							specific_date: specificDate,
+							start_time: timeMatches[0] ?? null,
+							end_time: timeMatches[1] ?? null
+						}
+					}
+				];
+			}
+
+			if (querySql.includes('FROM class_schedules cs') && querySql.includes('WITH target AS')) {
+				const joined = joinedRows.classSchedules?.[0] as
+					| { schedule?: Row; course?: Row; semester?: Row }
+					| undefined;
+				if (querySql.includes('AS comp_schedule')) {
+					const compId =
+						(matchParam(querySql, params, /COALESCE\(\$(\d+)::uuid, gen_random_uuid\(\)\)/) as
+							| string
+							| null) ?? `generated-${++sequence}`;
+					const targetDate = matchParam(
+						querySql,
+						params,
+						/'AD_HOC'::schedule_type,\s*NULL,\s*\$(\d+)::date/
+					) as string | null;
+					const timeNullifs = [...querySql.matchAll(/NULLIF\(\$(\d+), ''\)::time/g)].map(
+						(m) => params[Number(m[1]) - 1] as string | null
+					);
+					return [
+						{
+							owner_id: joined?.semester?.userId ?? null,
+							start_date: joined?.semester?.startDate ?? null,
+							end_date: joined?.semester?.endDate ?? null,
+							course_id: joined?.course?.id ?? null,
+							comp_schedule: {
+								id: compId,
+								course_id: joined?.course?.id ?? null,
+								schedule_type: 'AD_HOC',
+								day: null,
+								specific_date: targetDate,
+								start_time: timeNullifs[0] ?? joined?.schedule?.startTime ?? null,
+								end_time: timeNullifs[1] ?? joined?.schedule?.endTime ?? null
+							}
+						}
+					];
+				}
+				return [
+					{
+						owner_id: joined?.semester?.userId ?? null,
+						course_id: joined?.course?.id ?? null
+					}
+				];
+			}
+
+			if (querySql.includes('json_agg(id) FROM ins_courses')) {
+				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
+				const coursesJson = matchParam(
+					querySql,
+					params,
+					/FROM jsonb_to_recordset\(\$(\d+)::jsonb\)/
+				) as string | undefined;
+				const parsed = coursesJson ? (JSON.parse(coursesJson) as { id: string }[]) : [];
+				return [{ owner_id: sem?.userId ?? null, ids: parsed.map((c) => c.id) }];
+			}
+
+			if (querySql.includes('WITH sem AS') && querySql.includes('AS course')) {
+				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
+				const id =
+					(matchParam(querySql, params, /COALESCE\(\$(\d+)::uuid, gen_random_uuid\(\)\)/) as
+						| string
+						| null) ?? `generated-${++sequence}`;
+				const insertMatch = querySql.match(
+					/INSERT INTO courses[\s\S]*?semester_id,\s*\$(\d+),\s*\$(\d+),\s*\$(\d+),\s*\$(\d+)::numeric\(5,2\),\s*\$(\d+)/
+				);
+				return [
+					{
+						owner_id: sem?.userId ?? null,
+						course: {
+							id,
+							semester_id: sem?.id ?? null,
+							name: insertMatch ? params[Number(insertMatch[1]) - 1] : null,
+							color: insertMatch ? params[Number(insertMatch[2]) - 1] : null,
+							icon_svg: insertMatch ? params[Number(insertMatch[3]) - 1] : null,
+							threshold: insertMatch ? params[Number(insertMatch[4]) - 1] : '75.00',
+							od_is_present: insertMatch ? params[Number(insertMatch[5]) - 1] : false,
+							deleted_at: null,
+							created_at: new Date().toISOString()
+						}
+					}
+				];
+			}
+
+			if (querySql.includes('WITH ins_sem AS')) {
+				const semId =
+					(matchParam(querySql, params, /COALESCE\(\$(\d+)::uuid, gen_random_uuid\(\)\)/) as
+						| string
+						| null) ?? `generated-${++sequence}`;
+				const userId = matchParam(querySql, params, /gen_random_uuid\(\)\),\s*\$(\d+)::uuid/) as
+					| string
+					| undefined;
+				const name = matchParam(querySql, params, /::uuid,\s*\$(\d+),\s*\$\d+::date/) as
+					| string
+					| undefined;
+				const dates = [...querySql.matchAll(/\$(\d+)::date/g)].map(
+					(m) => params[Number(m[1]) - 1] as string
+				);
+				const activateNew = querySql.includes('SELECT id AS active_id FROM ins_sem');
+				const candidates = (joinedRows.semesters?.length
+					? joinedRows.semesters
+					: rows.semesters) as Row[];
+				const activeId = activateNew
+					? semId
+					: resolveActiveSemester(candidates, rows.users?.[0]?.activeSemesterId);
+				return [
+					{
+						semester: {
+							id: semId,
+							user_id: userId ?? null,
+							name: name ?? '',
+							start_date: dates[0] ?? '',
+							end_date: dates[1] ?? '',
+							deleted_at: null,
+							created_at: new Date().toISOString()
+						},
+						active_semester_id: activeId
+					}
+				];
+			}
+
+			if (querySql.includes('AS new_start')) {
+				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
+				const startMatch = querySql.match(/COALESCE\(\$(\d+)::date, start_date\)/);
+				const endMatch = querySql.match(/COALESCE\(\$(\d+)::date, end_date\)/);
+				const newStart = (startMatch ? params[Number(startMatch[1]) - 1] : null) ?? sem?.startDate ?? null;
+				const newEnd = (endMatch ? params[Number(endMatch[1]) - 1] : null) ?? sem?.endDate ?? null;
+				const activate = querySql.includes('resolved AS (\n\t\t\t\t\tSELECT id AS active_id FROM authorized') ||
+					querySql.includes('SELECT id AS active_id FROM authorized');
+				const candidates = (joinedRows.semesters?.length
+					? joinedRows.semesters
+					: rows.semesters) as Row[];
+				const activeId = activate
+					? (sem?.id as string | null) ?? null
+					: resolveActiveSemester(
+							candidates.map((c) => (c.id === sem?.id && newStart ? { ...c, startDate: newStart } : c)),
+							rows.users?.[0]?.activeSemesterId
+						);
+				return [
+					{
+						owner_id: sem?.userId ?? null,
+						new_start: newStart,
+						new_end: newEnd,
+						active_semester_id: activeId
+					}
+				];
+			}
+
+			if (querySql.includes('del_sem AS')) {
+				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
+				const candidates = (joinedRows.semesters?.length
+					? joinedRows.semesters
+					: rows.semesters.filter((r) => r.id !== sem?.id)) as Row[];
+				return [
+					{
+						owner_id: sem?.userId ?? null,
+						active_semester_id: resolveActiveSemester(
+							candidates,
+							rows.users?.[0]?.activeSemesterId
+						)
+					}
+				];
+			}
+
+			return [];
 		}
 	};
 
@@ -217,6 +517,7 @@ export function createFakeExecutor(options: {
 		updates,
 		deletes,
 		selectWheres,
+		executions,
 		get transactions() {
 			return transactions;
 		},

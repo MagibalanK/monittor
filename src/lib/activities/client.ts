@@ -14,8 +14,10 @@ import {
 	popRedo,
 	popUndo,
 	pushActivity,
+	removeRememberedActivity,
 	replaceRememberedActivity,
 	restoreHistoryState,
+	restoreSteppedActivity,
 	type HistoryState
 } from '$lib/stores/history';
 import { enqueueDbSave } from '$lib/stores/saveStatus';
@@ -24,6 +26,7 @@ import type {
 	RawCourseDTO
 } from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
+import { activityReadKeys, activitySaveKeys } from './key';
 import { Activities, type ActivitiesState } from './index';
 
 export interface SemesterData {
@@ -38,7 +41,12 @@ export interface ClientActivitiesOptions {
 	fetchSemesterData?: (semesterId: string) => Promise<SemesterData>;
 	applyStep?: (activity: UndoableActivity, direction: ActivityDirection) => Promise<unknown>;
 	recordActivity?: (activity: UndoableActivity, dayStartIso: string) => Promise<unknown>;
-	enqueueSave?: (task: () => Promise<unknown>) => void;
+	enqueueSave?: (
+		task: () => Promise<unknown>,
+		keys?: string | string[],
+		exclusive?: boolean,
+		readKeys?: string | string[]
+	) => void;
 }
 
 export interface ClientActivitiesAdapter {
@@ -47,7 +55,11 @@ export interface ClientActivitiesAdapter {
 	ensureSemesterVisible(semesterId: string): Promise<void>;
 	/** Seeds an empty cache entry for a Semester that has just been created. */
 	seedSemester(semesterId: string): void;
-	applyForward(activity: UndoableActivity, persist: () => Promise<unknown>): void;
+	applyForward(
+		activity: UndoableActivity,
+		persist: () => Promise<unknown>,
+		options?: { recordedByPersist?: boolean }
+	): void;
 	stepFromStack(direction: ActivityDirection): void;
 	undoToday(activities: UndoableActivity[]): Promise<void>;
 	remember(activity: UndoableActivity): void;
@@ -279,7 +291,7 @@ export function createClientActivitiesAdapter({
 	function applyStepWithRevert(
 		activity: UndoableActivity,
 		direction: ActivityDirection,
-		historyBefore: HistoryState
+		sourceIndex: number
 	) {
 		commit(Activities.apply(load(), activity, direction, userId));
 		enqueueSave(async () => {
@@ -288,10 +300,10 @@ export function createClientActivitiesAdapter({
 			} catch (error) {
 				const inverse = direction === 'undo' ? 'redo' : 'undo';
 				commit(Activities.apply(load(), activity, inverse, userId));
-				restoreHistory(historyBefore);
+				restoreSteppedActivity(activity.id, direction, sourceIndex);
 				throw error;
 			}
-		});
+		}, activitySaveKeys(activity), undefined, activityReadKeys(activity));
 	}
 
 	return {
@@ -300,15 +312,16 @@ export function createClientActivitiesAdapter({
 		ensureSemesterVisible,
 		seedSemester,
 
-		applyForward(activity, persist) {
-			const historyBefore = history();
+		applyForward(activity, persist, options = {}) {
 			commit(Activities.apply(load(), activity, 'redo', userId));
 			remember(activity);
 			const dayStartIso = getLocalDayStartIso();
 			enqueueSave(async () => {
 				let recorded = activity;
+				let persisted = false;
 				try {
 					const result = await persist();
+					persisted = true;
 					const reconciled = reconcileActivityWithResponse(activity, result);
 					if (reconciled) {
 						recorded = reconciled.activity;
@@ -323,20 +336,30 @@ export function createClientActivitiesAdapter({
 							commit({ ...load(), activeSemesterId: reconciled.activeSemesterId });
 						}
 					}
-					await recordActivity(recorded, dayStartIso);
+					// Forward writes carry the Activity in the persist request, which
+					// records it atomically. The fallback remains for callers whose
+					// persist does not fold the log into its own transaction.
+					if (!options.recordedByPersist) {
+						await recordActivity(recorded, dayStartIso);
+					}
 				} catch (error) {
-					commit(Activities.apply(load(), recorded, 'undo', userId));
-					restoreHistory(historyBefore);
+					if (!persisted) {
+						// Only invert when the DB write did not commit. If it did,
+						// undo would make local state disagree with the database.
+						commit(Activities.apply(load(), recorded, 'undo', userId));
+						removeRememberedActivity(recorded.id);
+					}
 					throw error;
 				}
-			});
+			}, activitySaveKeys(activity), undefined, activityReadKeys(activity));
 		},
 
 		stepFromStack(direction) {
-			const historyBefore = history();
+			const sourceStack = direction === 'undo' ? history().undoStack : history().redoStack;
+			const sourceIndex = sourceStack.length - 1;
 			const activity = direction === 'undo' ? takeUndo() : takeRedo();
 			if (!activity) return;
-			applyStepWithRevert(activity, direction, historyBefore);
+			applyStepWithRevert(activity, direction, sourceIndex);
 		},
 
 		async undoToday(activities) {

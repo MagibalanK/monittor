@@ -6,6 +6,7 @@
 	import {
 		addCompScheduleApi,
 		createCourseApi,
+		importCoursesApi,
 		createSemesterApi,
 		deleteAccountApi,
 		deleteCompScheduleApi,
@@ -20,17 +21,34 @@
 		updateSemesterApi
 	} from '$lib/api/client';
 	import { createClientActivitiesAdapter } from '$lib/activities/client';
+	import {
+		attendanceSaveKey,
+		courseSaveKey,
+		scheduleSaveKey,
+		semesterSaveKeys
+	} from '$lib/activities/key';
+	import { describeActivity } from '$lib/activities/describe';
+	import ActivityToast from '$lib/components/ActivityToast.svelte';
 	import AttendanceDonut from '$lib/components/AttendanceDonut.svelte';
 	import CourseDetailModal from '$lib/components/CourseDetailModal.svelte';
 	import CourseFormModal from '$lib/components/CourseFormModal.svelte';
+	import ImportCoursesModal from '$lib/components/ImportCoursesModal.svelte';
 	import PreferencesModal from '$lib/components/PreferencesModal.svelte';
 	import SaveStatusPopup from '$lib/components/SaveStatusPopup.svelte';
 	import SemesterModal from '$lib/components/SemesterModal.svelte';
+	import SwipeActionGuide from '$lib/components/SwipeActionGuide.svelte';
 	import TimetableMatrix from '$lib/components/TimetableMatrix.svelte';
 	import TodayClasses from '$lib/components/TodayClasses.svelte';
 	import TopHeader from '$lib/components/TopHeader.svelte';
 	import UndoRedoBar from '$lib/components/UndoRedoBar.svelte';
 	import { activityHistory, getLocalDayStartIso } from '$lib/stores/history';
+	import { showActivityToast } from '$lib/stores/activityToast';
+	import {
+		resetGestureGuides,
+		setModalBlocked,
+		setTouchEligible
+	} from '$lib/stores/gestureGuide';
+	import { isTouchScreen } from '$lib/stores/inputMode';
 	import { clientPreferences } from '$lib/preferences/client';
 	import { userPreferences } from '$lib/stores/preferences';
 	import { enqueueDbSave } from '$lib/stores/saveStatus';
@@ -66,6 +84,7 @@
 	let showSemesterModal = $state(false);
 	let semesterModalInitialCreate = $state(false);
 	let showCourseFormModal = $state(false);
+	let showImportCoursesModal = $state(false);
 	let editingCourse = $state<CourseDTO | null>(null);
 	let selectedDetailCourseId = $state<string | null>(null);
 	let undoingToday = $state(false);
@@ -111,6 +130,20 @@
 			: null
 	);
 
+	$effect(() => {
+		setTouchEligible($isTouchScreen);
+	});
+
+	$effect(() => {
+		setModalBlocked(
+			showPreferencesModal ||
+				showSemesterModal ||
+				showCourseFormModal ||
+				showImportCoursesModal ||
+				selectedDetailCourse !== null
+		);
+	});
+
 	async function prepareSemesterData(semesterId: string | null) {
 		if (!semesterId) {
 			activities.commit({ ...activities.load(), courses: [], records: [] });
@@ -121,11 +154,17 @@
 
 	function handleUndo() {
 		if (undoingToday) return;
+		const activity = $activityHistory.undoStack.at(-1);
+		if (!activity) return;
+		showActivityToast(`Undoing ${describeActivity(activity, activities.load())}`);
 		activities.stepFromStack('undo');
 	}
 
 	function handleRedo() {
 		if (undoingToday) return;
+		const activity = $activityHistory.redoStack.at(-1);
+		if (!activity) return;
+		showActivityToast(`Redoing ${describeActivity(activity, activities.load())}`);
 		activities.stepFromStack('redo');
 	}
 
@@ -142,7 +181,7 @@
 			} finally {
 				undoingToday = false;
 			}
-		});
+		}, undefined, true);
 	}
 
 	function handleMark(slot: CalendarSlotItem, status: AttendanceStatus) {
@@ -157,23 +196,27 @@
 			updatedAt: new Date().toISOString()
 		};
 
+		const activity: UndoableActivity = {
+			id: crypto.randomUUID(),
+			type: 'ATTENDANCE',
+			semesterId: activeSemesterId,
+			courseId: slot.courseId,
+			scheduleId: slot.scheduleId,
+			date: slot.date,
+			before: prev,
+			after: nextRecord
+		};
+
 		activities.applyForward(
-			{
-				id: crypto.randomUUID(),
-				type: 'ATTENDANCE',
-				semesterId: activeSemesterId,
-				courseId: slot.courseId,
-				scheduleId: slot.scheduleId,
-				date: slot.date,
-				before: prev,
-				after: nextRecord
-			},
+			activity,
 			() =>
 				markAttendanceApi({
 					scheduleId: slot.scheduleId,
 					date: slot.date,
-					status
-				})
+					status,
+					activity
+				}),
+			{ recordedByPersist: true }
 		);
 	}
 
@@ -183,22 +226,26 @@
 			records.find((r) => r.scheduleId === slot.scheduleId && r.date === slot.date) ?? null;
 		if (!prev) return;
 
+		const activity: UndoableActivity = {
+			id: crypto.randomUUID(),
+			type: 'ATTENDANCE',
+			semesterId: activeSemesterId,
+			courseId: slot.courseId,
+			scheduleId: slot.scheduleId,
+			date: slot.date,
+			before: prev,
+			after: null
+		};
+
 		activities.applyForward(
-			{
-				id: crypto.randomUUID(),
-				type: 'ATTENDANCE',
-				semesterId: activeSemesterId,
-				courseId: slot.courseId,
-				scheduleId: slot.scheduleId,
-				date: slot.date,
-				before: prev,
-				after: null
-			},
+			activity,
 			() =>
 				unmarkAttendanceApi({
 					scheduleId: slot.scheduleId,
-					date: slot.date
-				})
+					date: slot.date,
+					activity
+				}),
+			{ recordedByPersist: true }
 		);
 	}
 
@@ -224,15 +271,17 @@
 			endTime: slot.endTime
 		};
 
+		const activity: UndoableActivity = {
+			id: crypto.randomUUID(),
+			type: 'RESCHEDULE',
+			semesterId: activeSemesterId,
+			cancelledBefore: prev,
+			cancelledAfter,
+			compSchedule
+		};
+
 		activities.applyForward(
-			{
-				id: crypto.randomUUID(),
-				type: 'RESCHEDULE',
-				semesterId: activeSemesterId,
-				cancelledBefore: prev,
-				cancelledAfter,
-				compSchedule
-			},
+			activity,
 			() =>
 				rescheduleClassApi({
 					compScheduleId,
@@ -240,8 +289,10 @@
 					sourceDate: slot.date,
 					targetDate,
 					startTime: slot.startTime,
-					endTime: slot.endTime
-				})
+					endTime: slot.endTime,
+					activity
+				}),
+			{ recordedByPersist: true }
 		);
 	}
 
@@ -263,19 +314,23 @@
 			endTime: payload.endTime ?? null
 		};
 
+		const activity: UndoableActivity = {
+			id: crypto.randomUUID(),
+			type: 'COMP_ADD',
+			semesterId: activeSemesterId,
+			schedule,
+			records: []
+		};
+
 		activities.applyForward(
-			{
-				id: crypto.randomUUID(),
-				type: 'COMP_ADD',
-				semesterId: activeSemesterId,
-				schedule,
-				records: []
-			},
+			activity,
 			() =>
 				addCompScheduleApi({
 					id: scheduleId,
-					...payload
-				})
+					...payload,
+					activity
+				}),
+			{ recordedByPersist: true }
 		);
 	}
 
@@ -286,18 +341,24 @@
 		const droppedRecords = records.filter((r) => r.scheduleId === scheduleId);
 
 		if (foundSchedule) {
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'COMP_DELETE',
+				semesterId: activeSemesterId,
+				schedule: foundSchedule,
+				records: droppedRecords
+			};
 			activities.applyForward(
-				{
-					id: crypto.randomUUID(),
-					type: 'COMP_DELETE',
-					semesterId: activeSemesterId,
-					schedule: foundSchedule,
-					records: droppedRecords
-				},
-				() => deleteCompScheduleApi(scheduleId)
+				activity,
+				() => deleteCompScheduleApi(scheduleId, activity),
+				{ recordedByPersist: true }
 			);
 		} else {
-			enqueueDbSave(() => deleteCompScheduleApi(scheduleId));
+			// No local Activity exists, but the same rows are still written.
+			enqueueDbSave(() => deleteCompScheduleApi(scheduleId), [
+				scheduleSaveKey(scheduleId),
+				...droppedRecords.map((r) => attendanceSaveKey(r.scheduleId, r.date))
+			]);
 		}
 	}
 
@@ -359,15 +420,17 @@
 				(r) => r.courseId === courseId && !keptScheduleIds.has(r.scheduleId)
 			);
 
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'COURSE_UPDATE',
+				semesterId: afterCourse.semesterId,
+				beforeCourse,
+				afterCourse,
+				droppedRecords
+			};
+
 			activities.applyForward(
-				{
-					id: crypto.randomUUID(),
-					type: 'COURSE_UPDATE',
-					semesterId: afterCourse.semesterId,
-					beforeCourse,
-					afterCourse,
-					droppedRecords
-				},
+				activity,
 				() =>
 					updateCourseApi(courseId, {
 						name: payload.name,
@@ -380,8 +443,10 @@
 							day: s.day!,
 							startTime: s.startTime,
 							endTime: s.endTime
-						}))
-					})
+						})),
+						activity
+					}),
+				{ recordedByPersist: true }
 			);
 		} else if (activeSemester) {
 			const courseId = crypto.randomUUID();
@@ -406,15 +471,17 @@
 				schedules: normalizedSchedules
 			};
 
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'COURSE_CREATE',
+				semesterId: activeSemester.id,
+				beforeCourse: null,
+				afterCourse,
+				droppedRecords: []
+			};
+
 			activities.applyForward(
-				{
-					id: crypto.randomUUID(),
-					type: 'COURSE_CREATE',
-					semesterId: activeSemester.id,
-					beforeCourse: null,
-					afterCourse,
-					droppedRecords: []
-				},
+				activity,
 				() =>
 					createCourseApi({
 						id: courseId,
@@ -429,10 +496,49 @@
 							day: s.day!,
 							startTime: s.startTime,
 							endTime: s.endTime
-						}))
-					})
+						})),
+						activity
+					}),
+				{ recordedByPersist: true }
 			);
 		}
+	}
+
+	function handleImportCourses(courses: RawCourseDTO[]) {
+		if (!activeSemester || courses.length === 0) return;
+		const semesterId = activeSemester.id;
+		const activity: UndoableActivity = {
+			id: crypto.randomUUID(),
+			type: 'COURSES_IMPORT',
+			semesterId,
+			courses
+		};
+		activities.applyForward(
+			activity,
+			() =>
+				importCoursesApi({
+					semesterId,
+					activity,
+					courses: courses.map((course) => ({
+						id: course.id,
+						name: course.name,
+						color: course.color,
+						iconSvg: course.iconSvg,
+						threshold: course.threshold,
+						odIsPresent: course.odIsPresent,
+						schedules: course.schedules
+							.filter((slot) => slot.scheduleType === 'REPEATING' && slot.day)
+							.map((slot) => ({
+								id: slot.id,
+								day: slot.day!,
+								startTime: slot.startTime,
+								endTime: slot.endTime
+							}))
+					}))
+				}),
+			{ recordedByPersist: true }
+		);
+		showImportCoursesModal = false;
 	}
 
 	function handleDeleteCourse(courseId: string) {
@@ -441,19 +547,25 @@
 		const droppedRecords = records.filter((r) => r.courseId === courseId);
 
 		if (beforeCourse) {
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'COURSE_DELETE',
+				semesterId: beforeCourse.semesterId,
+				beforeCourse,
+				afterCourse: null,
+				droppedRecords
+			};
 			activities.applyForward(
-				{
-					id: crypto.randomUUID(),
-					type: 'COURSE_DELETE',
-					semesterId: beforeCourse.semesterId,
-					beforeCourse,
-					afterCourse: null,
-					droppedRecords
-				},
-				() => deleteCourseApi(courseId)
+				activity,
+				() => deleteCourseApi(courseId, activity),
+				{ recordedByPersist: true }
 			);
 		} else {
-			enqueueDbSave(() => deleteCourseApi(courseId));
+			enqueueDbSave(() => deleteCourseApi(courseId), [
+				courseSaveKey(courseId),
+				...droppedRecords.map((r) => scheduleSaveKey(r.scheduleId)),
+				...droppedRecords.map((r) => attendanceSaveKey(r.scheduleId, r.date))
+			]);
 		}
 	}
 
@@ -465,21 +577,25 @@
 		// Activity apply/commit activate it instead of fetching /api/dashboard.
 		activities.seedSemester(id);
 
+		const activity: UndoableActivity = {
+			id: crypto.randomUUID(),
+			type: 'SEMESTER_CREATE',
+			beforeSemester: null,
+			afterSemester: newSem,
+			prevActiveSemesterId: prevActive,
+			nextActiveSemesterId: id
+		};
+
 		activities.applyForward(
-			{
-				id: crypto.randomUUID(),
-				type: 'SEMESTER_CREATE',
-				beforeSemester: null,
-				afterSemester: newSem,
-				prevActiveSemesterId: prevActive,
-				nextActiveSemesterId: id
-			},
+			activity,
 			() =>
 				createSemesterApi({
 					id,
 					...payload,
-					setActive: true
-				})
+					setActive: true,
+					activity
+				}),
+			{ recordedByPersist: true }
 		);
 	}
 
@@ -491,38 +607,42 @@
 		const afterSemester: SemesterDTO = { id, ...payload };
 
 		if (beforeSemester) {
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'SEMESTER_UPDATE',
+				beforeSemester,
+				afterSemester,
+				prevActiveSemesterId: activeSemesterId,
+				nextActiveSemesterId: activeSemesterId
+			};
 			activities.applyForward(
-				{
-					id: crypto.randomUUID(),
-					type: 'SEMESTER_UPDATE',
-					beforeSemester,
-					afterSemester,
-					prevActiveSemesterId: activeSemesterId,
-					nextActiveSemesterId: activeSemesterId
-				},
-				() => updateSemesterApi(id, payload)
+				activity,
+				() => updateSemesterApi(id, { ...payload, activity }),
+				{ recordedByPersist: true }
 			);
 		} else {
-			enqueueDbSave(() => updateSemesterApi(id, payload));
+			enqueueDbSave(() => updateSemesterApi(id, payload), semesterSaveKeys(id));
 		}
 	}
 
-	async function handleActivateSemester(id: string) {
+	function handleActivateSemester(id: string) {
 		if (id === activeSemesterId) return;
 		const prevActive = activeSemesterId;
 		const targetSem = semesters.find((s) => s.id === id) ?? null;
-		await prepareSemesterData(id);
+
+		const activity: UndoableActivity = {
+			id: crypto.randomUUID(),
+			type: 'SEMESTER_ACTIVATE',
+			beforeSemester: targetSem,
+			afterSemester: targetSem,
+			prevActiveSemesterId: prevActive,
+			nextActiveSemesterId: id
+		};
 
 		activities.applyForward(
-			{
-				id: crypto.randomUUID(),
-				type: 'SEMESTER_ACTIVATE',
-				beforeSemester: targetSem,
-				afterSemester: targetSem,
-				prevActiveSemesterId: prevActive,
-				nextActiveSemesterId: id
-			},
-			() => updateSemesterApi(id, { activate: true })
+			activity,
+			() => updateSemesterApi(id, { activate: true, activity }),
+			{ recordedByPersist: true }
 		);
 	}
 
@@ -534,19 +654,21 @@
 		const nextActive = activeSemesterId === id ? null : activeSemesterId;
 
 		if (beforeSemester) {
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'SEMESTER_DELETE',
+				beforeSemester,
+				afterSemester: null,
+				prevActiveSemesterId: prevActive,
+				nextActiveSemesterId: nextActive
+			};
 			activities.applyForward(
-				{
-					id: crypto.randomUUID(),
-					type: 'SEMESTER_DELETE',
-					beforeSemester,
-					afterSemester: null,
-					prevActiveSemesterId: prevActive,
-					nextActiveSemesterId: nextActive
-				},
-				() => deleteSemesterApi(id)
+				activity,
+				() => deleteSemesterApi(id, activity),
+				{ recordedByPersist: true }
 			);
 		} else {
-			enqueueDbSave(() => deleteSemesterApi(id));
+			enqueueDbSave(() => deleteSemesterApi(id), semesterSaveKeys(id));
 		}
 	}
 
@@ -554,6 +676,7 @@
 		await deleteAccountApi(confirmation);
 		activities.clearAllHistory();
 		clientPreferences.reset();
+		resetGestureGuides();
 		window.location.assign('/login');
 	}
 </script>
@@ -576,6 +699,7 @@
 		editingCourse = null;
 		showCourseFormModal = true;
 	}}
+	onOpenImportCourses={() => (showImportCoursesModal = true)}
 />
 
 <main class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 space-y-5 pb-20">
@@ -596,6 +720,7 @@
 			editingCourse = null;
 			showCourseFormModal = true;
 		}}
+		onImportCourses={() => (showImportCoursesModal = true)}
 	/>
 
 	<AttendanceDonut
@@ -622,10 +747,8 @@
 			editingCourse = null;
 			showCourseFormModal = true;
 		}}
-		onEditCourse={(course) => {
-			editingCourse = course;
-			showCourseFormModal = true;
-		}}
+		onImportCourses={() => (showImportCoursesModal = true)}
+		onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
 	/>
 </main>
 
@@ -641,6 +764,12 @@
 
 <!-- Always-visible bottom-right DB Sync Status Popup -->
 <SaveStatusPopup />
+
+<!-- Bottom-center Undo/Redo activity confirmation -->
+<ActivityToast />
+
+<!-- First-time touch swipe/tap instruction guide -->
+<SwipeActionGuide />
 
 {#if selectedDetailCourse}
 	<CourseDetailModal
@@ -668,6 +797,17 @@
 	/>
 {/if}
 
+{#if showImportCoursesModal}
+	<ImportCoursesModal
+		semesterId={activeSemester?.id ?? ''}
+		semesterName={activeSemester?.name ?? 'this semester'}
+		defaultThreshold={$userPreferences.defaultThreshold}
+		defaultOdIsPresent={$userPreferences.defaultOdIsPresent}
+		onClose={() => (showImportCoursesModal = false)}
+		onImport={handleImportCourses}
+	/>
+{/if}
+
 {#if showPreferencesModal}
 	<PreferencesModal
 		onClose={() => (showPreferencesModal = false)}
@@ -682,6 +822,7 @@
 	<SemesterModal
 		{semesters}
 		{activeSemester}
+		{todayIso}
 		initialShowCreate={semesterModalInitialCreate}
 		onClose={() => {
 			showSemesterModal = false;

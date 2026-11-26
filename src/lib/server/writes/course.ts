@@ -1,20 +1,26 @@
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { clampThreshold, DEFAULT_PREFERENCES } from '$lib/preferences';
-import { classSchedules, courses, semesters, type CourseRow } from '$lib/server/db/schema';
+import { courses, semesters, type CourseRow } from '$lib/server/db/schema';
 import type { RawCourseDTO } from '$lib/types';
+import type { UndoableActivity } from '$lib/types/history';
 import type { DayOfWeek } from '$lib/utils/calculations';
 import { isValidUuid } from '$lib/utils/ids';
-import { AttendanceWrites } from './attendance';
-import { forbidden, invalid } from './errors';
-import { requireOwnedCourse, requireOwnedSemester } from './ownership';
-import {
-	ScheduleWrites,
-	type RepeatingInput
-} from './schedule';
+import { logActivityCte, validateActivityId } from './activity';
+import { forbidden, invalid, notFound } from './errors';
+import { repeatingScheduleRows, type RepeatingInput } from './schedule';
 import { SemesterWrites } from './semester';
-import { executorFor, transact, type Executor, type WriteContext } from './shared';
+import {
+	assertFoundOwner,
+	executeCte,
+	executorFor,
+	uuidArraySql,
+	type Executor,
+	type WriteContext
+} from './shared';
 
 const VALID_DAYS = new Set<DayOfWeek>(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
+type CourseInsert = typeof courses.$inferInsert;
+type WriteDefaults = NonNullable<WriteContext['defaults']>;
 
 export interface CourseInput {
 	id?: unknown;
@@ -51,6 +57,31 @@ function time(value: unknown): string | null {
 	return typeof value === 'string' ? value : null;
 }
 
+function resolveDefaults(ctx: WriteContext): WriteDefaults {
+	return {
+		defaultThreshold: ctx.defaults?.defaultThreshold ?? DEFAULT_PREFERENCES.defaultThreshold,
+		defaultOdIsPresent: ctx.defaults?.defaultOdIsPresent ?? DEFAULT_PREFERENCES.defaultOdIsPresent
+	};
+}
+
+/** Shared row body for single and batched Course creation; ids are supplied by the caller. */
+function courseValues(
+	input: CourseInput,
+	semesterId: string,
+	name: string,
+	defaults: WriteDefaults
+): CourseInsert {
+	return {
+		semesterId,
+		name,
+		color: trimmed(input.color, '#86EFAC'),
+		iconSvg: trimmed(input.iconSvg, 'book-open'),
+		threshold: threshold(input.threshold, defaults.defaultThreshold),
+		odIsPresent:
+			typeof input.odIsPresent === 'boolean' ? input.odIsPresent : defaults.defaultOdIsPresent
+	};
+}
+
 /** Unknown weekdays are silently filtered; invalid row shapes are ignored. */
 function repeatingSchedules(value: unknown): RepeatingInput[] {
 	if (!Array.isArray(value)) return [];
@@ -69,9 +100,71 @@ function repeatingSchedules(value: unknown): RepeatingInput[] {
 	return result;
 }
 
+/** The import Activity is untrusted JSON until it passes this check. */
+function validateImportActivity(
+	activity: UndoableActivity,
+	semesterId: string,
+	courseIds: readonly string[]
+): void {
+	if (!activity || activity.type !== 'COURSES_IMPORT') {
+		throw invalid('Import Activity must be a COURSES_IMPORT.');
+	}
+	if (!isValidUuid(activity.id)) throw invalid('Import Activity must have a valid UUID id.');
+	if (!isValidUuid(activity.semesterId) || activity.semesterId !== semesterId) {
+		throw invalid('Import Activity semesterId must match the imported Semester.');
+	}
+	if (!Array.isArray(activity.courses)) {
+		throw invalid('Import Activity must include Courses.');
+	}
+	const imported = new Set(courseIds);
+	const recorded = new Set<string>();
+	for (const course of activity.courses) {
+		if (!course || !isValidUuid(course.id) || !imported.has(course.id)) {
+			throw invalid('Import Activity Course ids must match the imported Courses.');
+		}
+		recorded.add(course.id);
+	}
+	if (recorded.size !== imported.size) {
+		throw invalid('Import Activity Course ids must match the imported Courses.');
+	}
+}
+
+interface RawCourseJson {
+	id: string;
+	semester_id: string;
+	name: string;
+	color: string;
+	icon_svg: string | null;
+	threshold: string;
+	od_is_present: boolean;
+	deleted_at: string | null;
+	created_at: string;
+}
+
+function toCourseRow(raw: RawCourseJson): CourseRow {
+	return {
+		id: raw.id,
+		semesterId: raw.semester_id,
+		name: raw.name,
+		color: raw.color,
+		iconSvg: raw.icon_svg,
+		threshold: raw.threshold,
+		odIsPresent: raw.od_is_present,
+		deletedAt: raw.deleted_at ? new Date(raw.deleted_at) : null,
+		createdAt: new Date(raw.created_at)
+	};
+}
+
 export const CourseWrites = {
 	async create(input: CourseInput, ctx: WriteContext): Promise<{ course: CourseRow }> {
 		const executor = executorFor(ctx);
+		const name = requireName(input.name);
+		validateActivityId(ctx.activity);
+		const defaults = resolveDefaults(ctx);
+		const values = courseValues(input, '', name, defaults);
+		const schedules = repeatingSchedules(input.schedules);
+		const courseId = isValidUuid(input.id) ? input.id : null;
+
 		let semesterId: string | undefined =
 			typeof input.semesterId === 'string' && input.semesterId ? input.semesterId : undefined;
 		if (!semesterId) {
@@ -79,105 +172,354 @@ export const CourseWrites = {
 			if (!activeSemesterId) throw invalid('No active semester found.');
 			semesterId = activeSemesterId;
 		}
-		const semester = await requireOwnedSemester(ctx.userId, semesterId, executor);
-		const name = requireName(input.name);
-		const defaultThreshold = ctx.defaults?.defaultThreshold ?? DEFAULT_PREFERENCES.defaultThreshold;
-		const defaultOdIsPresent =
-			ctx.defaults?.defaultOdIsPresent ?? DEFAULT_PREFERENCES.defaultOdIsPresent;
-		const schedules = repeatingSchedules(input.schedules);
+		if (!isValidUuid(semesterId)) throw notFound('Semester not found');
 
-		return transact(executor, async (tx) => {
-			const [course] = await tx
-				.insert(courses)
-				.values({
-					...(isValidUuid(input.id) ? { id: input.id } : {}),
-					semesterId: semester.id,
-					name,
-					color: trimmed(input.color, '#86EFAC'),
-					iconSvg: trimmed(input.iconSvg, 'book-open'),
-					threshold: threshold(input.threshold, defaultThreshold),
-					odIsPresent:
-						typeof input.odIsPresent === 'boolean' ? input.odIsPresent : defaultOdIsPresent
-				})
-				.returning();
-			await ScheduleWrites.insertRepeating(tx, course.id, schedules);
-			return { course };
-		});
+		const schedJson = JSON.stringify(
+			schedules.map((slot) => ({
+				id: slot.id ?? null,
+				day: slot.day,
+				start_time: slot.startTime,
+				end_time: slot.endTime
+			}))
+		);
+
+		const [row] = await executeCte<{ owner_id: string | null; course: RawCourseJson | null }>(
+			executor,
+			sql`
+				WITH sem AS (
+					SELECT id, user_id AS owner_id
+					FROM semesters
+					WHERE id = ${semesterId}::uuid AND deleted_at IS NULL
+					LIMIT 1
+				),
+				auth AS (
+					SELECT id AS semester_id FROM sem WHERE owner_id = ${ctx.userId}::uuid
+				),
+				ins_course AS (
+					INSERT INTO courses (id, semester_id, name, color, icon_svg, threshold, od_is_present)
+					SELECT
+						COALESCE(${courseId}::uuid, gen_random_uuid()),
+						semester_id,
+						${values.name},
+						${values.color},
+						${values.iconSvg},
+						${values.threshold}::numeric(5,2),
+						${values.odIsPresent}
+					FROM auth
+					RETURNING id, semester_id, name, color, icon_svg, threshold, od_is_present, deleted_at, created_at
+				),
+				ins_schedules AS (
+					${schedules.length > 0
+						? sql`
+							INSERT INTO class_schedules (id, course_id, schedule_type, day, specific_date, start_time, end_time)
+							SELECT
+								COALESCE(r.id, gen_random_uuid()),
+								c.id,
+								'REPEATING'::schedule_type,
+								r.day::day_of_week,
+								NULL,
+								NULLIF(r.start_time, '')::time,
+								NULLIF(r.end_time, '')::time
+							FROM jsonb_to_recordset(${schedJson}::jsonb) AS r(id uuid, day text, start_time text, end_time text)
+							CROSS JOIN ins_course c
+							RETURNING id
+						`
+						: sql`SELECT NULL::uuid AS id WHERE false`}
+				),
+				logged AS (${logActivityCte(ctx, 'ins_course')})
+				SELECT
+					(SELECT owner_id FROM sem) AS owner_id,
+					(SELECT row_to_json(ins_course.*) FROM ins_course) AS course
+			`
+		);
+
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Semester');
+		return { course: toCourseRow(row!.course!) };
+	},
+
+	/**
+	 * Batched import: validate every Course first, then check Semester ownership and
+	 * write all Courses, Schedules, and the Activity log in one atomic SQL CTE statement.
+	 */
+	async createMany(
+		inputs: readonly CourseInput[],
+		ctx: WriteContext,
+		activity?: UndoableActivity
+	): Promise<{ courses: { id: string }[] }> {
+		if (inputs.length === 0) throw invalid('At least one Course is required.');
+		const defaults = resolveDefaults(ctx);
+		let semesterId: string | undefined;
+		const courseRows: CourseInsert[] = [];
+		const scheduleRows: ReturnType<typeof repeatingScheduleRows> = [];
+
+		for (const [index, input] of inputs.entries()) {
+			if (!isValidUuid(input.id)) {
+				throw invalid(`Course ${index + 1} must have a valid UUID id.`);
+			}
+			const inputSemesterId = input.semesterId;
+			if (typeof inputSemesterId !== 'string' || !inputSemesterId) {
+				throw invalid(`Course ${index + 1} must have a semesterId.`);
+			}
+			if (semesterId === undefined) semesterId = inputSemesterId;
+			else if (inputSemesterId !== semesterId) {
+				throw invalid('All imported Courses must belong to the same Semester.');
+			}
+			const name = requireName(input.name);
+			const schedules = repeatingSchedules(input.schedules).map((slot, slotIndex) => {
+				if (!isValidUuid(slot.id)) {
+					throw invalid(`Schedule ${slotIndex + 1} of Course ${index + 1} must have a valid UUID id.`);
+				}
+				return { ...slot, id: slot.id };
+			});
+			courseRows.push({ id: input.id, ...courseValues(input, semesterId, name, defaults) });
+			scheduleRows.push(...repeatingScheduleRows(input.id, schedules));
+		}
+		const targetSemesterId = semesterId;
+		if (typeof targetSemesterId !== 'string') throw invalid('A semesterId is required.');
+		if (activity) {
+			validateImportActivity(activity, targetSemesterId, courseRows.map((row) => row.id as string));
+		}
+		if (!isValidUuid(targetSemesterId)) throw notFound('Semester not found');
+
+		const coursesJson = JSON.stringify(
+			courseRows.map((row) => ({
+				id: row.id,
+				name: row.name,
+				color: row.color,
+				icon_svg: row.iconSvg,
+				threshold: row.threshold,
+				od_is_present: row.odIsPresent
+			}))
+		);
+		const schedJson = JSON.stringify(
+			scheduleRows.map((row) => ({
+				id: row.id,
+				course_id: row.courseId,
+				day: row.day,
+				start_time: row.startTime,
+				end_time: row.endTime
+			}))
+		);
+
+		const [row] = await executeCte<{ owner_id: string | null; ids: string[] | null }>(
+			executorFor(ctx),
+			sql`
+				WITH sem AS (
+					SELECT id, user_id AS owner_id
+					FROM semesters
+					WHERE id = ${targetSemesterId}::uuid AND deleted_at IS NULL
+					LIMIT 1
+				),
+				auth AS (
+					SELECT id AS semester_id FROM sem WHERE owner_id = ${ctx.userId}::uuid
+				),
+				ins_courses AS (
+					INSERT INTO courses (id, semester_id, name, color, icon_svg, threshold, od_is_present)
+					SELECT r.id, auth.semester_id, r.name, r.color, r.icon_svg, r.threshold, r.od_is_present
+					FROM jsonb_to_recordset(${coursesJson}::jsonb) AS r(
+						id uuid, name text, color text, icon_svg text, threshold numeric(5,2), od_is_present boolean
+					)
+					CROSS JOIN auth
+					RETURNING id
+				),
+				ins_schedules AS (
+					${scheduleRows.length > 0
+						? sql`
+							INSERT INTO class_schedules (id, course_id, schedule_type, day, specific_date, start_time, end_time)
+							SELECT r.id, r.course_id, 'REPEATING'::schedule_type, r.day::day_of_week, NULL, NULLIF(r.start_time, '')::time, NULLIF(r.end_time, '')::time
+							FROM jsonb_to_recordset(${schedJson}::jsonb) AS r(
+								id uuid, course_id uuid, day text, start_time text, end_time text
+							)
+							WHERE r.course_id IN (SELECT id FROM ins_courses)
+							RETURNING id
+						`
+						: sql`SELECT NULL::uuid AS id WHERE false`}
+				),
+				logged AS (${logActivityCte(ctx, 'auth', activity)})
+				SELECT
+					(SELECT owner_id FROM sem) AS owner_id,
+					COALESCE((SELECT json_agg(id) FROM ins_courses), '[]'::json) AS ids
+			`
+		);
+
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Semester');
+		return { courses: (row?.ids ?? []).map((id) => ({ id })) };
 	},
 
 	async update(id: string, input: CourseInput, ctx: WriteContext): Promise<void> {
+		if (!isValidUuid(id)) throw notFound('Course not found');
+		validateActivityId(ctx.activity);
 		const executor = executorFor(ctx);
-		const owned = await requireOwnedCourse(ctx.userId, id, executor);
+		const hasSchedules = Array.isArray(input.schedules);
 		const schedules = repeatingSchedules(input.schedules);
+		const providedSchedIds = schedules.flatMap((item) => (item.id ? [item.id] : []));
+		const normalizedSchedules = schedules.map((item) => ({
+			id: item.id ?? crypto.randomUUID(),
+			day: item.day,
+			start_time: item.startTime,
+			end_time: item.endTime
+		}));
+		const keptSchedIds = normalizedSchedules.map((item) => item.id);
+		const schedJson = JSON.stringify(normalizedSchedules);
 
-		// Pre-check every provided id before any write: an existing id owned by
-		// another user must never become an upsert target.
-		await ScheduleWrites.rejectForeignIds(
+		const namePatch = typeof input.name === 'string' && input.name.trim() ? input.name.trim() : null;
+		const colorPatch =
+			typeof input.color === 'string' && input.color.trim() ? input.color.trim() : null;
+		const iconPatch =
+			typeof input.iconSvg === 'string' && input.iconSvg.trim() ? input.iconSvg.trim() : null;
+		const thresholdPatch =
+			typeof input.threshold === 'number' && Number.isFinite(input.threshold)
+				? clampThreshold(input.threshold).toFixed(2)
+				: null;
+		const odIsPresentPatch = typeof input.odIsPresent === 'boolean' ? input.odIsPresent : null;
+		const nowIso = new Date().toISOString();
+
+		const [row] = await executeCte<{
+			owner_id: string | null;
+			foreign_sched_id: string | null;
+		}>(
 			executor,
-			ctx.userId,
-			schedules.flatMap((item) => (item.id ? [item.id] : []))
+			sql`
+				WITH target AS (
+					SELECT c.id AS course_id, s.id AS semester_id, s.user_id AS owner_id
+					FROM courses c
+					INNER JOIN semesters s ON c.semester_id = s.id
+					WHERE c.id = ${id}::uuid
+						AND c.deleted_at IS NULL
+						AND s.deleted_at IS NULL
+					LIMIT 1
+				),
+				foreign_sched AS (
+					${providedSchedIds.length > 0
+						? sql`
+							SELECT cs.id
+							FROM class_schedules cs
+							INNER JOIN courses c ON cs.course_id = c.id
+							INNER JOIN semesters s ON c.semester_id = s.id
+							WHERE cs.id = ANY(${uuidArraySql(providedSchedIds)})
+								AND s.user_id <> ${ctx.userId}::uuid
+							LIMIT 1
+						`
+						: sql`SELECT NULL::uuid AS id WHERE false`}
+				),
+				authorized AS (
+					SELECT course_id, semester_id
+					FROM target
+					WHERE owner_id = ${ctx.userId}::uuid
+						AND NOT EXISTS (SELECT 1 FROM foreign_sched)
+				),
+				upd_course AS (
+					UPDATE courses
+					SET name = COALESCE(${namePatch}, courses.name),
+						color = COALESCE(${colorPatch}, courses.color),
+						icon_svg = COALESCE(${iconPatch}, courses.icon_svg),
+						threshold = COALESCE(${thresholdPatch}::numeric(5,2), courses.threshold),
+						od_is_present = COALESCE(${odIsPresentPatch}::boolean, courses.od_is_present)
+					FROM authorized
+					WHERE courses.id = authorized.course_id
+						AND courses.semester_id = authorized.semester_id
+					RETURNING courses.id
+				),
+				upsert_sched AS (
+					${hasSchedules && normalizedSchedules.length > 0
+						? sql`
+							INSERT INTO class_schedules (id, course_id, schedule_type, day, specific_date, start_time, end_time, deleted_at)
+							SELECT
+								r.id,
+								a.course_id,
+								'REPEATING'::schedule_type,
+								r.day::day_of_week,
+								NULL,
+								NULLIF(r.start_time, '')::time,
+								NULLIF(r.end_time, '')::time,
+								NULL
+							FROM jsonb_to_recordset(${schedJson}::jsonb) AS r(id uuid, day text, start_time text, end_time text)
+							CROSS JOIN authorized a
+							ON CONFLICT (id) DO UPDATE
+								SET day = EXCLUDED.day,
+									start_time = EXCLUDED.start_time,
+									end_time = EXCLUDED.end_time,
+									deleted_at = NULL
+								WHERE class_schedules.course_id IN (SELECT course_id FROM authorized)
+							RETURNING id
+						`
+						: sql`SELECT NULL::uuid AS id WHERE false`}
+				),
+				del_sched AS (
+					${hasSchedules
+						? sql`
+							UPDATE class_schedules
+							SET deleted_at = ${nowIso}::timestamptz
+							FROM authorized
+							WHERE class_schedules.course_id = authorized.course_id
+								AND class_schedules.schedule_type = 'REPEATING'
+								AND class_schedules.deleted_at IS NULL
+								AND NOT (class_schedules.id = ANY(${uuidArraySql(keptSchedIds)}))
+							RETURNING class_schedules.id
+						`
+						: sql`SELECT NULL::uuid AS id WHERE false`}
+				),
+				logged AS (${logActivityCte(ctx, 'authorized')})
+				SELECT
+					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT id FROM foreign_sched) AS foreign_sched_id
+			`
 		);
 
-		await transact(executor, async (tx) => {
-			await tx
-				.update(courses)
-				.set({
-					name: trimmed(input.name, owned.course.name),
-					color: trimmed(input.color, owned.course.color),
-					iconSvg: trimmed(input.iconSvg, owned.course.iconSvg ?? 'book-open'),
-					threshold: threshold(input.threshold, Number(owned.course.threshold ?? 75)),
-					odIsPresent:
-						typeof input.odIsPresent === 'boolean'
-							? input.odIsPresent
-							: owned.course.odIsPresent
-				})
-				.where(and(eq(courses.id, owned.course.id), eq(courses.semesterId, owned.semester.id)));
-
-			if (!Array.isArray(input.schedules)) return;
-			const existing = await tx
-				.select()
-				.from(classSchedules)
-				.where(
-					and(
-						eq(classSchedules.courseId, owned.course.id),
-						eq(classSchedules.scheduleType, 'REPEATING'),
-						isNull(classSchedules.deletedAt)
-					)
-				);
-			const existingIds = new Set(existing.map((row) => row.id));
-			const keptIds = new Set<string>();
-
-			for (const item of schedules) {
-				if (item.id && existingIds.has(item.id)) {
-					keptIds.add(item.id);
-					await ScheduleWrites.updateRepeating(tx, item.id, owned.course.id, item);
-				} else if (item.id) {
-					keptIds.add(item.id);
-					await ScheduleWrites.upsertRepeating(tx, item.id, owned.course.id, item);
-				} else {
-					await ScheduleWrites.insertRepeating(tx, owned.course.id, [item]);
-				}
-			}
-
-			await ScheduleWrites.softDelete(
-				tx,
-				existing.map((row) => row.id).filter((rowId) => !keptIds.has(rowId)),
-				{ userId: ctx.userId, ownedCourseIds: new Set([owned.course.id]) }
-			);
-		});
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Course');
+		if (row?.foreign_sched_id) {
+			throw forbidden(`Cannot write foreign Schedule: ${row.foreign_sched_id}`);
+		}
 	},
 
 	async remove(id: string, ctx: WriteContext): Promise<void> {
+		if (!isValidUuid(id)) throw notFound('Course not found');
+		validateActivityId(ctx.activity);
 		const executor = executorFor(ctx);
-		const owned = await requireOwnedCourse(ctx.userId, id, executor);
-		await transact(executor, async (tx) => {
-			await tx
-				.update(courses)
-				.set({ deletedAt: new Date() })
-				.where(and(eq(courses.id, owned.course.id), eq(courses.semesterId, owned.semester.id)));
-			await ScheduleWrites.softDeleteForCourse(tx, owned.course.id);
-			await AttendanceWrites.softDeleteForCourse(tx, owned.course.id);
-		});
+		const nowIso = new Date().toISOString();
+
+		const [row] = await executeCte<{ owner_id: string | null }>(
+			executor,
+			sql`
+				WITH target AS (
+					SELECT c.id AS course_id, s.id AS semester_id, s.user_id AS owner_id
+					FROM courses c
+					INNER JOIN semesters s ON c.semester_id = s.id
+					WHERE c.id = ${id}::uuid
+						AND c.deleted_at IS NULL
+						AND s.deleted_at IS NULL
+					LIMIT 1
+				),
+				authorized AS (
+					SELECT course_id, semester_id FROM target WHERE owner_id = ${ctx.userId}::uuid
+				),
+				del_course AS (
+					UPDATE courses
+					SET deleted_at = ${nowIso}::timestamptz
+					FROM authorized
+					WHERE courses.id = authorized.course_id
+						AND courses.semester_id = authorized.semester_id
+					RETURNING courses.id
+				),
+				del_schedules AS (
+					UPDATE class_schedules
+					SET deleted_at = ${nowIso}::timestamptz
+					FROM authorized
+					WHERE class_schedules.course_id = authorized.course_id
+				),
+				del_records AS (
+					UPDATE attendance_records
+					SET deleted_at = ${nowIso}::timestamptz,
+						updated_at = ${nowIso}::timestamptz
+					FROM authorized
+					WHERE attendance_records.course_id = authorized.course_id
+				),
+				logged AS (${logActivityCte(ctx, 'authorized')})
+				SELECT (SELECT owner_id FROM target) AS owner_id
+			`
+		);
+
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Course');
 	},
 
 	/** Per-domain primitives used by the Activities module. */

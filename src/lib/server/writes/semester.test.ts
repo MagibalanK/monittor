@@ -28,10 +28,10 @@ describe('Semester writes', () => {
 				{ userId: USER, executor: db.executor }
 			)
 		).rejects.toMatchObject({ code: 'invalid' });
-		expect(db.inserts).toHaveLength(0);
+		expect(db.executions).toHaveLength(0);
 	});
 
-	it('creates a Semester in one transaction, makes it active and reports the resolved id', async () => {
+	it('creates a Semester in one CTE, makes it active and reports the resolved id', async () => {
 		const db = createFakeExecutor({ rows: { users: [{ id: USER, activeSemesterId: null }] } });
 		const { semester, activeSemesterId } = await SemesterWrites.create(
 			{ id: SEM, name: ' Autumn ', startDate: '2026-08-01', endDate: '2026-12-31' },
@@ -41,9 +41,11 @@ describe('Semester writes', () => {
 		expect(semester.id).toBe(SEM);
 		expect(semester.name).toBe('Autumn');
 		expect(activeSemesterId).toBe(SEM);
-		expect(db.transactions).toBe(1);
-		expect(db.inserts[0].values.userId).toBe(USER);
-		expect(db.updates.find((u) => u.table === 'users')?.values.activeSemesterId).toBe(SEM);
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('INSERT INTO semesters');
+		expect(db.executions[0].sql).toContain('UPDATE users');
+		expect(db.executions[0].params).toContain(USER);
 	});
 
 	it('does not change the active Semester when setActive is false and reports it', async () => {
@@ -56,7 +58,8 @@ describe('Semester writes', () => {
 			{ userId: USER, executor: db.executor }
 		);
 		expect(activeSemesterId).toBe(SEM);
-		expect(db.updates).toHaveLength(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('IS DISTINCT FROM');
 	});
 
 	it('rejects a Semester that belongs to another user before writing', async () => {
@@ -70,11 +73,11 @@ describe('Semester writes', () => {
 				{ userId: USER, executor: db.executor }
 			)
 		).rejects.toMatchObject({ code: 'forbidden' });
-		expect(db.updates).toHaveLength(0);
-		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('WHERE owner_id =');
 	});
 
-	it('soft-deletes and persists the canonical fallback Semester in one transaction', async () => {
+	it('soft-deletes and persists the canonical fallback Semester in one CTE', async () => {
 		const db = createFakeExecutor({
 			rows: {
 				users: [{ id: USER, activeSemesterId: SEM }],
@@ -94,11 +97,11 @@ describe('Semester writes', () => {
 		});
 
 		expect(activeSemesterId).toBe(LATE);
-		expect(db.transactions).toBe(1);
-		const deleted = db.updates.find((u) => u.table === 'semesters');
-		expect(deleted?.values.deletedAt).toBeInstanceOf(Date);
-		expect(db.updates.find((u) => u.table === 'users')?.values.activeSemesterId).toBe(LATE);
-		expect(db.params(deleted?.where)).toContain(USER);
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('UPDATE semesters');
+		expect(db.executions[0].sql).toContain('UPDATE users');
+		expect(db.executions[0].params).toEqual(expect.arrayContaining([SEM, USER]));
 	});
 
 	it('keeps a still-valid active Semester and does not persist when the rule is unchanged', async () => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AttendanceRecordDTO, RawCourseDTO } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import { resetSaveError, saveStatus } from '$lib/stores/saveStatus';
-import { createClientActivitiesAdapter, type SemesterData } from './client';
+import { createClientActivitiesAdapter, type ClientActivitiesOptions, type SemesterData } from './client';
 import type { ActivitiesState } from './index';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -51,6 +51,35 @@ function attendanceActivity(record: AttendanceRecordDTO | null): UndoableActivit
 		before: null,
 		after: record
 	};
+}
+
+function rescheduleActivity(): UndoableActivity {
+	return {
+		id: 'a0000000-0000-4000-8000-000000000002',
+		type: 'RESCHEDULE',
+		semesterId: SEM_1,
+		cancelledBefore: null,
+		cancelledAfter: { ...appliedRecord, status: 'CANCELLED' },
+		compSchedule: {
+			id: '77777777-7777-4777-8777-777777777777',
+			courseId: COURSE_1,
+			scheduleType: 'AD_HOC',
+			day: null,
+			specificDate: DATE,
+			startTime: '10:00',
+			endTime: '11:00'
+		}
+	};
+}
+
+function collectingEnqueue() {
+	const calls: { keys?: string | string[]; exclusive?: boolean }[] = [];
+	const tasks: (() => Promise<unknown>)[] = [];
+	const enqueueSave: ClientActivitiesOptions['enqueueSave'] = (task, keys, exclusive) => {
+		calls.push({ keys, exclusive });
+		tasks.push(task);
+	};
+	return { calls, tasks, enqueueSave };
 }
 
 const appliedRecord: AttendanceRecordDTO = {
@@ -421,32 +450,211 @@ describe('client Activities adapter', () => {
 		});
 	});
 
-	it.each([
-		['persist', { persistError: new Error('Insert failed'), recordError: null }],
-		['recordActivity', { persistError: null, recordError: new Error('History failed') }]
-	])(
-		'inverts a failed forward apply and restores the stack when %s fails',
-		async (_step, { persistError, recordError }) => {
-			const adapter = createClientActivitiesAdapter({
-				userId: USER_ID,
-				initialState: initialState(),
-				recordActivity: recordError ? async () => { throw recordError; } : async () => ({ ok: true })
-			});
-			adapter.clearHistory();
-			const before = adapter.load();
+	it('inverts a failed persist and removes only that Activity from history', async () => {
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			recordActivity: async () => ({ ok: true })
+		});
+		adapter.clearHistory();
+		const before = adapter.load();
 
-			adapter.applyForward(attendanceActivity(appliedRecord), async () => {
-				if (persistError) throw persistError;
-				return { ok: true };
-			});
-			await new Promise((resolve) => setTimeout(resolve, 20));
+		adapter.applyForward(attendanceActivity(appliedRecord), async () => {
+			throw new Error('Insert failed');
+		});
+		await new Promise((resolve) => setTimeout(resolve, 20));
 
-			expect(adapter.load()).toEqual(before);
-			expect(adapter.history()).toEqual({ undoStack: [], redoStack: [] });
-			expect(get(saveStatus).status).toBe('error');
-			expect(get(saveStatus).errorMessage).toBe(
-				(persistError ?? recordError)?.message
-			);
-		}
-	);
+		expect(adapter.load()).toEqual(before);
+		expect(adapter.history()).toEqual({ undoStack: [], redoStack: [] });
+		expect(get(saveStatus).status).toBe('error');
+		expect(get(saveStatus).errorMessage).toBe('Insert failed');
+	});
+
+	it('does not invert a committed state when only recording the Activity fails', async () => {
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			recordActivity: async () => {
+				throw new Error('History failed');
+			}
+		});
+		adapter.clearHistory();
+		const activity = attendanceActivity(appliedRecord);
+
+		adapter.applyForward(activity, async () => ({ ok: true }));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		expect(adapter.load()).toEqual({ ...initialState(), records: [appliedRecord] });
+		expect(adapter.history().undoStack.map((entry) => entry.id)).toEqual([activity.id]);
+		expect(get(saveStatus).status).toBe('error');
+		expect(get(saveStatus).errorMessage).toBe('History failed');
+	});
+
+	it('keeps a newer concurrent Activity when a forward save fails', async () => {
+		const { calls, tasks, enqueueSave } = collectingEnqueue();
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave,
+			recordActivity: async () => ({ ok: true })
+		});
+		adapter.clearHistory();
+		const failed = attendanceActivity(appliedRecord);
+		const newer: UndoableActivity = { ...failed, id: 'a0000000-0000-4000-8000-000000000099' };
+
+		adapter.applyForward(failed, async () => {
+			throw new Error('Insert failed');
+		});
+		adapter.remember(newer);
+
+		await expect(tasks[0]()).rejects.toThrow('Insert failed');
+
+		expect(adapter.history().undoStack.map((entry) => entry.id)).toEqual([newer.id]);
+		expect(adapter.history().redoStack).toEqual([]);
+	});
+
+	it('passes every resource key to the injected queue on a forward save', () => {
+		const { calls, enqueueSave } = collectingEnqueue();
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave,
+			recordActivity: async () => ({ ok: true })
+		});
+		adapter.clearHistory();
+		const activity = rescheduleActivity();
+
+		adapter.applyForward(activity, async () => ({ ok: true }));
+
+		expect(calls).toHaveLength(1);
+		expect(calls[0].keys).toEqual([
+			`attendance:${SCHED_1}:${DATE}`,
+			'schedule:77777777-7777-4777-8777-777777777777'
+		]);
+		expect(calls[0].exclusive).toBeUndefined();
+	});
+
+	it('passes every resource key to the injected queue on an undo step', async () => {
+		const { calls, enqueueSave } = collectingEnqueue();
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: { ...initialState(), records: [appliedRecord] },
+			enqueueSave,
+			applyStep: async () => ({ ok: true })
+		});
+		adapter.clearHistory();
+		adapter.remember(rescheduleActivity());
+
+		adapter.stepFromStack('undo');
+
+		expect(calls).toHaveLength(1);
+		expect(calls[0].keys).toEqual([
+			`attendance:${SCHED_1}:${DATE}`,
+			'schedule:77777777-7777-4777-8777-777777777777'
+		]);
+	});
+
+	it('moves a failed undo Activity back without wiping a newer redo entry', async () => {
+		const { tasks, enqueueSave } = collectingEnqueue();
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave,
+			applyStep: async () => {
+				throw new Error('Neon timeout');
+			}
+		});
+		adapter.clearHistory();
+		const older: UndoableActivity = attendanceActivity(null);
+		const newer: UndoableActivity = { ...older, id: 'a0000000-0000-4000-8000-000000000098' };
+		adapter.remember(older);
+		adapter.remember(newer);
+
+		// Two undos in flight: the first fails while the second is still pending,
+		// so the second Activity's redo entry must survive the first failure.
+		adapter.stepFromStack('undo');
+		adapter.stepFromStack('undo');
+		expect(adapter.history()).toEqual({
+			undoStack: [],
+			redoStack: [newer, older]
+		});
+
+		await expect(tasks[0]()).rejects.toThrow('Neon timeout');
+
+		expect(adapter.history()).toEqual({
+			undoStack: [newer],
+			redoStack: [older]
+		});
+	});
+
+	it('skips the separate Activity POST when persist records it', async () => {
+		const { tasks, enqueueSave } = collectingEnqueue();
+		const recordActivity = vi.fn(async () => ({ ok: true }));
+		const persist = vi.fn(async () => ({ courses: [] }));
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave,
+			recordActivity
+		});
+		adapter.clearHistory();
+		const activity = attendanceActivity(appliedRecord);
+
+		adapter.applyForward(activity, persist, { recordedByPersist: true });
+		expect(adapter.load().records).toEqual([appliedRecord]);
+		await tasks[0]();
+
+		expect(persist).toHaveBeenCalledTimes(1);
+		expect(recordActivity).not.toHaveBeenCalled();
+		expect(adapter.history().undoStack.map((entry) => entry.id)).toEqual([activity.id]);
+	});
+
+	it('reverts a failed persist even when it owns the Activity log', async () => {
+		const { tasks, enqueueSave } = collectingEnqueue();
+		const recordActivity = vi.fn(async () => ({ ok: true }));
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave,
+			recordActivity
+		});
+		adapter.clearHistory();
+		const before = adapter.load();
+
+		adapter.applyForward(
+			attendanceActivity(appliedRecord),
+			async () => {
+				throw new Error('Insert failed');
+			},
+			{ recordedByPersist: true }
+		);
+		await expect(tasks[0]()).rejects.toThrow('Insert failed');
+
+		expect(adapter.load()).toEqual(before);
+		expect(adapter.history()).toEqual({ undoStack: [], redoStack: [] });
+		expect(recordActivity).not.toHaveBeenCalled();
+	});
+
+	it('moves a failed redo Activity back to its own stack', async () => {
+		const { tasks, enqueueSave } = collectingEnqueue();
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave,
+			applyStep: async () => {
+				throw new Error('Neon timeout');
+			}
+		});
+		adapter.clearHistory();
+		const activity = attendanceActivity(appliedRecord);
+		adapter.remember(activity);
+		adapter.takeUndo();
+
+		adapter.stepFromStack('redo');
+		expect(adapter.history()).toEqual({ undoStack: [activity], redoStack: [] });
+
+		await expect(tasks[0]()).rejects.toThrow('Neon timeout');
+
+		expect(adapter.history()).toEqual({ undoStack: [], redoStack: [activity] });
+	});
 });

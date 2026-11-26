@@ -11,10 +11,14 @@
 		X,
 	} from "lucide-svelte";
 	import type { SemesterDTO } from "$lib/types";
+	import { addDaysIso, getTodayIso } from "$lib/utils/dates";
+
+	const DEFAULT_SEMESTER_DURATION_DAYS = 180;
 
 	let {
 		semesters,
 		activeSemester,
+		todayIso = getTodayIso(),
 		initialShowCreate = false,
 		onClose,
 		onCreate,
@@ -24,6 +28,7 @@
 	}: {
 		semesters: SemesterDTO[];
 		activeSemester: SemesterDTO | null;
+		todayIso?: string;
 		initialShowCreate?: boolean;
 		onClose: () => void;
 		onCreate: (payload: {
@@ -39,10 +44,26 @@
 		onDelete: (id: string) => void;
 	} = $props();
 
+	function defaultStartDate() {
+		return todayIso || getTodayIso();
+	}
+
+	function defaultEndDate(startIso: string) {
+		return addDaysIso(startIso, DEFAULT_SEMESTER_DURATION_DAYS);
+	}
+
 	let showCreateForm = $state(untrack(() => initialShowCreate));
 	let newName = $state("");
-	let newStart = $state("");
-	let newEnd = $state("");
+	let newStart = $state(untrack(() => defaultStartDate()));
+	let newEnd = $state(untrack(() => defaultEndDate(defaultStartDate())));
+
+	function openCreateForm() {
+		const start = defaultStartDate();
+		newStart = start;
+		newEnd = defaultEndDate(start);
+		showCreateForm = true;
+		errorMessage = null;
+	}
 	let editingId = $state<string | null>(null);
 	let editName = $state("");
 	let editStart = $state("");
@@ -73,9 +94,10 @@
 			startDate: newStart,
 			endDate: newEnd,
 		});
+		const start = defaultStartDate();
 		newName = "";
-		newStart = "";
-		newEnd = "";
+		newStart = start;
+		newEnd = defaultEndDate(start);
 		showCreateForm = false;
 	}
 
@@ -343,10 +365,7 @@
 				<div class="flex items-center justify-between gap-2">
 					<button
 						type="button"
-						onclick={() => {
-							showCreateForm = true;
-							errorMessage = null;
-						}}
+						onclick={openCreateForm}
 						class="paper-btn px-3.5 py-2 rounded-xl bg-[#FEF9C3] hover:bg-[#FEF08A] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
 					>
 						<Plus class="w-3.5 h-3.5" /> Create Sem

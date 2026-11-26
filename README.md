@@ -46,6 +46,31 @@ Use one of these before starting the app; schema changes are applied by the chos
 npm run dev
 ```
 
+## Importing Courses from a Timetable Photo
+
+In a semester with no courses, use **Import from JSON** in Today's Classes (or **Import Courses (JSON)** in the profile menu). The modal contains a copyable AI prompt: upload your timetable photo to any AI chat, send it that prompt, then paste the returned JSON into the modal.
+
+The prompt tells the AI to read the **Course Title** legend rather than the course code: `MAIR12` / "Linear Algebra and Calculus" becomes `LAC`, not `MAIR12`. It also maps the single-letter slots (A–F) through the legend's Slot column, picks a colour and icon, and reads timings from the grid when visible. Blanks, lunch breaks, faculty names and emails are ignored. Anything the AI leaves out is auto-filled.
+
+JSON shape (or a plain array):
+
+```json
+{
+  "courses": [
+    {
+      "name": "LAC",
+      "color": "#93C5FD",
+      "icon": "calculator",
+      "threshold": 75,
+      "odIsPresent": false,
+      "schedules": [{ "day": "MON", "startTime": "09:20", "endTime": "10:10" }]
+    }
+  ]
+}
+```
+
+`color` must be one of the app's pastel swatches and `icon` one of its icon keys; both are optional. `day` is `MON`–`SUN` and times are 24-hour `HH:mm`. Markdown fences, HTML entities and escaped brackets from chat UIs are cleaned up automatically. An import is a single undoable activity.
+
 ## Verification & Testing
 ```bash
 npm run check

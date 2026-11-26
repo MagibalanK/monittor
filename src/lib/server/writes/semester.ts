@@ -1,12 +1,13 @@
-import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '$lib/server/db';
 import { semesters, users, type SemesterRow } from '$lib/server/db/schema';
 import type { SemesterDTO } from '$lib/types';
+import type { UndoableActivity } from '$lib/types/history';
 import { isValidIsoDate } from '$lib/utils/dates';
 import { isValidUuid } from '$lib/utils/ids';
-import { forbidden, invalid } from './errors';
-import { requireOwnedSemester } from './ownership';
-import { executorFor, transact, type Executor, type WriteContext } from './shared';
+import { logActivityCte, validateActivityId } from './activity';
+import { forbidden, invalid, notFound } from './errors';
+import { assertFoundOwner, executeCte, executorFor, type Executor, type WriteContext } from './shared';
 
 export interface SemesterInput {
 	id?: unknown;
@@ -53,6 +54,41 @@ export async function setActive(
 	activeSemesterId: string | null
 ): Promise<void> {
 	await executor.update(users).set({ activeSemesterId }).where(eq(users.id, userId));
+}
+
+/**
+ * Builds the Activity payload expression, substituting the server-resolved active
+ * Semester id when the Activity carries `prevActiveSemesterId`.
+ */
+function resolvedActivityPayloadSql(activity: UndoableActivity | undefined): SQL | undefined {
+	if (!activity || !('prevActiveSemesterId' in activity)) return undefined;
+	return sql`jsonb_set(
+		${JSON.stringify(activity)}::jsonb,
+		'{nextActiveSemesterId}',
+		COALESCE(to_jsonb((SELECT active_id FROM resolved)::text), 'null'::jsonb)
+	)`;
+}
+
+interface RawSemesterJson {
+	id: string;
+	user_id: string;
+	name: string;
+	start_date: string;
+	end_date: string;
+	deleted_at: string | null;
+	created_at: string;
+}
+
+function toSemesterRow(raw: RawSemesterJson): SemesterRow {
+	return {
+		id: raw.id,
+		userId: raw.user_id,
+		name: raw.name,
+		startDate: raw.start_date,
+		endDate: raw.end_date,
+		deletedAt: raw.deleted_at ? new Date(raw.deleted_at) : null,
+		createdAt: new Date(raw.created_at)
+	};
 }
 
 /**
@@ -110,27 +146,70 @@ export const SemesterWrites = {
 		const startDate = requireDate(input.startDate, 'Start date');
 		const endDate = requireDate(input.endDate, 'End date');
 		if (endDate < startDate) throw invalid('End date must be on or after start date.');
+		validateActivityId(ctx.activity);
 
-		return transact(executor, async (tx) => {
-			// Resolve before the new candidate exists when it must not become active.
-			const keptActive =
-				input.setActive === false ? (await ensureActive(ctx.userId, tx)).activeSemesterId : null;
-			const [created] = await tx
-				.insert(semesters)
-				.values({
-					...(isValidUuid(input.id) ? { id: input.id } : {}),
-					userId: ctx.userId,
-					name,
-					startDate,
-					endDate
-				})
-				.returning();
-			if (input.setActive !== false) {
-				await setActive(tx, ctx.userId, created.id);
-				return { semester: created, activeSemesterId: created.id };
-			}
-			return { semester: created, activeSemesterId: keptActive };
-		});
+		const semId = isValidUuid(input.id) ? input.id : null;
+		const activateNew = input.setActive !== false;
+
+		const [row] = await executeCte<{
+			semester: RawSemesterJson;
+			active_semester_id: string | null;
+		}>(
+			executor,
+			sql`
+				WITH ins_sem AS (
+					INSERT INTO semesters (id, user_id, name, start_date, end_date)
+					VALUES (
+						COALESCE(${semId}::uuid, gen_random_uuid()),
+						${ctx.userId}::uuid,
+						${name},
+						${startDate}::date,
+						${endDate}::date
+					)
+					RETURNING id, user_id, name, start_date, end_date, deleted_at, created_at
+				),
+				resolved AS (
+					${activateNew
+						? sql`SELECT id AS active_id FROM ins_sem`
+						: sql`
+							SELECT COALESCE(
+								(
+									SELECT s.id
+									FROM semesters s
+									INNER JOIN users u ON u.id = s.user_id
+									WHERE s.user_id = ${ctx.userId}::uuid
+										AND s.deleted_at IS NULL
+										AND s.id = u.active_semester_id
+									LIMIT 1
+								),
+								(
+									SELECT s.id
+									FROM semesters s
+									WHERE s.user_id = ${ctx.userId}::uuid
+										AND s.deleted_at IS NULL
+									ORDER BY s.start_date DESC, s.created_at DESC
+									LIMIT 1
+								)
+							) AS active_id
+						`}
+				),
+				upd_user AS (
+					UPDATE users
+					SET active_semester_id = (SELECT active_id FROM resolved)
+					WHERE id = ${ctx.userId}::uuid
+						AND active_semester_id IS DISTINCT FROM (SELECT active_id FROM resolved)
+				),
+				logged AS (${logActivityCte(ctx, 'ins_sem', ctx.activity, resolvedActivityPayloadSql(ctx.activity))})
+				SELECT
+					(SELECT row_to_json(ins_sem.*) FROM ins_sem) AS semester,
+					(SELECT active_id FROM resolved) AS active_semester_id
+			`
+		);
+
+		return {
+			semester: toSemesterRow(row!.semester),
+			activeSemesterId: row!.active_semester_id
+		};
 	},
 
 	async update(
@@ -138,41 +217,185 @@ export const SemesterWrites = {
 		input: SemesterInput,
 		ctx: WriteContext
 	): Promise<{ activeSemesterId: string | null }> {
+		if (!isValidUuid(id)) throw notFound('Semester not found');
 		const executor = executorFor(ctx);
-		const owned = await requireOwnedSemester(ctx.userId, id, executor);
-		const hasPatch =
-			input.name !== undefined || input.startDate !== undefined || input.endDate !== undefined;
-		const name = input.name === undefined ? owned.name : requireName(input.name);
-		const startDate =
-			input.startDate === undefined ? owned.startDate : requireDate(input.startDate, 'Start date');
-		const endDate =
-			input.endDate === undefined ? owned.endDate : requireDate(input.endDate, 'End date');
-		if (endDate < startDate) throw invalid('End date must be on or after start date.');
+		const namePatch = input.name === undefined ? null : requireName(input.name);
+		const startPatch =
+			input.startDate === undefined ? null : requireDate(input.startDate, 'Start date');
+		const endPatch =
+			input.endDate === undefined ? null : requireDate(input.endDate, 'End date');
+		if (startPatch && endPatch && endPatch < startPatch) {
+			throw invalid('End date must be on or after start date.');
+		}
+		validateActivityId(ctx.activity);
 
-		return transact(executor, async (tx) => {
-			if (hasPatch) {
-				await tx
-					.update(semesters)
-					.set({ name, startDate, endDate })
-					.where(and(eq(semesters.id, owned.id), eq(semesters.userId, ctx.userId)));
-			}
-			if (input.activate) {
-				await setActive(tx, ctx.userId, owned.id);
-				return { activeSemesterId: owned.id };
-			}
-			const { activeSemesterId } = await ensureActive(ctx.userId, tx);
-			return { activeSemesterId };
-		});
+		const hasPatch = namePatch !== null || startPatch !== null || endPatch !== null;
+		const activate = Boolean(input.activate);
+
+		const [row] = await executeCte<{
+			owner_id: string | null;
+			new_start: string | null;
+			new_end: string | null;
+			active_semester_id: string | null;
+		}>(
+			executor,
+			sql`
+				WITH target AS (
+					SELECT id, user_id AS owner_id, name, start_date, end_date
+					FROM semesters
+					WHERE id = ${id}::uuid AND deleted_at IS NULL
+					LIMIT 1
+				),
+				checked AS (
+					SELECT
+						id,
+						owner_id,
+						COALESCE(${namePatch}, name) AS new_name,
+						COALESCE(${startPatch}::date, start_date) AS new_start,
+						COALESCE(${endPatch}::date, end_date) AS new_end
+					FROM target
+				),
+				authorized AS (
+					SELECT * FROM checked
+					WHERE owner_id = ${ctx.userId}::uuid AND new_end >= new_start
+				),
+				upd_sem AS (
+					${hasPatch
+						? sql`
+							UPDATE semesters
+							SET name = authorized.new_name,
+								start_date = authorized.new_start,
+								end_date = authorized.new_end
+							FROM authorized
+							WHERE semesters.id = authorized.id
+								AND semesters.user_id = ${ctx.userId}::uuid
+							RETURNING semesters.id
+						`
+						: sql`SELECT NULL::uuid AS id WHERE false`}
+				),
+				resolved AS (
+					${activate
+						? sql`SELECT id AS active_id FROM authorized`
+						: sql`
+							SELECT CASE
+								WHEN EXISTS (SELECT 1 FROM authorized) THEN COALESCE(
+									(
+										SELECT s.id
+										FROM semesters s
+										INNER JOIN users u ON u.id = s.user_id
+										WHERE s.user_id = ${ctx.userId}::uuid
+											AND s.deleted_at IS NULL
+											AND s.id = u.active_semester_id
+										LIMIT 1
+									),
+									(
+										SELECT s.id
+										FROM semesters s
+										LEFT JOIN authorized a ON a.id = s.id
+										WHERE s.user_id = ${ctx.userId}::uuid
+											AND s.deleted_at IS NULL
+										ORDER BY COALESCE(a.new_start, s.start_date) DESC, s.created_at DESC
+										LIMIT 1
+									)
+								)
+								ELSE NULL::uuid
+							END AS active_id
+						`}
+				),
+				upd_user AS (
+					UPDATE users
+					SET active_semester_id = (SELECT active_id FROM resolved)
+					WHERE id = ${ctx.userId}::uuid
+						AND EXISTS (SELECT 1 FROM authorized)
+						AND active_semester_id IS DISTINCT FROM (SELECT active_id FROM resolved)
+				),
+				logged AS (${logActivityCte(ctx, 'authorized', ctx.activity, resolvedActivityPayloadSql(ctx.activity))})
+				SELECT
+					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT new_start FROM checked) AS new_start,
+					(SELECT new_end FROM checked) AS new_end,
+					(SELECT active_id FROM resolved) AS active_semester_id
+			`
+		);
+
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Semester');
+		if (row!.new_end! < row!.new_start!) {
+			throw invalid('End date must be on or after start date.');
+		}
+		return { activeSemesterId: row!.active_semester_id };
 	},
 
 	async remove(id: string, ctx: WriteContext): Promise<{ activeSemesterId: string | null }> {
+		if (!isValidUuid(id)) throw notFound('Semester not found');
+		validateActivityId(ctx.activity);
 		const executor = executorFor(ctx);
-		const owned = await requireOwnedSemester(ctx.userId, id, executor);
-		return transact(executor, async (tx) => {
-			await SemesterWrites.softDelete(tx, ctx.userId, [owned.id]);
-			const { activeSemesterId } = await ensureActive(ctx.userId, tx);
-			return { activeSemesterId };
-		});
+		const nowIso = new Date().toISOString();
+
+		const [row] = await executeCte<{
+			owner_id: string | null;
+			active_semester_id: string | null;
+		}>(
+			executor,
+			sql`
+				WITH target AS (
+					SELECT id, user_id AS owner_id
+					FROM semesters
+					WHERE id = ${id}::uuid AND deleted_at IS NULL
+					LIMIT 1
+				),
+				authorized AS (
+					SELECT id FROM target WHERE owner_id = ${ctx.userId}::uuid
+				),
+				del_sem AS (
+					UPDATE semesters
+					SET deleted_at = ${nowIso}::timestamptz
+					FROM authorized
+					WHERE semesters.id = authorized.id
+						AND semesters.user_id = ${ctx.userId}::uuid
+					RETURNING semesters.id
+				),
+				resolved AS (
+					SELECT CASE
+						WHEN EXISTS (SELECT 1 FROM authorized) THEN COALESCE(
+							(
+								SELECT s.id
+								FROM semesters s
+								INNER JOIN users u ON u.id = s.user_id
+								WHERE s.user_id = ${ctx.userId}::uuid
+									AND s.deleted_at IS NULL
+									AND s.id <> (SELECT id FROM authorized)
+									AND s.id = u.active_semester_id
+								LIMIT 1
+							),
+							(
+								SELECT s.id
+								FROM semesters s
+								WHERE s.user_id = ${ctx.userId}::uuid
+									AND s.deleted_at IS NULL
+									AND s.id <> (SELECT id FROM authorized)
+								ORDER BY s.start_date DESC, s.created_at DESC
+								LIMIT 1
+							)
+						)
+						ELSE NULL::uuid
+					END AS active_id
+				),
+				upd_user AS (
+					UPDATE users
+					SET active_semester_id = (SELECT active_id FROM resolved)
+					WHERE id = ${ctx.userId}::uuid
+						AND EXISTS (SELECT 1 FROM authorized)
+						AND active_semester_id IS DISTINCT FROM (SELECT active_id FROM resolved)
+				),
+				logged AS (${logActivityCte(ctx, 'authorized', ctx.activity, resolvedActivityPayloadSql(ctx.activity))})
+				SELECT
+					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT active_id FROM resolved) AS active_semester_id
+			`
+		);
+
+		assertFoundOwner(row?.owner_id, ctx.userId, 'Semester');
+		return { activeSemesterId: row!.active_semester_id };
 	},
 
 	/** Per-domain primitives used by the Activities adapter. */

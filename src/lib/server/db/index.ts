@@ -22,8 +22,11 @@ export function getDb(): PostgresJsDatabase<typeof schema> {
 		const client = postgres(url, {
 			prepare: false,
 			max: 10,
-			idle_timeout: 20,
-			connect_timeout: 15
+			// Keep pooled clients warm between frequent forward actions while sending
+			// periodic TCP keepalives so routers/poolers do not silently drop sockets.
+			idle_timeout: 180,
+			connect_timeout: 15,
+			keep_alive: 30
 		});
 		cachedDb = drizzle(client, { schema });
 		cachedUrl = url;

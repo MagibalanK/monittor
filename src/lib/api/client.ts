@@ -3,9 +3,21 @@ import type { AttendanceRecordDTO, RawCourseDTO } from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
 import type { AttendanceStatus, DayOfWeek } from '$lib/utils/calculations';
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+// Browsers share a ~64 KiB keepalive budget across all concurrent in-flight
+// requests; keeping individual keepalive payloads <= 16 KiB avoids exhausting it.
+const KEEPALIVE_BODY_LIMIT_BYTES = 16 * 1024;
+
 async function apiRequest<T>(url: string, init: RequestInit): Promise<T> {
+	const method = (init.method ?? 'GET').toUpperCase();
+	const bodyBytes = typeof init.body === 'string' ? new TextEncoder().encode(init.body).length : 0;
+	// Best effort: a mutating request may survive a tab close, but is not guaranteed.
+	// Browsers reject keepalive requests whose body exceeds ~64 KiB.
+	const keepalive =
+		MUTATING_METHODS.has(method) && bodyBytes <= KEEPALIVE_BODY_LIMIT_BYTES;
 	const res = await fetch(url, {
 		...init,
+		...(keepalive ? { keepalive: true } : {}),
 		headers: {
 			'Content-Type': 'application/json',
 			...(init.headers ?? {})
@@ -51,6 +63,7 @@ export async function createSemesterApi(payload: {
 	startDate: string;
 	endDate: string;
 	setActive?: boolean;
+	activity?: UndoableActivity;
 }) {
 	return apiRequest<SemesterMutationResponse>('/api/semesters', {
 		method: 'POST',
@@ -65,6 +78,7 @@ export async function updateSemesterApi(
 		startDate?: string;
 		endDate?: string;
 		activate?: boolean;
+		activity?: UndoableActivity;
 	}
 ) {
 	return apiRequest<SemesterMutationResponse>(`/api/semesters/${id}`, {
@@ -73,9 +87,10 @@ export async function updateSemesterApi(
 	});
 }
 
-export async function deleteSemesterApi(id: string) {
+export async function deleteSemesterApi(id: string, activity?: UndoableActivity) {
 	return apiRequest<SemesterMutationResponse>(`/api/semesters/${id}`, {
-		method: 'DELETE'
+		method: 'DELETE',
+		body: JSON.stringify({ activity })
 	});
 }
 
@@ -88,8 +103,30 @@ export async function createCourseApi(payload: {
 	threshold: number;
 	odIsPresent: boolean;
 	schedules: { id?: string; day: DayOfWeek; startTime?: string | null; endTime?: string | null }[];
+	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ course: { id: string } }>('/api/courses', {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export interface ImportCoursePayload {
+	id?: string;
+	name: string;
+	color: string;
+	iconSvg: string;
+	threshold: number;
+	odIsPresent: boolean;
+	schedules: { id?: string; day: DayOfWeek; startTime?: string | null; endTime?: string | null }[];
+}
+
+export async function importCoursesApi(payload: {
+	semesterId: string;
+	courses: ImportCoursePayload[];
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ courses: { id: string }[] }>('/api/courses/import', {
 		method: 'POST',
 		body: JSON.stringify(payload)
 	});
@@ -104,6 +141,7 @@ export async function updateCourseApi(
 		threshold: number;
 		odIsPresent: boolean;
 		schedules: { id?: string; day: DayOfWeek; startTime?: string | null; endTime?: string | null }[];
+		activity?: UndoableActivity;
 	}
 ) {
 	return apiRequest<{ ok: boolean }>(`/api/courses/${id}`, {
@@ -112,9 +150,10 @@ export async function updateCourseApi(
 	});
 }
 
-export async function deleteCourseApi(id: string) {
+export async function deleteCourseApi(id: string, activity?: UndoableActivity) {
 	return apiRequest<{ ok: boolean }>(`/api/courses/${id}`, {
-		method: 'DELETE'
+		method: 'DELETE',
+		body: JSON.stringify({ activity })
 	});
 }
 
@@ -124,6 +163,7 @@ export async function addCompScheduleApi(payload: {
 	specificDate: string;
 	startTime?: string | null;
 	endTime?: string | null;
+	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ schedule: { id: string } }>('/api/schedules', {
 		method: 'POST',
@@ -131,9 +171,10 @@ export async function addCompScheduleApi(payload: {
 	});
 }
 
-export async function deleteCompScheduleApi(scheduleId: string) {
+export async function deleteCompScheduleApi(scheduleId: string, activity?: UndoableActivity) {
 	return apiRequest<{ ok: boolean }>(`/api/schedules/${scheduleId}`, {
-		method: 'DELETE'
+		method: 'DELETE',
+		body: JSON.stringify({ activity })
 	});
 }
 
@@ -141,6 +182,7 @@ export async function markAttendanceApi(payload: {
 	scheduleId: string;
 	date: string;
 	status: AttendanceStatus;
+	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ record: unknown }>('/api/attendance', {
 		method: 'PUT',
@@ -148,7 +190,11 @@ export async function markAttendanceApi(payload: {
 	});
 }
 
-export async function unmarkAttendanceApi(payload: { scheduleId: string; date: string }) {
+export async function unmarkAttendanceApi(payload: {
+	scheduleId: string;
+	date: string;
+	activity?: UndoableActivity;
+}) {
 	return apiRequest<{ ok: boolean }>('/api/attendance', {
 		method: 'DELETE',
 		body: JSON.stringify(payload)
@@ -162,6 +208,7 @@ export async function rescheduleClassApi(payload: {
 	targetDate: string;
 	startTime?: string | null;
 	endTime?: string | null;
+	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ cancelledRecord: AttendanceRecordDTO; compSchedule: { id: string } }>(
 		'/api/attendance',

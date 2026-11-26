@@ -8,8 +8,62 @@ import { getDb } from './db';
 import { sessions, users, type UserRow } from './db/schema';
 
 export const SESSION_COOKIE_NAME = 'monittor_session';
+export const SESSION_CACHE_COOKIE_NAME = 'monittor_session_cache';
 const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 const SESSION_REFRESH_THRESHOLD_MS = 1000 * 60 * 60 * 24 * 15; // 15 days
+const SESSION_CACHE_TTL_MS = 1000 * 60 * 5; // 5 minutes
+const MAX_MEMORY_CACHE_ENTRIES = 2000;
+
+interface CachedSessionEntry {
+	user: NonNullable<App.Locals['user']>;
+	sessionExpiresAt: number;
+	cachedUntil: number;
+}
+
+interface SignedSessionCachePayload extends CachedSessionEntry {
+	tokenHash: string;
+}
+
+const sessionCache = new Map<string, CachedSessionEntry>();
+
+function setMemorySessionCache(tokenHash: string, entry: CachedSessionEntry) {
+	if (sessionCache.size >= MAX_MEMORY_CACHE_ENTRIES && !sessionCache.has(tokenHash)) {
+		const oldest = sessionCache.keys().next().value;
+		if (oldest !== undefined) sessionCache.delete(oldest);
+	}
+	sessionCache.set(tokenHash, entry);
+}
+
+function isUsableCacheEntry(entry: CachedSessionEntry | null | undefined, now: number): entry is CachedSessionEntry {
+	if (!entry || !entry.user?.id) return false;
+	if (entry.cachedUntil <= now || entry.sessionExpiresAt <= now) return false;
+	return entry.sessionExpiresAt - now >= SESSION_REFRESH_THRESHOLD_MS;
+}
+
+function writeSessionCacheCookie(
+	cookies: Cookies,
+	tokenHash: string,
+	entry: CachedSessionEntry,
+	isSecure: boolean
+) {
+	if (!hasConfiguredSessionSecret()) return;
+	const maxAge = Math.max(1, Math.floor((entry.cachedUntil - Date.now()) / 1000));
+	cookies.set(
+		SESSION_CACHE_COOKIE_NAME,
+		signPayload({ tokenHash, ...entry } satisfies SignedSessionCachePayload),
+		{
+			path: '/',
+			httpOnly: true,
+			sameSite: 'lax',
+			secure: isSecure,
+			maxAge
+		}
+	);
+}
+
+function hasConfiguredSessionSecret(): boolean {
+	return Boolean(env.SESSION_SECRET?.trim());
+}
 
 function getSessionSecret(): string {
 	return env.SESSION_SECRET?.trim() || 'monittor-dev-fallback-secret-replace-in-env';
@@ -91,9 +145,26 @@ export function setSessionCookie(cookies: Cookies, rawToken: string, isSecure: b
 
 export function clearSessionCookie(cookies: Cookies) {
 	cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
+	cookies.delete(SESSION_CACHE_COOKIE_NAME, { path: '/' });
 }
 
-export async function validateSessionToken(rawToken: string): Promise<App.Locals['user']> {
+export function evictSessionCache(rawToken: string | null | undefined) {
+	if (!rawToken) return;
+	sessionCache.delete(sha256Hex(rawToken));
+}
+
+/** Evicts every in-memory cached session belonging to `userId` (e.g. account deletion). */
+export function evictUserSessionCache(userId: string) {
+	for (const [tokenHash, entry] of sessionCache) {
+		if (entry.user.id === userId) {
+			sessionCache.delete(tokenHash);
+		}
+	}
+}
+
+async function validateSessionTokenRecord(
+	rawToken: string
+): Promise<{ user: NonNullable<App.Locals['user']>; expiresAt: number } | null> {
 	const db = getDb();
 	const tokenHash = sha256Hex(rawToken);
 
@@ -111,25 +182,118 @@ export async function validateSessionToken(rawToken: string): Promise<App.Locals
 	if (!found) return null;
 
 	const now = Date.now();
-	if (found.session.expiresAt.getTime() <= now) {
+	let expiresAt = found.session.expiresAt.getTime();
+	if (expiresAt <= now) {
 		await db.delete(sessions).where(eq(sessions.id, tokenHash));
 		return null;
 	}
 
 	// Sliding window refresh if less than 15 days remain
-	if (found.session.expiresAt.getTime() - now < SESSION_REFRESH_THRESHOLD_MS) {
+	if (expiresAt - now < SESSION_REFRESH_THRESHOLD_MS) {
+		expiresAt = now + SESSION_DURATION_MS;
 		await db
 			.update(sessions)
-			.set({ expiresAt: new Date(now + SESSION_DURATION_MS) })
+			.set({ expiresAt: new Date(expiresAt) })
 			.where(eq(sessions.id, tokenHash));
 	}
 
-	return toAuthUser(found.user);
+	return { user: toAuthUser(found.user)!, expiresAt };
+}
+
+export async function validateSessionToken(rawToken: string): Promise<App.Locals['user']> {
+	const record = await validateSessionTokenRecord(rawToken);
+	return record ? record.user : null;
+}
+
+/**
+ * Resolves the authenticated user for a request. API requests may reuse a short-lived
+ * in-memory or HMAC-signed cookie cache bound to the session token hash to avoid a DB
+ * auth round trip per mutation; page loads verify directly against Postgres and refresh
+ * the cache.
+ */
+export async function resolveSession(
+	cookies: Cookies,
+	rawToken: string,
+	options: { useCache: boolean; isSecure: boolean }
+): Promise<App.Locals['user']> {
+	const tokenHash = sha256Hex(rawToken);
+	const now = Date.now();
+
+	if (options.useCache) {
+		const mem = sessionCache.get(tokenHash);
+		if (isUsableCacheEntry(mem, now)) {
+			return mem.user;
+		}
+		const rawCacheCookie = hasConfiguredSessionSecret()
+			? cookies.get(SESSION_CACHE_COOKIE_NAME)
+			: undefined;
+		const cookiePayload = verifySignedPayload<SignedSessionCachePayload>(rawCacheCookie);
+		if (
+			cookiePayload &&
+			cookiePayload.tokenHash === tokenHash &&
+			isUsableCacheEntry(cookiePayload, now)
+		) {
+			const entry: CachedSessionEntry = {
+				user: cookiePayload.user,
+				sessionExpiresAt: cookiePayload.sessionExpiresAt,
+				cachedUntil: cookiePayload.cachedUntil
+			};
+			setMemorySessionCache(tokenHash, entry);
+			return entry.user;
+		}
+	}
+
+	const record = await validateSessionTokenRecord(rawToken);
+	if (!record) {
+		sessionCache.delete(tokenHash);
+		return null;
+	}
+
+	const entry: CachedSessionEntry = {
+		user: record.user,
+		sessionExpiresAt: record.expiresAt,
+		cachedUntil: Math.min(record.expiresAt, now + SESSION_CACHE_TTL_MS)
+	};
+	setMemorySessionCache(tokenHash, entry);
+	writeSessionCacheCookie(cookies, tokenHash, entry, options.isSecure);
+	return record.user;
+}
+
+/** Updates cached user fields after an in-place profile/preferences write. */
+export function updateCachedSessionUser(
+	rawToken: string | null | undefined,
+	cookies: Cookies | undefined,
+	isSecure: boolean,
+	user: NonNullable<App.Locals['user']>
+) {
+	if (!rawToken) return;
+	const tokenHash = sha256Hex(rawToken);
+	const now = Date.now();
+	const existing =
+		sessionCache.get(tokenHash) ??
+		(cookies && hasConfiguredSessionSecret()
+			? verifySignedPayload<SignedSessionCachePayload>(cookies.get(SESSION_CACHE_COOKIE_NAME))
+			: null);
+
+	if (!existing || existing.sessionExpiresAt <= now) {
+		sessionCache.delete(tokenHash);
+		cookies?.delete(SESSION_CACHE_COOKIE_NAME, { path: '/' });
+		return;
+	}
+
+	const updated: CachedSessionEntry = {
+		user,
+		sessionExpiresAt: existing.sessionExpiresAt,
+		cachedUntil: Math.min(existing.sessionExpiresAt, now + SESSION_CACHE_TTL_MS)
+	};
+	setMemorySessionCache(tokenHash, updated);
+	if (cookies) writeSessionCacheCookie(cookies, tokenHash, updated, isSecure);
 }
 
 export async function invalidateSessionToken(rawToken: string): Promise<void> {
 	const db = getDb();
 	const tokenHash = sha256Hex(rawToken);
+	sessionCache.delete(tokenHash);
 	await db.delete(sessions).where(eq(sessions.id, tokenHash));
 }
 

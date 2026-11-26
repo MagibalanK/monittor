@@ -1,8 +1,19 @@
 <script lang="ts">
-	import { CalendarDays, Hand, PlusCircle, Pointer } from "lucide-svelte";
+	import {
+		CalendarDays,
+		ArrowDownToLine,
+		Hand,
+		HelpCircle,
+		PlusCircle,
+		Pointer,
+	} from "lucide-svelte";
 	import type { CalendarSlotItem, SemesterDTO } from "$lib/types";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
-	import { isDesktopHover } from "$lib/stores/inputMode";
+	import {
+		observeGuideTarget,
+		replayGestureGuide,
+	} from "$lib/stores/gestureGuide";
+	import { isDesktopHover, isTouchScreen } from "$lib/stores/inputMode";
 	import {
 		formatShortDate,
 		getDayOfWeekFromIso,
@@ -21,6 +32,7 @@
 		onDeleteComp,
 		onOpenCreateSemester,
 		onOpenCreateCourse,
+		onImportCourses,
 	}: {
 		todayIso: string;
 		todayClasses: CalendarSlotItem[];
@@ -32,7 +44,10 @@
 		onDeleteComp: (scheduleId: string) => void;
 		onOpenCreateSemester: () => void;
 		onOpenCreateCourse: () => void;
+		onImportCourses: () => void;
 	} = $props();
+
+	let sectionEl = $state<HTMLElement | null>(null);
 
 	const todayDayName = $derived(
 		DAY_FULL_LABELS[getDayOfWeekFromIso(todayIso)],
@@ -46,7 +61,7 @@
 	);
 </script>
 
-<section class="space-y-2.5">
+<section bind:this={sectionEl} class="space-y-2.5">
 	<div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
 		<div class="flex items-center gap-2.5">
 			<div>
@@ -67,14 +82,32 @@
 		</div>
 
 		{#if todayClasses.length > 0 && !$isDesktopHover}
-			<div
-				class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 border border-gray-800 text-[11px] font-semibold text-gray-700"
-			>
-				<Hand class="w-3 h-3" />
-				<span>Swipe • ↑ Present ↓ Absent •</span>
-				<Pointer class="w-3 h-3" />
-				<span> Tap for menu</span>
-			</div>
+			{#if $isTouchScreen}
+				<button
+					type="button"
+					onclick={() => {
+						const el =
+							sectionEl?.querySelector<HTMLElement>(
+								"[data-guide-today-first]",
+							) ?? null;
+						replayGestureGuide("today", todayClasses[0], el);
+					}}
+					class="paper-btn inline-flex items-center justify-center p-1.5 rounded-xl bg-white hover:bg-[#FAF6EE] text-gray-700"
+					aria-label="View Today's Classes touch guide"
+					title="Touch Gesture Guide"
+				>
+					<HelpCircle class="w-4 h-4" />
+				</button>
+			{:else}
+				<div
+					class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 border border-gray-800 text-[11px] font-semibold text-gray-700"
+				>
+					<Hand class="w-3 h-3" />
+					<span>Swipe • ↑ Present ↓ Absent •</span>
+					<Pointer class="w-3 h-3" />
+					<span> Tap for menu</span>
+				</div>
+			{/if}
 		{/if}
 	</div>
 
@@ -106,15 +139,27 @@
 				<p class="text-sm font-bold text-gray-900">
 					No courses in {activeSemester.name} yet
 				</p>
-				<p class="text-xs text-gray-600 mt-0.5">Add your course!</p>
+				<p class="text-xs text-gray-600 mt-0.5">
+					Add courses one by one, or import them from your timetable
+					photo.
+				</p>
 			</div>
-			<button
-				type="button"
-				onclick={onOpenCreateCourse}
-				class="paper-btn px-4 py-2 rounded-xl bg-[#FDE047] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5 shrink-0"
-			>
-				<PlusCircle class="w-4 h-4" /> Add First Course
-			</button>
+			<div class="flex flex-wrap items-center gap-2 shrink-0">
+				<button
+					type="button"
+					onclick={onImportCourses}
+					class="paper-btn px-4 py-2 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+				>
+					<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
+				</button>
+				<button
+					type="button"
+					onclick={onOpenCreateCourse}
+					class="paper-btn px-4 py-2 rounded-xl bg-[#FDE047] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+				>
+					<PlusCircle class="w-4 h-4" /> Add Course Manually
+				</button>
+			</div>
 		</div>
 	{:else if todayClasses.length === 0}
 		<div class="paper-card p-4 text-center">
@@ -124,8 +169,14 @@
 		</div>
 	{:else}
 		<div class="flex flex-wrap items-stretch gap-2">
-			{#each todayClasses as slot (`${slot.scheduleId}:${slot.date}`)}
-				<div class="w-fit max-w-full">
+			{#each todayClasses as slot, index (`${slot.scheduleId}:${slot.date}`)}
+				<div
+					data-guide-today-first={index === 0 ? "true" : undefined}
+					use:observeGuideTarget={index === 0
+						? { kind: "today", slot }
+						: null}
+					class="w-fit max-w-full"
+				>
 					<SwipeActionCard
 						{slot}
 						compact={true}

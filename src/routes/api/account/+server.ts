@@ -1,7 +1,7 @@
 import { json, error } from '@sveltejs/kit';
 import { eq, inArray } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { clearSessionCookie } from '$lib/server/auth';
+import { clearSessionCookie, evictUserSessionCache } from '$lib/server/auth';
 import { getDb } from '$lib/server/db';
 import {
 	activityLogs,
@@ -56,6 +56,7 @@ export const DELETE: RequestHandler = async ({ locals, request, cookies }) => {
 		await tx.delete(users).where(eq(users.id, userId));
 	});
 
+	evictUserSessionCache(userId);
 	clearSessionCookie(cookies);
 	return json({ ok: true });
 };

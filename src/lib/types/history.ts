@@ -43,6 +43,12 @@ export type UndoableActivity =
 	  }
 	| {
 			id: string;
+			type: 'COURSES_IMPORT';
+			semesterId: string;
+			courses: RawCourseDTO[];
+	  }
+	| {
+			id: string;
 			type: 'SEMESTER_CREATE' | 'SEMESTER_UPDATE' | 'SEMESTER_ACTIVATE' | 'SEMESTER_DELETE';
 			beforeSemester: SemesterDTO | null;
 			afterSemester: SemesterDTO | null;

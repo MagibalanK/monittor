@@ -33,7 +33,7 @@ describe('Schedule writes', () => {
 				ctx(db.executor)
 			)
 		).rejects.toMatchObject({ code: 'invalid' });
-		expect(db.inserts).toHaveLength(0);
+		expect(db.executions).toHaveLength(0);
 	});
 
 	it('rejects an AD_HOC specificDate outside its Semester', async () => {
@@ -43,10 +43,12 @@ describe('Schedule writes', () => {
 				ScheduleWrites.createAdHoc({ courseId: COURSE, specificDate }, ctx(db.executor))
 			).rejects.toMatchObject({ code: 'invalid' });
 		}
-		expect(db.inserts).toHaveLength(0);
+		expect(db.executions).toHaveLength(2);
+		expect(db.executions[0].sql).toContain('>= start_date');
+		expect(db.executions[0].sql).toContain('<= end_date');
 	});
 
-	it('creates an AD_HOC slot with client id and times preserved through ??', async () => {
+	it('creates an AD_HOC slot with client id and times preserved in one CTE', async () => {
 		const db = createFakeExecutor({ joinedRows: { courses: [joinedCourse()] } });
 		const { schedule } = await ScheduleWrites.createAdHoc(
 			{
@@ -59,8 +61,8 @@ describe('Schedule writes', () => {
 			ctx(db.executor)
 		);
 
-		expect(schedule.id).toBe(SCHED);
-		expect(db.inserts[0].values).toMatchObject({
+		expect(db.executions).toHaveLength(1);
+		expect(schedule).toMatchObject({
 			id: SCHED,
 			courseId: COURSE,
 			scheduleType: 'AD_HOC',
@@ -86,10 +88,11 @@ describe('Schedule writes', () => {
 		await expect(ScheduleWrites.remove(SCHED, ctx(db.executor))).rejects.toMatchObject({
 			code: 'forbidden'
 		});
-		expect(db.updates).toHaveLength(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('WHERE owner_id =');
 	});
 
-	it('soft-deletes an AD_HOC slot with a timestamp', async () => {
+	it('soft-deletes an AD_HOC slot with a timestamp in one CTE', async () => {
 		const db = createFakeExecutor({
 			joinedRows: {
 				classSchedules: [
@@ -103,8 +106,10 @@ describe('Schedule writes', () => {
 		});
 		await ScheduleWrites.remove(SCHED, ctx(db.executor));
 
-		expect(db.updates[0].values.deletedAt).toBeInstanceOf(Date);
-		expect(db.params(db.updates[0].where)).toContain(SCHED);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('UPDATE class_schedules');
+		expect(db.executions[0].sql).toContain('deleted_at =');
+		expect(db.executions[0].params).toContain(SCHED);
 	});
 
 	it('refuses to delete a REPEATING slot directly', async () => {
@@ -122,6 +127,7 @@ describe('Schedule writes', () => {
 		await expect(ScheduleWrites.remove(SCHED, ctx(db.executor))).rejects.toMatchObject({
 			code: 'invalid'
 		});
-		expect(db.updates).toHaveLength(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain("schedule_type = 'AD_HOC'");
 	});
 });

@@ -1,0 +1,372 @@
+<script lang="ts">
+	import { Check, CircleAlert, Copy, Pencil, Upload, X } from "lucide-svelte";
+	import { fade, scale } from "svelte/transition";
+	import { cubicOut } from "svelte/easing";
+	import type { CourseIconKey } from "$lib/utils/constants";
+	import { getThemedCourseColor } from "$lib/utils/constants";
+	import { themeMode } from "$lib/stores/preferences";
+	import {
+		TIMETABLE_IMPORT_PROMPT,
+		applyImportedCourseNames,
+		parseCourseImport,
+		type CourseImportResult,
+	} from "$lib/utils/courseImport";
+	import type { RawCourseDTO } from "$lib/types";
+	import CourseIcon from "./CourseIcon.svelte";
+
+	let {
+		semesterId,
+		semesterName,
+		defaultThreshold = 75,
+		defaultOdIsPresent = false,
+		onClose,
+		onImport,
+	}: {
+		semesterId: string;
+		semesterName: string;
+		defaultThreshold?: number;
+		defaultOdIsPresent?: boolean;
+		onClose: () => void;
+		onImport: (courses: RawCourseDTO[]) => void;
+	} = $props();
+
+	let input = $state("");
+	let copied = $state(false);
+	let promptEl = $state<HTMLTextAreaElement | null>(null);
+	let editedNames = $state<Record<string, string>>({});
+
+	const parsed = $derived.by<{
+		result: CourseImportResult | null;
+		error: string | null;
+	}>(() => {
+		if (!input.trim()) return { result: null, error: null };
+		try {
+			return {
+				result: parseCourseImport(input, {
+					semesterId,
+					defaultThreshold,
+					defaultOdIsPresent,
+				}),
+				error: null,
+			};
+		} catch (cause) {
+			return {
+				result: null,
+				error:
+					cause instanceof Error
+						? cause.message
+						: "Could not parse import text.",
+			};
+		}
+	});
+
+	const resolved = $derived.by(() => {
+		if (!parsed.result) return null;
+		return applyImportedCourseNames(parsed.result.courses, editedNames);
+	});
+
+	const hasBlankNames = $derived((resolved?.blankCourseIds.length ?? 0) > 0);
+
+	async function copyPrompt() {
+		try {
+			await navigator.clipboard.writeText(TIMETABLE_IMPORT_PROMPT);
+		} catch {
+			promptEl?.focus();
+			promptEl?.select();
+		}
+		copied = true;
+		setTimeout(() => (copied = false), 1600);
+	}
+
+	function handleImport() {
+		if (!resolved || resolved.courses.length === 0 || hasBlankNames) return;
+		onImport(resolved.courses);
+		onClose();
+	}
+</script>
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === "Escape") onClose();
+	}}
+/>
+
+<div
+	transition:fade={{ duration: 160 }}
+	class="course-modal-backdrop fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+	onclick={(e) => {
+		if (e.target === e.currentTarget) onClose();
+	}}
+	onkeydown={(e) => {
+		if (e.key === "Escape") onClose();
+	}}
+	role="dialog"
+	aria-modal="true"
+	tabindex="-1"
+>
+	<div
+		transition:scale={{
+			start: 0.94,
+			duration: 200,
+			opacity: 0,
+			easing: cubicOut,
+		}}
+		class="course-modal-card paper-card w-full max-w-2xl bg-[#FFFDF8] p-5 sm:p-6 space-y-4"
+	>
+		<div
+			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-gray-300"
+		>
+			<div>
+				<h2 class="text-lg font-extrabold text-gray-900">
+					Import Courses
+				</h2>
+			</div>
+			<button
+				type="button"
+				onclick={onClose}
+				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+				aria-label="Close import modal"
+			>
+				<X class="w-4 h-4" />
+			</button>
+		</div>
+
+		<details
+			class="group rounded-xl border border-gray-300 bg-[#FAF6EE] p-3"
+			open
+		>
+			<summary
+				class="cursor-pointer list-none flex items-center gap-2 text-xs font-extrabold text-gray-900"
+			>
+				How to generate the JSON from your timetable photo:
+				<span
+					class="ml-auto text-[10px] font-bold text-gray-500 group-open:hidden"
+					>Show</span
+				>
+				<span
+					class="ml-auto text-[10px] font-bold text-gray-500 hidden group-open:inline"
+					>Hide</span
+				>
+			</summary>
+
+			<div class="mt-3 space-y-2.5">
+				<ol
+					class="list-decimal pl-5 space-y-1 text-[11px] text-gray-700 font-semibold"
+				>
+					<li>
+						Upload a clear photo/screenshot of your timetable to any
+						AI chat (ChatGPT, Gemini, Claude, etc.).
+					</li>
+					<li>
+						Copy the prompt below and send it as the message with
+						that photo.
+					</li>
+					<li>
+						Use the <strong>Copy</strong> button on the AI's code block
+						and paste it below and press Import.
+					</li>
+				</ol>
+
+				<div class="flex items-center justify-between gap-2">
+					<span
+						class="text-[10px] font-extrabold uppercase tracking-wide text-gray-500"
+					>
+						Prompt:
+					</span>
+					<button
+						type="button"
+						onclick={copyPrompt}
+						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#C4B5FD] text-[11px] font-extrabold text-gray-900"
+					>
+						{#if copied}
+							<Check class="w-3 h-3" /> Copied!
+						{:else}
+							<Copy class="w-3 h-3" /> Copy prompt
+						{/if}
+					</button>
+				</div>
+				<textarea
+					bind:this={promptEl}
+					readonly
+					rows="5"
+					value={TIMETABLE_IMPORT_PROMPT}
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-300 bg-white text-[11px] leading-relaxed text-gray-700 font-mono resize-y"
+					aria-label="Prompt to copy"></textarea>
+			</div>
+		</details>
+
+		<div>
+			<label
+				for="import-json"
+				class="block text-xs font-extrabold text-gray-800 mb-1"
+			>
+				Paste the AI's JSON
+			</label>
+			<textarea
+				id="import-json"
+				bind:value={input}
+				oninput={() => {
+					editedNames = {};
+				}}
+				rows="8"
+				placeholder={'{ "courses": [ { "name": "LAC", "schedules": [ { "day": "MON", "startTime": "09:20", "endTime": "10:10" } ] } ] }'}
+				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-gray-800/20 resize-y"
+			></textarea>
+		</div>
+
+		{#if parsed.error}
+			<div
+				class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-700 text-xs font-bold text-rose-900"
+			>
+				<CircleAlert class="w-4 h-4 shrink-0 mt-0.5" />
+				<span>{parsed.error}</span>
+			</div>
+		{:else if parsed.result}
+			{#if parsed.result.warnings.length > 0}
+				<div
+					class="p-3 rounded-xl bg-amber-50 border border-amber-500 text-[11px] text-amber-900"
+				>
+					<p class="font-extrabold mb-1">
+						A few things were skipped:
+					</p>
+					<ul class="list-disc pl-4 space-y-0.5">
+						{#each parsed.result.warnings as warning}
+							<li>{warning}</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
+			<div class="space-y-1.5">
+				<div class="flex items-center justify-between gap-2">
+					<span class="text-xs font-extrabold text-gray-800">
+						Preview · {parsed.result.courses.length}
+						{parsed.result.courses.length === 1
+							? "course"
+							: "courses"}
+					</span>
+					<span class="text-[10px] font-semibold text-gray-500">
+						Click a name to edit
+					</span>
+				</div>
+				<div class="max-h-52 overflow-y-auto space-y-1.5 p-0.5 pr-1">
+					{#each parsed.result.courses as course, idx (course.id)}
+						{@const draftName = Object.hasOwn(editedNames, course.id)
+							? editedNames[course.id]
+							: course.name}
+						{@const isBlank = !draftName.trim()}
+						<div
+							class="flex items-center gap-2.5 p-2 rounded-xl border {isBlank
+								? 'border-rose-700 bg-rose-50'
+								: 'border-gray-300 bg-white'}"
+						>
+							<span
+								class="w-8 h-8 rounded-lg border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
+								style="background-color: {getThemedCourseColor(
+									course.color,
+									$themeMode === 'dark',
+								)};"
+							>
+								<CourseIcon
+									name={course.iconSvg as CourseIconKey}
+									class="w-4 h-4 text-gray-900"
+								/>
+							</span>
+							<div class="relative flex-1 min-w-0">
+								<input
+									type="text"
+									value={draftName}
+									oninput={(e) => {
+										editedNames[course.id] =
+											e.currentTarget.value;
+									}}
+									onkeydown={(e) => {
+										if (e.key === "Enter") {
+											e.currentTarget.blur();
+										}
+									}}
+									placeholder="Course name"
+									aria-label="Course {idx + 1} name"
+									aria-invalid={isBlank}
+									class="w-full pl-2 pr-7 py-1 rounded-lg border text-xs font-extrabold text-gray-900 focus:outline-none focus:ring-2 transition-colors {isBlank
+										? 'border-rose-700 bg-white focus:ring-rose-500/20'
+										: 'border-gray-300 bg-[#FAF6EE]/70 hover:border-gray-800 focus:ring-gray-800/20'}"
+								/>
+								<Pencil
+									class="w-3 h-3 text-gray-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+									aria-hidden="true"
+								/>
+							</div>
+							<span
+								class="text-[10px] font-bold text-gray-500 shrink-0"
+							>
+								{course.schedules.length === 0
+									? "No timings"
+									: `${course.schedules.length} slot${course.schedules.length === 1 ? "" : "s"}`}
+							</span>
+						</div>
+					{/each}
+				</div>
+				{#if hasBlankNames}
+					<p class="text-[11px] font-bold text-rose-700">
+						Every course needs a name before importing.
+					</p>
+				{/if}
+			</div>
+		{/if}
+
+		<div
+			class="pt-3 border-t border-dashed border-gray-300 flex flex-wrap items-center justify-end gap-2"
+		>
+			<button
+				type="button"
+				onclick={onClose}
+				class="paper-btn px-3.5 py-2 rounded-xl bg-white text-xs font-bold"
+			>
+				Cancel
+			</button>
+			<button
+				type="button"
+				disabled={!resolved || resolved.courses.length === 0 || hasBlankNames}
+				onclick={handleImport}
+				class="paper-btn px-4 py-2 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+			>
+				<Upload class="w-3.5 h-3.5" /> Import Courses
+			</button>
+		</div>
+	</div>
+</div>
+
+<style>
+	@media (max-width: 549px) {
+		.course-modal-backdrop {
+			padding-left: 0;
+			padding-right: 0;
+		}
+
+		.course-modal-card {
+			max-width: 100%;
+			border-radius: 0;
+			border-left-width: 0;
+			border-right-width: 0;
+		}
+	}
+
+	@media (max-height: 749px) {
+		.course-modal-backdrop {
+			padding-top: 0;
+			padding-bottom: 0;
+			align-items: stretch;
+			overflow: hidden;
+		}
+
+		.course-modal-card {
+			height: 100dvh;
+			max-height: 100dvh;
+			overflow-y: auto;
+			border-radius: 0;
+			border-top-width: 0;
+			border-bottom-width: 0;
+		}
+	}
+</style>

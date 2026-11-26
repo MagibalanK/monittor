@@ -4,16 +4,21 @@
 	import {
 		CalendarPlus,
 		Check,
+		FileJson,
 		ChevronLeft,
 		ChevronRight,
+		HelpCircle,
 		MoreHorizontal,
-		Pencil,
 		Plus,
 		Sparkles,
 		TableProperties,
 		X,
 	} from "lucide-svelte";
-	import { isDesktopHover } from "$lib/stores/inputMode";
+	import {
+		observeGuideTarget,
+		replayGestureGuide,
+	} from "$lib/stores/gestureGuide";
+	import { isDesktopHover, isTouchScreen } from "$lib/stores/inputMode";
 	import { themeMode } from "$lib/stores/preferences";
 	import type {
 		CalendarSlotItem,
@@ -50,7 +55,8 @@
 		onAddComp,
 		onDeleteComp,
 		onAddCourse,
-		onEditCourse,
+		onImportCourses,
+		onSelectCourse,
 	}: {
 		courses: CourseDTO[];
 		activeSemester: SemesterDTO | null;
@@ -71,9 +77,11 @@
 		}) => void;
 		onDeleteComp: (scheduleId: string) => void;
 		onAddCourse: () => void;
-		onEditCourse: (course: CourseDTO) => void;
+		onImportCourses: () => void;
+		onSelectCourse: (course: CourseDTO) => void;
 	} = $props();
 
+	let sectionEl = $state<HTMLElement | null>(null);
 	let addCompMode = $state(false);
 	let multiCellState = $state<{ key: string; anchorEl: HTMLElement } | null>(
 		null,
@@ -133,6 +141,32 @@
 	});
 
 	const weekLabel = $derived(formatWeekRange(weekMondayIso));
+
+	const firstGuideCell = $derived.by(() => {
+		if (addCompMode) return null;
+		let multiFallback: {
+			key: string;
+			slot: CalendarSlotItem;
+			isMultiCell: boolean;
+		} | null = null;
+		for (const course of courses) {
+			for (const col of displayColumns) {
+				const cellKey = `${course.id}:${col.date}`;
+				const slots = timetableSlots[cellKey] ?? [];
+				if (slots.length === 1) {
+					return { key: cellKey, slot: slots[0], isMultiCell: false };
+				}
+				if (!multiFallback && slots.length > 1) {
+					multiFallback = {
+						key: cellKey,
+						slot: slots[0],
+						isMultiCell: true,
+					};
+				}
+			}
+		}
+		return multiFallback;
+	});
 
 	const multiCellSlots = $derived.by(() => {
 		if (!multiCellState) return null;
@@ -346,7 +380,7 @@
 	}}
 />
 
-<section class="space-y-2.5">
+<section bind:this={sectionEl} class="space-y-2.5">
 	<div class="flex flex-wrap items-center justify-between gap-3 px-0.5">
 		<div class="flex items-center gap-2.5">
 			<div>
@@ -420,6 +454,28 @@
 					<Plus class="w-3.5 h-3.5" />
 					<span class="hidden min-[400px]:inline">Add Course</span>
 				</button>
+				{#if $isTouchScreen && firstGuideCell}
+					<button
+						type="button"
+						onclick={() => {
+							const el =
+								sectionEl?.querySelector<HTMLElement>(
+									"[data-guide-timetable-cell]",
+								) ?? null;
+							replayGestureGuide(
+								"timetable",
+								firstGuideCell.slot,
+								el,
+								firstGuideCell.isMultiCell,
+							);
+						}}
+						class="paper-btn inline-flex items-center justify-center p-1.5 rounded-xl bg-white hover:bg-[#FAF6EE] text-gray-700"
+						aria-label="View timetable cell touch guide"
+						title="Touch Gesture Guide"
+					>
+						<HelpCircle class="w-4 h-4" />
+					</button>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -432,6 +488,13 @@
 				<p class="text-xs font-bold text-gray-600">
 					Your weekly timetable will appear here once you add courses
 				</p>
+				<button
+					type="button"
+					onclick={onImportCourses}
+					class="paper-btn mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900"
+				>
+					<FileJson class="w-3.5 h-3.5" /> Import courses from a timetable photo
+				</button>
 			</div>
 		{:else}
 			<div class="overflow-x-auto {compact ? '' : 'pb-1'}">
@@ -482,10 +545,10 @@
 						{#if compact}
 							<button
 								type="button"
-								onclick={() => onEditCourse(course)}
+								onclick={() => onSelectCourse(course)}
 								class="min-w-0 max-w-[112px] overflow-hidden rounded-none bg-white hover:bg-[#FAF6EE] text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
-								title="Edit {course.name}"
-								aria-label="Edit {course.name}"
+								title="View {course.name} details"
+								aria-label="View {course.name} details"
 							>
 								<p
 									class="text-[11px] leading-tight font-extrabold text-gray-900 truncate w-full"
@@ -501,10 +564,10 @@
 						{:else}
 							<button
 								type="button"
-								onclick={() => onEditCourse(course)}
+								onclick={() => onSelectCourse(course)}
 								class="w-full max-w-[190px] overflow-hidden rounded-xl border-[1.5px] border-gray-800 bg-white hover:bg-[#FAF6EE] flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer"
-								title="Edit course & schedule"
-								aria-label="Edit {course.name}"
+								title="View {course.name} details"
+								aria-label="View {course.name} details"
 							>
 								<span
 									class="w-6 h-6 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
@@ -537,6 +600,19 @@
 								(s) => s.scheduleType === "AD_HOC",
 							)}
 							<div
+								data-guide-timetable-cell={firstGuideCell?.key ===
+								cellKey
+									? "true"
+									: undefined}
+								use:observeGuideTarget={firstGuideCell?.key ===
+									cellKey && slots.length > 0
+									? {
+											kind: "timetable",
+											slot: firstGuideCell.slot,
+											isMultiCell:
+												firstGuideCell.isMultiCell,
+										}
+									: null}
 								class={compact
 									? `relative rounded-none ${slots.length > 0 ? "bg-white" : "bg-[#FAF8F5]"} min-h-[38px] overflow-hidden flex flex-col`
 									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]/60"} min-h-[58px] overflow-hidden flex flex-col`}

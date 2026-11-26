@@ -1,6 +1,7 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { CourseWrites } from '$lib/server/writes/course';
+import { COURSE_ACTIVITY_TYPES, parseActivity } from '$lib/server/writes/activity';
 import { mapWriteError } from '$lib/server/httpErrors';
 import type { DayOfWeek } from '$lib/utils/calculations';
 
@@ -23,7 +24,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		threshold?: number;
 		odIsPresent?: boolean;
 		schedules?: ScheduleInput[];
+		activity?: unknown;
 	};
+	const activity = parseActivity(body.activity, COURSE_ACTIVITY_TYPES);
 
 	try {
 		const { course } = await CourseWrites.create(body, {
@@ -31,7 +34,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			defaults: {
 				defaultThreshold: locals.user.defaultThreshold,
 				defaultOdIsPresent: locals.user.defaultOdIsPresent
-			}
+			},
+			activity
 		});
 		return json({ course }, { status: 201 });
 	} catch (cause) {

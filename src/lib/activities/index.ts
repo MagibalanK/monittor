@@ -221,6 +221,20 @@ export const Activities: Activities = {
 				}
 				return state;
 			}
+			case 'COURSES_IMPORT': {
+				for (const course of activity.courses) assertCourse(course);
+				if (isUndo) {
+					const importedIds = new Set(activity.courses.map((course) => course.id));
+					return {
+						...state,
+						courses: state.courses.filter((course) => !importedIds.has(course.id)),
+						records: state.records.filter((record) => !importedIds.has(record.courseId))
+					};
+				}
+				let courses = state.courses;
+				for (const course of activity.courses) courses = putCourse(courses, course);
+				return { ...state, courses };
+			}
 			case 'SEMESTER_CREATE':
 			case 'SEMESTER_UPDATE':
 			case 'SEMESTER_ACTIVATE':

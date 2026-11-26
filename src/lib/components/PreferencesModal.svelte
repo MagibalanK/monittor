@@ -130,287 +130,279 @@
 		</div>
 
 		<div class="flex-1 min-h-0 overflow-y-auto space-y-4 py-4 px-0.5">
-				<section class="space-y-2.5">
-					<h3
-						class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+			<section class="space-y-2.5">
+				<h3
+					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+				>
+					Defaults
+				</h3>
+				<div class="space-y-2.5">
+					<label
+						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
 					>
-						Defaults
-					</h3>
-					<div class="space-y-2.5">
-						<label
-							class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
-						>
-							<div>
-								<p class="text-xs font-extrabold text-gray-900">
-									Exclude Weekends
-								</p>
-								<p class="text-[11px] text-gray-600 mt-0.5">
-									{$userPreferences.excludeWeekends
-										? "Hides weekends from Timetable & Charts"
-										: "Shows weekends in Timetable & Charts"}
-								</p>
-							</div>
-							<input
-								type="checkbox"
-								checked={$userPreferences.excludeWeekends}
-								onchange={(e) =>
-									updateField(
-										"excludeWeekends",
-										e.currentTarget.checked,
-									)}
-								class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
-							/>
-						</label>
-
-						<div class="paper-card-sm p-3.5 bg-[#FAF6EE] space-y-2">
-							<div
-								class="flex items-center justify-between gap-2"
-							>
-								<div>
-									<p
-										class="text-xs font-extrabold text-gray-900"
-									>
-										Default Global Threshold
-									</p>
-									<p class="text-[11px] text-gray-600">
-										Pre-fills {$userPreferences.defaultThreshold}%
-										as the target for newly created courses
-									</p>
-								</div>
-								<div class="flex items-center gap-1">
-									<input
-										type="number"
-										min="1"
-										max="100"
-										value={$userPreferences.defaultThreshold}
-										onchange={(e) =>
-											updateField(
-												"defaultThreshold",
-												clampThreshold(
-													Number(e.currentTarget.value) ||
-														DEFAULT_PREFERENCES.defaultThreshold,
-												),
-											)}
-										class="w-16 px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num font-bold text-right"
-									/>
-									<span class="text-xs font-bold">%</span>
-								</div>
-							</div>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Exclude Weekends
+							</p>
+							<p class="text-[11px] text-gray-600 mt-0.5">
+								{$userPreferences.excludeWeekends
+									? "Hides weekends from Timetable & Charts"
+									: "Shows weekends in Timetable & Charts"}
+							</p>
 						</div>
+						<input
+							type="checkbox"
+							checked={$userPreferences.excludeWeekends}
+							onchange={(e) =>
+								updateField(
+									"excludeWeekends",
+									e.currentTarget.checked,
+								)}
+							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+						/>
+					</label>
 
-						<label
-							class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
-						>
+					<div class="paper-card-sm p-3.5 bg-[#FAF6EE] space-y-2">
+						<div class="flex items-center justify-between gap-2">
 							<div>
 								<p class="text-xs font-extrabold text-gray-900">
-									Default OD Inclusion
+									Default Global Threshold
 								</p>
-								<p class="text-[11px] text-gray-600 mt-0.5">
-									{$userPreferences.defaultOdIsPresent
-										? "Counts OD as Present by default for new courses"
-										: "Does not count OD as Present by default for new courses"}
-								</p>
-							</div>
-							<input
-								type="checkbox"
-								checked={$userPreferences.defaultOdIsPresent}
-								onchange={(e) =>
-									updateField(
-										"defaultOdIsPresent",
-										e.currentTarget.checked,
-									)}
-								class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
-							/>
-						</label>
-						<div
-							class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
-						>
-							<div>
-								<p class="text-xs font-extrabold text-gray-900">
-									Overview on Launch
-								</p>
-								<p class="text-[11px] text-gray-600 mt-0.5">
-									{$userPreferences.launchOverviewView ===
-									"donut"
-										? "Attendance Overview opens in Donut view on launch"
-										: "Attendance Overview opens in Detailed Bars view on launch"}
+								<p class="text-[11px] text-gray-600">
+									Pre-fills {$userPreferences.defaultThreshold}%
+									as the target for newly created courses
 								</p>
 							</div>
-							<div
-								class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
-							>
-								<button
-									type="button"
-									onclick={() =>
-										selectLaunchOverview("donut")}
-									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$userPreferences.launchOverviewView ===
-									'donut'
-										? 'bg-[#86EFAC] text-gray-900'
-										: 'text-gray-600 hover:bg-gray-50'}"
-								>
-									Donut
-								</button>
-								<button
-									type="button"
-									onclick={() =>
-										selectLaunchOverview("detailed")}
-									class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$userPreferences.launchOverviewView ===
-									'detailed'
-										? 'bg-[#86EFAC] text-gray-900'
-										: 'text-gray-600 hover:bg-gray-50'}"
-								>
-									Detailed
-								</button>
+							<div class="flex items-center gap-1">
+								<input
+									type="number"
+									min="1"
+									max="100"
+									value={$userPreferences.defaultThreshold}
+									onchange={(e) =>
+										updateField(
+											"defaultThreshold",
+											clampThreshold(
+												Number(e.currentTarget.value) ||
+													DEFAULT_PREFERENCES.defaultThreshold,
+											),
+										)}
+									class="w-16 px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num font-bold text-right"
+								/>
+								<span class="text-xs font-bold">%</span>
 							</div>
 						</div>
 					</div>
-				</section>
 
-				<section class="space-y-2.5 pt-1">
-					<h3
-						class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					<label
+						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
 					>
-						Appearance
-					</h3>
-					<div class="space-y-2.5">
-						<label
-							class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
-						>
-							<div>
-								<p class="text-xs font-extrabold text-gray-900">
-									Compact Timetable
-								</p>
-								<p class="text-[11px] text-gray-600 mt-0.5">
-									{$userPreferences.compactMode
-										? "The timetable fits compactly on mobile screen widths"
-										: "Uses spaced rounded cards in the timetable"}
-								</p>
-							</div>
-							<input
-								type="checkbox"
-								checked={$userPreferences.compactMode}
-								onchange={(e) =>
-									updateField(
-										"compactMode",
-										e.currentTarget.checked,
-									)}
-								class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
-							/>
-						</label>
-
-						<div
-							class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
-						>
-							<div>
-								<p class="text-xs font-extrabold text-gray-900">
-									Theme
-								</p>
-								<p class="text-[11px] text-gray-600 mt-0.5">
-									{$themeMode === "dark"
-										? "Dark theme is active"
-										: "Light theme is active"}
-								</p>
-							</div>
-							<div
-								class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
-							>
-								<button
-									type="button"
-									onclick={() => selectThemeMode("light")}
-									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$themeMode ===
-									'light'
-										? 'bg-[#86EFAC] text-gray-900'
-										: 'text-gray-600 hover:bg-gray-50'}"
-								>
-									Light
-								</button>
-								<button
-									type="button"
-									onclick={() => selectThemeMode("dark")}
-									class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$themeMode ===
-									'dark'
-										? 'bg-[#86EFAC] text-gray-900'
-										: 'text-gray-600 hover:bg-gray-50'}"
-								>
-									Dark
-								</button>
-							</div>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Default OD Inclusion
+							</p>
+							<p class="text-[11px] text-gray-600 mt-0.5">
+								{$userPreferences.defaultOdIsPresent
+									? "Counts OD as Present by default for new courses"
+									: "Does not count OD as Present by default for new courses"}
+							</p>
 						</div>
-
-						<div
-							class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
-						>
-							<div>
-								<p class="text-xs font-extrabold text-gray-900">
-									Page Background
-								</p>
-								<p class="text-[11px] text-gray-600 mt-0.5">
-									{$backgroundStyle === "plain"
-										? "Using a plain page background"
-										: "Using soft page gradients"}
-								</p>
-							</div>
-							<div
-								class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
-							>
-								<button
-									type="button"
-									onclick={() =>
-										selectBackgroundStyle("gradient")}
-									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$backgroundStyle ===
-									'gradient'
-										? 'bg-[#86EFAC] text-gray-900'
-										: 'text-gray-600 hover:bg-gray-50'}"
-								>
-									Gradient
-								</button>
-								<button
-									type="button"
-									onclick={() =>
-										selectBackgroundStyle("plain")}
-									class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$backgroundStyle ===
-									'plain'
-										? 'bg-[#86EFAC] text-gray-900'
-										: 'text-gray-600 hover:bg-gray-50'}"
-								>
-									Plain
-								</button>
-							</div>
-						</div>
-					</div>
-				</section>
-
-				<section class="space-y-2.5 pt-1">
-					<h3
-						class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
-					>
-						Account
-					</h3>
+						<input
+							type="checkbox"
+							checked={$userPreferences.defaultOdIsPresent}
+							onchange={(e) =>
+								updateField(
+									"defaultOdIsPresent",
+									e.currentTarget.checked,
+								)}
+							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+						/>
+					</label>
 					<div
 						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
 					>
 						<div>
 							<p class="text-xs font-extrabold text-gray-900">
-								Delete Account
+								Overview on Launch
 							</p>
 							<p class="text-[11px] text-gray-600 mt-0.5">
-								Permanently removes your profile and all stored
-								data.
+								{$userPreferences.launchOverviewView === "donut"
+									? "Attendance Overview opens in Donut view on launch"
+									: "Attendance Overview opens in Detailed Bars view on launch"}
 							</p>
 						</div>
-						<button
-							type="button"
-							onclick={() => {
-								deleteConfirmText = "";
-								deleteError = null;
-								showDeleteConfirmModal = true;
-							}}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950 inline-flex items-center gap-1.5 shrink-0"
+						<div
+							class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
 						>
-							<Trash2 class="w-3.5 h-3.5" />
-							Delete
-						</button>
+							<button
+								type="button"
+								onclick={() => selectLaunchOverview("donut")}
+								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$userPreferences.launchOverviewView ===
+								'donut'
+									? 'bg-[#86EFAC] text-gray-900'
+									: 'text-gray-600 hover:bg-gray-50'}"
+							>
+								Donut
+							</button>
+							<button
+								type="button"
+								onclick={() => selectLaunchOverview("detailed")}
+								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$userPreferences.launchOverviewView ===
+								'detailed'
+									? 'bg-[#86EFAC] text-gray-900'
+									: 'text-gray-600 hover:bg-gray-50'}"
+							>
+								Detailed
+							</button>
+						</div>
 					</div>
+				</div>
+			</section>
+
+			<section class="space-y-2.5 pt-1">
+				<h3
+					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+				>
+					Appearance
+				</h3>
+				<div class="space-y-2.5">
+					<label
+						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+					>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Compact Timetable
+							</p>
+							<p class="text-[11px] text-gray-600 mt-0.5">
+								{$userPreferences.compactMode
+									? "The timetable fits compactly on mobile screen widths"
+									: "Uses spaced rounded cards in the timetable"}
+							</p>
+						</div>
+						<input
+							type="checkbox"
+							checked={$userPreferences.compactMode}
+							onchange={(e) =>
+								updateField(
+									"compactMode",
+									e.currentTarget.checked,
+								)}
+							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+						/>
+					</label>
+
+					<div
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+					>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Theme
+							</p>
+							<p class="text-[11px] text-gray-600 mt-0.5">
+								{$themeMode === "dark"
+									? "Dark theme is active"
+									: "Light theme is active"}
+							</p>
+						</div>
+						<div
+							class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
+						>
+							<button
+								type="button"
+								onclick={() => selectThemeMode("light")}
+								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$themeMode ===
+								'light'
+									? 'bg-[#86EFAC] text-gray-900'
+									: 'text-gray-600 hover:bg-gray-50'}"
+							>
+								Light
+							</button>
+							<button
+								type="button"
+								onclick={() => selectThemeMode("dark")}
+								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$themeMode ===
+								'dark'
+									? 'bg-[#86EFAC] text-gray-900'
+									: 'text-gray-600 hover:bg-gray-50'}"
+							>
+								Dark
+							</button>
+						</div>
+					</div>
+
+					<div
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+					>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Page Background
+							</p>
+							<p class="text-[11px] text-gray-600 mt-0.5">
+								{$backgroundStyle === "plain"
+									? "Using a plain page background"
+									: "Using soft page gradients"}
+							</p>
+						</div>
+						<div
+							class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
+						>
+							<button
+								type="button"
+								onclick={() =>
+									selectBackgroundStyle("gradient")}
+								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$backgroundStyle ===
+								'gradient'
+									? 'bg-[#86EFAC] text-gray-900'
+									: 'text-gray-600 hover:bg-gray-50'}"
+							>
+								Gradient
+							</button>
+							<button
+								type="button"
+								onclick={() => selectBackgroundStyle("plain")}
+								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$backgroundStyle ===
+								'plain'
+									? 'bg-[#86EFAC] text-gray-900'
+									: 'text-gray-600 hover:bg-gray-50'}"
+							>
+								Plain
+							</button>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="space-y-2.5 pt-1">
+				<h3
+					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+				>
+					Account
+				</h3>
+				<div
+					class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+				>
+					<div>
+						<p class="text-xs font-extrabold text-gray-900">
+							Delete Account
+						</p>
+						<p class="text-[11px] text-gray-600 mt-0.5">
+							Permanently removes your profile and all stored
+							data.
+						</p>
+					</div>
+					<button
+						type="button"
+						onclick={() => {
+							deleteConfirmText = "";
+							deleteError = null;
+							showDeleteConfirmModal = true;
+						}}
+						class="paper-btn px-3 py-1.5 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950 inline-flex items-center gap-1.5 shrink-0"
+					>
+						<Trash2 class="w-3.5 h-3.5" />
+						Delete
+					</button>
+				</div>
 			</section>
 		</div>
 
@@ -432,7 +424,7 @@
 	<div
 		use:portal
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-[10000] bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+		class="fixed inset-0 z-10000 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
 		onclick={(e) => {
 			if (e.target === e.currentTarget && !deletingAccount) {
 				showDeleteConfirmModal = false;

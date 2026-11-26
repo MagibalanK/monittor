@@ -1,5 +1,5 @@
 import { get, writable } from 'svelte/store';
-import type { UndoableActivity } from '$lib/types/history';
+import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
 
 export interface HistoryState {
 	undoStack: UndoableActivity[];
@@ -137,6 +137,42 @@ export function clearSessionHistory() {
 export function restoreHistoryState(state: HistoryState) {
 	activityHistory.set(state);
 	persistHistoryState(state);
+}
+
+/** Removes one Activity by id without disturbing newer entries on either stack. */
+export function removeRememberedActivity(id: string): void {
+	const cur = get(activityHistory);
+	const next: HistoryState = {
+		undoStack: cur.undoStack.filter((entry) => entry.id !== id),
+		redoStack: cur.redoStack.filter((entry) => entry.id !== id)
+	};
+	activityHistory.set(next);
+	persistHistoryState(next);
+}
+
+/**
+ * Moves a failed undo/redo Activity back to the stack it was taken from.
+ * `sourceIndex` is its position before it was popped, so its order relative to
+ * newer entries is preserved and no other Activity is wiped.
+ */
+export function restoreSteppedActivity(
+	id: string,
+	direction: ActivityDirection,
+	sourceIndex: number
+): void {
+	const cur = get(activityHistory);
+	const entry = [...cur.undoStack, ...cur.redoStack].find((candidate) => candidate.id === id);
+	if (!entry) return;
+
+	const undoStack = cur.undoStack.filter((candidate) => candidate.id !== id);
+	const redoStack = cur.redoStack.filter((candidate) => candidate.id !== id);
+	const source = direction === 'undo' ? undoStack : redoStack;
+	const index = Math.max(0, Math.min(sourceIndex, source.length));
+	source.splice(index, 0, entry);
+
+	const next: HistoryState = { undoStack, redoStack };
+	activityHistory.set(next);
+	persistHistoryState(next);
 }
 
 export function clearAllHistoryStorage() {

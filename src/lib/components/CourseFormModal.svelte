@@ -2,7 +2,7 @@
 	import { tick } from "svelte";
 	import { fade, scale } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
-	import { Plus, Trash2, X } from "lucide-svelte";
+	import { Copy, Plus, Trash2, X } from "lucide-svelte";
 	import type { CourseDTO } from "$lib/types";
 	import type { DayOfWeek } from "$lib/utils/calculations";
 	import { COURSE_ICON_KEYS, PASTEL_SWATCHES, getThemedCourseColor } from "$lib/utils/constants";
@@ -92,6 +92,28 @@
 			top: slotsListEl.scrollHeight,
 			behavior: "smooth",
 		});
+	}
+
+	async function cloneScheduleRow(index: number) {
+		const source = schedules[index];
+		if (!source) return;
+		const copy: EditableSlot = {
+			day: source.day,
+			startTime: source.startTime,
+			endTime: source.endTime,
+		};
+		schedules = [
+			...schedules.slice(0, index + 1),
+			copy,
+			...schedules.slice(index + 1),
+		];
+		if (index === schedules.length - 2) {
+			await tick();
+			slotsListEl?.scrollTo({
+				top: slotsListEl.scrollHeight,
+				behavior: "smooth",
+			});
+		}
 	}
 
 	function removeScheduleRow(index: number) {
@@ -296,9 +318,9 @@
 					bind:this={slotsListEl}
 					class="course-slots-list space-y-2 max-h-48 overflow-y-auto pr-1"
 				>
-					{#each schedules as slot, idx}
+					{#each schedules as slot, idx (slot)}
 						<div
-							class="flex flex-wrap min-[415px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-gray-300 bg-[#FAF6EE]"
+							class="flex flex-wrap min-[460px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-gray-300 bg-[#FAF6EE]"
 						>
 							<select
 								bind:value={slot.day}
@@ -311,7 +333,7 @@
 								{/each}
 							</select>
 							<div
-								class="order-3 min-[415px]:order-2 max-[414px]:w-full flex items-center gap-2"
+								class="order-3 min-[460px]:order-2 max-[459px]:w-full flex items-center gap-2"
 							>
 								<input
 									type="time"
@@ -327,14 +349,28 @@
 									class="px-2 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
 								/>
 							</div>
-							<button
-								type="button"
-								onclick={() => removeScheduleRow(idx)}
-								class="order-2 min-[415px]:order-3 ml-auto p-1.5 rounded-lg hover:bg-rose-100 text-rose-700"
-								aria-label="Remove slot"
+							<div
+								class="order-2 min-[460px]:order-3 ml-auto flex items-center gap-1"
 							>
-								<Trash2 class="w-3.5 h-3.5" />
-							</button>
+								<button
+									type="button"
+									onclick={() => cloneScheduleRow(idx)}
+									class="p-1.5 rounded-lg hover:bg-white text-gray-700"
+									title="Clone slot"
+									aria-label="Clone slot"
+								>
+									<Copy class="w-3.5 h-3.5" />
+								</button>
+								<button
+									type="button"
+									onclick={() => removeScheduleRow(idx)}
+									class="p-1.5 rounded-lg hover:bg-rose-100 text-rose-700"
+									title="Remove slot"
+									aria-label="Remove slot"
+								>
+									<Trash2 class="w-3.5 h-3.5" />
+								</button>
+							</div>
 						</div>
 					{/each}
 				</div>

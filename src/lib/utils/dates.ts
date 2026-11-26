@@ -1,0 +1,153 @@
+import type { DayOfWeek } from './calculations';
+
+export const DAYS_ORDER: DayOfWeek[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+export const DAY_LABELS: Record<DayOfWeek, string> = {
+	MON: 'Mon',
+	TUE: 'Tue',
+	WED: 'Wed',
+	THU: 'Thu',
+	FRI: 'Fri',
+	SAT: 'Sat',
+	SUN: 'Sun'
+};
+
+export const DAY_FULL_LABELS: Record<DayOfWeek, string> = {
+	MON: 'Monday',
+	TUE: 'Tuesday',
+	WED: 'Wednesday',
+	THU: 'Thursday',
+	FRI: 'Friday',
+	SAT: 'Saturday',
+	SUN: 'Sunday'
+};
+
+/**
+ * Parses YYYY-MM-DD strictly in UTC midnight so date arithmetic never shifts across timezones.
+ */
+export function parseIsoDateUTC(isoDate: string): Date {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+	if (!match) {
+		throw new Error(`Invalid ISO date: ${isoDate}`);
+	}
+	const year = Number(match[1]);
+	const month = Number(match[2]) - 1;
+	const day = Number(match[3]);
+	return new Date(Date.UTC(year, month, day));
+}
+
+export function formatIsoDateUTC(date: Date): string {
+	const y = date.getUTCFullYear();
+	const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+	const d = String(date.getUTCDate()).padStart(2, '0');
+	return `${y}-${m}-${d}`;
+}
+
+/**
+ * True only for strict YYYY-MM-DD strings that are real calendar dates.
+ * Round-tripping rejects overflows such as 2026-02-30 that the regex accepts.
+ */
+export function isValidIsoDate(isoDate: string): boolean {
+	return /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && formatIsoDateUTC(parseIsoDateUTC(isoDate)) === isoDate;
+}
+
+export function addDaysIso(isoDate: string, days: number): string {
+	const d = parseIsoDateUTC(isoDate);
+	d.setUTCDate(d.getUTCDate() + days);
+	return formatIsoDateUTC(d);
+}
+
+export function getDayOfWeekFromIso(isoDate: string): DayOfWeek {
+	const utcDay = parseIsoDateUTC(isoDate).getUTCDay(); // 0=Sun..6=Sat
+	const map: DayOfWeek[] = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+	return map[utcDay];
+}
+
+export function isWeekendIso(isoDate: string): boolean {
+	const day = getDayOfWeekFromIso(isoDate);
+	return day === 'SAT' || day === 'SUN';
+}
+
+/**
+ * Returns the Monday ISO date for the week containing `isoDate`.
+ */
+export function getWeekStartMonday(isoDate: string): string {
+	const d = parseIsoDateUTC(isoDate);
+	const utcDay = d.getUTCDay(); // 0=Sun..6=Sat
+	const offsetToMonday = utcDay === 0 ? -6 : 1 - utcDay;
+	d.setUTCDate(d.getUTCDate() + offsetToMonday);
+	return formatIsoDateUTC(d);
+}
+
+/**
+ * Returns the 7 ISO dates (MON..SUN) for the week starting at `mondayIso`.
+ */
+export function getWeekDays(mondayIso: string): { day: DayOfWeek; date: string }[] {
+	return DAYS_ORDER.map((day, idx) => ({
+		day,
+		date: addDaysIso(mondayIso, idx)
+	}));
+}
+
+/**
+ * Formats YYYY-MM-DD as "25 Nov" or "Nov 25" in UTC.
+ */
+export function formatShortDate(isoDate: string): string {
+	const d = parseIsoDateUTC(isoDate);
+	return new Intl.DateTimeFormat('en-IN', {
+		day: 'numeric',
+		month: 'short',
+		timeZone: 'UTC'
+	}).format(d);
+}
+
+export function formatWeekRange(mondayIso: string): string {
+	const sundayIso = addDaysIso(mondayIso, 6);
+	const start = parseIsoDateUTC(mondayIso);
+	const end = parseIsoDateUTC(sundayIso);
+	const fmtMonthDay = new Intl.DateTimeFormat('en-IN', {
+		day: 'numeric',
+		month: 'short',
+		timeZone: 'UTC'
+	});
+	if (start.getUTCFullYear() !== end.getUTCFullYear()) {
+		return `${fmtMonthDay.format(start)} ${start.getUTCFullYear()} – ${fmtMonthDay.format(end)} ${end.getUTCFullYear()}`;
+	}
+	return `${fmtMonthDay.format(start)} – ${fmtMonthDay.format(end)}, ${end.getUTCFullYear()}`;
+}
+
+/**
+ * Formats HH:MM:SS or HH:MM into clean 12-hour or 24-hour display e.g. "09:30 AM".
+ */
+export function formatTimeShort(timeStr: string | null | undefined): string {
+	if (!timeStr) return '';
+	const parts = timeStr.split(':');
+	if (parts.length < 2) return timeStr;
+	const hours = Number(parts[0]);
+	const minutes = parts[1];
+	if (Number.isNaN(hours)) return timeStr;
+	const suffix = hours >= 12 ? 'PM' : 'AM';
+	const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+	return `${hour12}:${minutes} ${suffix}`;
+}
+
+/**
+ * Returns today's YYYY-MM-DD string for a given IANA timezone (defaults to Asia/Kolkata for NIT Trichy).
+ */
+export function getTodayIso(timeZone = 'Asia/Kolkata'): string {
+	try {
+		return new Intl.DateTimeFormat('en-CA', {
+			timeZone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit'
+		}).format(new Date());
+	} catch {
+		return new Intl.DateTimeFormat('en-CA', {
+			timeZone: 'Asia/Kolkata',
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit'
+		}).format(new Date());
+	}
+}

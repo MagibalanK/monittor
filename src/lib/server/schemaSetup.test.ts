@@ -1,0 +1,126 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * The database is the system boundary. This fake records every direct SQL
+ * execution so a runtime schema mutation cannot hide behind a builder chain.
+ */
+const { execute, db } = vi.hoisted(() => {
+	const createdRow = {
+		id: 'created-user',
+		email: 'student@example.edu',
+		name: null,
+		avatarUrl: null,
+		rollNumber: null,
+		department: null,
+		googleId: 'g-1',
+		dauthId: null,
+		excludeWeekends: true,
+		defaultThreshold: '75.00',
+		defaultOdIsPresent: false,
+		compactMode: true,
+		launchOverviewView: 'donut',
+		themeMode: 'light',
+		backgroundStyle: 'gradient',
+		activeSemesterId: null,
+		createdAt: new Date('2026-11-26T00:00:00.000Z')
+	};
+	const execute = vi.fn(async () => []);
+
+	function query() {
+		const builder: any = {
+			from: () => builder,
+			innerJoin: () => builder,
+			where: () => builder,
+			orderBy: () => builder,
+			limit: () => builder,
+			set: () => builder,
+			values: () => builder,
+			onConflictDoUpdate: () => builder,
+			returning: () => Promise.resolve([createdRow]),
+			then(resolve: (rows: unknown[]) => unknown, reject?: (error: unknown) => unknown) {
+				return Promise.resolve([]).then(resolve, reject);
+			}
+		};
+		return builder;
+	}
+
+	return {
+		execute,
+		db: { execute, select: query, insert: query, update: query, delete: query }
+	};
+});
+
+vi.mock('$lib/server/db', () => ({ getDb: () => db, isDatabaseConfigured: () => true }));
+vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('$env/dynamic/public', () => ({ env: {} }));
+
+import { upsertOAuthUser, validateSessionToken } from '$lib/server/auth';
+import { PATCH } from '../../routes/api/preferences/+server';
+
+beforeEach(() => {
+	execute.mockClear();
+});
+
+describe('server modules do not mutate the schema at runtime', () => {
+	it('validates a session without issuing DDL', async () => {
+		expect(await validateSessionToken('a-session-token')).toBeNull();
+		expect(execute).not.toHaveBeenCalled();
+	});
+
+	it('upserts an OAuth user without issuing DDL', async () => {
+		const row = await upsertOAuthUser({
+			provider: 'google',
+			providerId: 'g-1',
+			email: 'Student@Example.edu'
+		});
+
+		expect(row.id).toBe('created-user');
+		expect(execute).not.toHaveBeenCalled();
+	});
+
+	it('saves Preferences without issuing DDL', async () => {
+		const response = await PATCH({
+			locals: { user: { id: 'user-1' } },
+			request: new Request('http://localhost/api/preferences', {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ themeMode: 'dark' })
+			})
+		} as any);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ ok: true });
+		expect(execute).not.toHaveBeenCalled();
+	});
+});
+
+describe('generated migration', () => {
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+	const journal = JSON.parse(
+		readFileSync(path.join(root, 'drizzle/meta/_journal.json'), 'utf8')
+	) as { entries: { tag: string }[] };
+	const generatedTags = journal.entries.map((entry) => entry.tag).filter((tag) => tag !== '0000_absent_hellion');
+	const sql = generatedTags
+		.map((tag) => readFileSync(path.join(root, `drizzle/${tag}.sql`), 'utf8'))
+		.join('\n');
+
+	it('has a generated migration in the journal', () => {
+		expect(generatedTags.length).toBeGreaterThan(0);
+		expect(readdirSync(path.join(root, 'drizzle/meta')).some((name) => name.includes('0001_snapshot'))).toBe(
+			true
+		);
+	});
+
+	it.each([
+		['launch_overview_view', 'donut'],
+		['theme_mode', 'light'],
+		['background_style', 'gradient']
+	])('declares the %s column on users with its default', (column, defaultValue) => {
+		expect(sql).toContain(
+			`ALTER TABLE "users" ADD COLUMN "${column}" text DEFAULT '${defaultValue}' NOT NULL;`
+		);
+	});
+});

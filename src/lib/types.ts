@@ -1,0 +1,102 @@
+import type {
+	AttendanceStatus,
+	CourseStats,
+	DayOfWeek,
+	ScheduleType,
+	TimelinePoint
+} from './utils/calculations';
+
+export type OverviewViewMode = 'donut' | 'detailed';
+export type ThemeMode = 'light' | 'dark';
+export type BackgroundStyle = 'gradient' | 'plain';
+
+export interface AuthUser {
+	id: string;
+	email: string;
+	name: string | null;
+	avatarUrl: string | null;
+	rollNumber: string | null;
+	department: string | null;
+	excludeWeekends: boolean;
+	defaultThreshold: number;
+	defaultOdIsPresent: boolean;
+	compactMode: boolean;
+	launchOverviewView: OverviewViewMode;
+	themeMode: ThemeMode;
+	backgroundStyle: BackgroundStyle;
+	activeSemesterId: string | null;
+}
+
+export type SlotDisplayStatus = AttendanceStatus | 'NO_DATA';
+
+export interface SemesterDTO {
+	id: string;
+	name: string;
+	startDate: string;
+	endDate: string;
+}
+
+export interface ScheduleSlotDTO {
+	id: string;
+	courseId: string;
+	scheduleType: ScheduleType;
+	day: DayOfWeek | null;
+	specificDate: string | null;
+	startTime: string | null;
+	endTime: string | null;
+}
+
+export interface RawCourseDTO {
+	id: string;
+	semesterId: string;
+	name: string;
+	color: string;
+	iconSvg: string;
+	threshold: number;
+	odIsPresent: boolean;
+	schedules: ScheduleSlotDTO[];
+}
+
+export interface AttendanceRecordDTO {
+	courseId: string;
+	scheduleId: string;
+	date: string;
+	status: AttendanceStatus;
+	updatedAt: string;
+}
+
+export interface CalendarSlotItem {
+	scheduleId: string;
+	courseId: string;
+	courseName: string;
+	courseColor: string;
+	courseIcon: string;
+	date: string;
+	scheduleType: ScheduleType;
+	startTime: string | null;
+	endTime: string | null;
+	status: SlotDisplayStatus;
+	recordUpdatedAt: string | null;
+}
+
+export interface CourseDTO extends RawCourseDTO {
+	stats: CourseStats;
+	timeline: TimelinePoint[];
+}
+
+export interface WeekColumnDTO {
+	day: DayOfWeek;
+	date: string;
+	isWeekend: boolean;
+	isToday: boolean;
+	isOutsideSemester: boolean;
+}
+
+export interface DashboardPayload {
+	todayIso: string;
+	weekMondayIso: string;
+	semesters: SemesterDTO[];
+	activeSemesterId: string | null;
+	rawCourses: RawCourseDTO[];
+	records: AttendanceRecordDTO[];
+}

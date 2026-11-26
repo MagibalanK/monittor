@@ -1,0 +1,141 @@
+<script lang="ts">
+	import { CalendarDays, Hand, PlusCircle, Pointer } from "lucide-svelte";
+	import type { CalendarSlotItem, SemesterDTO } from "$lib/types";
+	import type { AttendanceStatus } from "$lib/utils/calculations";
+	import { isDesktopHover } from "$lib/stores/inputMode";
+	import {
+		formatShortDate,
+		getDayOfWeekFromIso,
+		DAY_FULL_LABELS,
+	} from "$lib/utils/dates";
+	import SwipeActionCard from "./SwipeActionCard.svelte";
+
+	let {
+		todayIso,
+		todayClasses,
+		activeSemester,
+		hasCourses,
+		onMark,
+		onUnmark,
+		onReschedule,
+		onDeleteComp,
+		onOpenCreateSemester,
+		onOpenCreateCourse,
+	}: {
+		todayIso: string;
+		todayClasses: CalendarSlotItem[];
+		activeSemester: SemesterDTO | null;
+		hasCourses: boolean;
+		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
+		onUnmark: (slot: CalendarSlotItem) => void;
+		onReschedule: (slot: CalendarSlotItem, targetDate: string) => void;
+		onDeleteComp: (scheduleId: string) => void;
+		onOpenCreateSemester: () => void;
+		onOpenCreateCourse: () => void;
+	} = $props();
+
+	const todayDayName = $derived(
+		DAY_FULL_LABELS[getDayOfWeekFromIso(todayIso)],
+	);
+	const todayFormatted = $derived(formatShortDate(todayIso));
+	const isOutsideSemester = $derived(
+		activeSemester
+			? todayIso < activeSemester.startDate ||
+					todayIso > activeSemester.endDate
+			: false,
+	);
+</script>
+
+<section class="space-y-2.5">
+	<div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+		<div class="flex items-center gap-2.5">
+			<div>
+				<h2
+					class="text-lg font-extrabold tracking-tight text-gray-900 leading-tight"
+				>
+					Today's Classes
+				</h2>
+				<p class="text-xs text-gray-600">
+					{todayDayName}, {todayFormatted}
+					{#if isOutsideSemester && activeSemester}
+						<span class="ml-1.5 text-amber-700 font-semibold"
+							>(Outside semester dates)</span
+						>
+					{/if}
+				</p>
+			</div>
+		</div>
+
+		{#if todayClasses.length > 0 && !$isDesktopHover}
+			<div
+				class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 border border-gray-800 text-[11px] font-semibold text-gray-700"
+			>
+				<Hand class="w-3 h-3" />
+				<span>Swipe • ↑ Present ↓ Absent •</span>
+				<Pointer class="w-3 h-3" />
+				<span> Tap for menu</span>
+			</div>
+		{/if}
+	</div>
+
+	{#if !activeSemester}
+		<div
+			class="paper-card p-5 flex flex-col sm:flex-row items-center justify-between gap-3"
+		>
+			<div>
+				<p class="text-sm font-bold text-gray-900">
+					Welcome to Monittor!
+				</p>
+				<p class="text-xs text-gray-600 mt-0.5">
+					Start by creating your first semester
+				</p>
+			</div>
+			<button
+				type="button"
+				onclick={onOpenCreateSemester}
+				class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5 shrink-0"
+			>
+				<PlusCircle class="w-4 h-4" /> Create Semester
+			</button>
+		</div>
+	{:else if !hasCourses}
+		<div
+			class="paper-card p-5 flex flex-col sm:flex-row items-center justify-between gap-3"
+		>
+			<div>
+				<p class="text-sm font-bold text-gray-900">
+					No courses in {activeSemester.name} yet
+				</p>
+				<p class="text-xs text-gray-600 mt-0.5">Add your course!</p>
+			</div>
+			<button
+				type="button"
+				onclick={onOpenCreateCourse}
+				class="paper-btn px-4 py-2 rounded-xl bg-[#FDE047] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5 shrink-0"
+			>
+				<PlusCircle class="w-4 h-4" /> Add First Course
+			</button>
+		</div>
+	{:else if todayClasses.length === 0}
+		<div class="paper-card p-4 text-center">
+			<p class="text-xs font-bold text-gray-700">
+				No classes scheduled for today! Enjooy ^o^
+			</p>
+		</div>
+	{:else}
+		<div class="flex flex-wrap items-stretch gap-2">
+			{#each todayClasses as slot (`${slot.scheduleId}:${slot.date}`)}
+				<div class="w-fit max-w-full">
+					<SwipeActionCard
+						{slot}
+						compact={true}
+						{onMark}
+						{onUnmark}
+						{onReschedule}
+						{onDeleteComp}
+					/>
+				</div>
+			{/each}
+		</div>
+	{/if}
+</section>

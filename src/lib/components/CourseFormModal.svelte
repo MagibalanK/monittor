@@ -1,0 +1,434 @@
+<script lang="ts">
+	import { tick } from "svelte";
+	import { fade, scale } from "svelte/transition";
+	import { cubicOut } from "svelte/easing";
+	import { Plus, Trash2, X } from "lucide-svelte";
+	import type { CourseDTO } from "$lib/types";
+	import type { DayOfWeek } from "$lib/utils/calculations";
+	import { COURSE_ICON_KEYS, PASTEL_SWATCHES, getThemedCourseColor } from "$lib/utils/constants";
+	import { themeMode } from "$lib/stores/preferences";
+	import { DAY_LABELS, DAYS_ORDER } from "$lib/utils/dates";
+	import CourseIcon from "./CourseIcon.svelte";
+
+	interface EditableSlot {
+		id?: string;
+		day: DayOfWeek;
+		startTime: string;
+		endTime: string;
+	}
+
+	let {
+		course = null,
+		defaultThreshold = 75,
+		defaultOdIsPresent = false,
+		onClose,
+		onSave,
+		onDelete,
+	}: {
+		course?: CourseDTO | null;
+		defaultThreshold?: number;
+		defaultOdIsPresent?: boolean;
+		onClose: () => void;
+		onSave: (payload: {
+			id?: string;
+			name: string;
+			color: string;
+			iconSvg: string;
+			threshold: number;
+			odIsPresent: boolean;
+			schedules: {
+				id?: string;
+				day: DayOfWeek;
+				startTime?: string | null;
+				endTime?: string | null;
+			}[];
+		}) => void;
+		onDelete?: (courseId: string) => void;
+	} = $props();
+
+	let name = $state("");
+	let color = $state(PASTEL_SWATCHES[0].hex);
+	let iconSvg = $state<string>("book-open");
+	let threshold = $state(75);
+	let odIsPresent = $state(false);
+	let schedules = $state<EditableSlot[]>([
+		{ day: "MON", startTime: "", endTime: "" },
+	]);
+	let errorMessage = $state<string | null>(null);
+	let confirmDelete = $state(false);
+	let slotsListEl = $state<HTMLDivElement | null>(null);
+
+	$effect(() => {
+		if (course) {
+			name = course.name;
+			color = course.color;
+			iconSvg = course.iconSvg || "book-open";
+			threshold = course.threshold;
+			odIsPresent = course.odIsPresent;
+			schedules = course.schedules
+				.filter((s) => s.scheduleType === "REPEATING" && s.day)
+				.map((s) => ({
+					id: s.id,
+					day: s.day as DayOfWeek,
+					startTime: s.startTime ? s.startTime.slice(0, 5) : "",
+					endTime: s.endTime ? s.endTime.slice(0, 5) : "",
+				}));
+		} else {
+			name = "";
+			color = PASTEL_SWATCHES[0].hex;
+			iconSvg = "book-open";
+			threshold = defaultThreshold;
+			odIsPresent = defaultOdIsPresent;
+			schedules = [{ day: "MON", startTime: "09:00", endTime: "09:50" }];
+		}
+		errorMessage = null;
+		confirmDelete = false;
+	});
+
+	async function addScheduleRow() {
+		schedules = [...schedules, { day: "WED", startTime: "", endTime: "" }];
+		await tick();
+		slotsListEl?.scrollTo({
+			top: slotsListEl.scrollHeight,
+			behavior: "smooth",
+		});
+	}
+
+	function removeScheduleRow(index: number) {
+		schedules = schedules.filter((_, i) => i !== index);
+	}
+
+	function handleSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		if (!name.trim()) {
+			errorMessage = "Please enter a course name.";
+			return;
+		}
+		errorMessage = null;
+		onSave({
+			id: course?.id,
+			name: name.trim(),
+			color,
+			iconSvg,
+			threshold: Number(threshold),
+			odIsPresent,
+			schedules: schedules.map((s) => ({
+				id: s.id,
+				day: s.day,
+				startTime: s.startTime || null,
+				endTime: s.endTime || null,
+			})),
+		});
+		onClose();
+	}
+
+	function handleDelete() {
+		if (!course || !onDelete) return;
+		onDelete(course.id);
+		onClose();
+	}
+</script>
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === "Escape") onClose();
+	}}
+/>
+
+<div
+	transition:fade={{ duration: 160 }}
+	class="course-modal-backdrop fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+	onclick={(e) => {
+		if (e.target === e.currentTarget) onClose();
+	}}
+	role="dialog"
+	aria-modal="true"
+>
+	<form
+		onsubmit={handleSubmit}
+		transition:scale={{ start: 0.94, duration: 200, opacity: 0, easing: cubicOut }}
+		class="course-modal-card paper-card w-full max-w-lg bg-[#FFFDF8] p-5 sm:p-6 space-y-4"
+	>
+		<div
+			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-gray-300"
+		>
+			<h2 class="text-lg font-extrabold text-gray-900">
+				{course ? "Edit Course & Schedule" : "Add New Course"}
+			</h2>
+			<button
+				type="button"
+				onclick={onClose}
+				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+				aria-label="Close course modal"
+			>
+				<X class="w-4 h-4" />
+			</button>
+		</div>
+
+		{#if errorMessage}
+			<div
+				class="p-3 rounded-xl bg-rose-50 border border-rose-700 text-xs font-bold text-rose-900"
+			>
+				{errorMessage}
+			</div>
+		{/if}
+
+		<div>
+			<label
+				for="course-name"
+				class="block text-xs font-extrabold text-gray-800 mb-1"
+			>
+				Course Name
+			</label>
+			<input
+				id="course-name"
+				type="text"
+				bind:value={name}
+				placeholder="e.g. CS301 Operating Systems"
+				required
+				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gray-800/20"
+			/>
+		</div>
+
+		<div>
+			<span class="block text-xs font-extrabold text-gray-800 mb-1.5"
+				>Pastel Card Color</span
+			>
+			<div class="flex flex-wrap items-center gap-2">
+				{#each PASTEL_SWATCHES as swatch}
+					<button
+						type="button"
+						onclick={() => (color = swatch.hex)}
+						class="w-8 h-8 rounded-xl border-[1.5px] border-gray-800 {color.toLowerCase() ===
+						swatch.hex.toLowerCase()
+							? 'ring-2 ring-gray-900 ring-offset-2'
+							: ''}"
+						style="background-color: {getThemedCourseColor(
+							swatch.hex,
+							$themeMode === 'dark',
+						)};"
+						title={swatch.name}
+						aria-label={swatch.name}
+					></button>
+				{/each}
+			</div>
+		</div>
+
+		<div>
+			<span class="block text-xs font-extrabold text-gray-800 mb-1.5"
+				>Course Icon</span
+			>
+			<div class="flex flex-wrap gap-1.5">
+				{#each COURSE_ICON_KEYS as key}
+					<button
+						type="button"
+						onclick={() => (iconSvg = key)}
+						class="w-9 h-9 rounded-xl border-[1.5px] border-gray-800 flex items-center justify-center transition-colors {iconSvg ===
+						key
+							? 'ring-2 ring-gray-900 ring-offset-1'
+							: 'bg-white opacity-70 hover:opacity-100'}"
+						style={iconSvg === key
+							? `background-color: ${getThemedCourseColor(color, $themeMode === 'dark')};`
+							: ""}
+						aria-label="Icon {key}"
+					>
+						<CourseIcon name={key} class="w-4 h-4 text-gray-900" />
+					</button>
+				{/each}
+			</div>
+		</div>
+
+		<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+			<div>
+				<label
+					for="course-threshold"
+					class="block text-xs font-extrabold text-gray-800 mb-1"
+				>
+					Required Threshold (%)
+				</label>
+				<input
+					id="course-threshold"
+					type="number"
+					min="1"
+					max="100"
+					step="0.5"
+					bind:value={threshold}
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-sm font-mono-num font-bold"
+				/>
+			</div>
+
+			<div class="flex items-end">
+				<label
+					class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-[#FAF6EE] cursor-pointer"
+				>
+					<input
+						type="checkbox"
+						bind:checked={odIsPresent}
+						class="w-4 h-4 accent-emerald-600"
+					/>
+					<span class="text-xs font-extrabold text-gray-900"
+						>Count OD as Present</span
+					>
+				</label>
+			</div>
+		</div>
+
+		<div class="space-y-2">
+			<div class="flex items-center justify-between">
+				<span class="text-xs font-extrabold text-gray-800"
+					>Weekly Repeating Classes</span
+				>
+				<button
+					type="button"
+					onclick={addScheduleRow}
+					class="paper-btn px-2.5 py-1 rounded-lg bg-[#FEF9C3] text-[11px] font-extrabold inline-flex items-center gap-1"
+				>
+					<Plus class="w-3 h-3" /> Add Slot
+				</button>
+			</div>
+
+			{#if schedules.length === 0}
+				<p class="text-[11px] text-gray-500 italic">
+					No weekly repeating slots
+				</p>
+			{:else}
+				<div
+					bind:this={slotsListEl}
+					class="course-slots-list space-y-2 max-h-48 overflow-y-auto pr-1"
+				>
+					{#each schedules as slot, idx}
+						<div
+							class="flex flex-wrap min-[415px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-gray-300 bg-[#FAF6EE]"
+						>
+							<select
+								bind:value={slot.day}
+								class="order-1 px-2 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-bold"
+							>
+								{#each DAYS_ORDER as d}
+									<option value={d}
+										>{DAY_LABELS[d]}</option
+									>
+								{/each}
+							</select>
+							<div
+								class="order-3 min-[415px]:order-2 max-[414px]:w-full flex items-center gap-2"
+							>
+								<input
+									type="time"
+									bind:value={slot.startTime}
+									title="Start time (optional)"
+									class="px-2 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
+								/>
+								<span class="text-xs text-gray-500">to</span>
+								<input
+									type="time"
+									bind:value={slot.endTime}
+									title="End time (optional)"
+									class="px-2 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
+								/>
+							</div>
+							<button
+								type="button"
+								onclick={() => removeScheduleRow(idx)}
+								class="order-2 min-[415px]:order-3 ml-auto p-1.5 rounded-lg hover:bg-rose-100 text-rose-700"
+								aria-label="Remove slot"
+							>
+								<Trash2 class="w-3.5 h-3.5" />
+							</button>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</div>
+
+		<div
+			class="pt-3 border-t border-dashed border-gray-300 flex flex-wrap items-center justify-between gap-2"
+		>
+			{#if course && onDelete}
+				{#if !confirmDelete}
+					<button
+						type="button"
+						onclick={() => (confirmDelete = true)}
+						class="px-3 py-2 rounded-xl border border-rose-300 text-xs font-bold text-rose-700 hover:bg-rose-50 inline-flex items-center gap-1"
+					>
+						<Trash2 class="w-3.5 h-3.5" /> Delete Course
+					</button>
+				{:else}
+					<div class="flex items-center gap-1.5">
+						<button
+							type="button"
+							onclick={handleDelete}
+							class="paper-btn px-3 py-1.5 rounded-xl bg-[#FDA4AF] text-xs font-extrabold text-rose-950"
+						>
+							Confirm Delete
+						</button>
+						<button
+							type="button"
+							onclick={() => (confirmDelete = false)}
+							class="text-xs font-bold text-gray-600 px-2"
+						>
+							Keep
+						</button>
+					</div>
+				{/if}
+			{:else}
+				<span></span>
+			{/if}
+
+			<div class="flex items-center gap-2 ml-auto">
+				<button
+					type="button"
+					onclick={onClose}
+					class="paper-btn px-3.5 py-2 rounded-xl bg-white text-xs font-bold"
+				>
+					Cancel
+				</button>
+				<button
+					type="submit"
+					class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+				>
+					{course ? "Save Changes" : "Create Course"}
+				</button>
+			</div>
+		</div>
+	</form>
+</div>
+
+<style>
+	@media (max-width: 549px) {
+		.course-modal-backdrop {
+			padding-left: 0;
+			padding-right: 0;
+		}
+
+		.course-modal-card {
+			max-width: 100%;
+			border-radius: 0;
+			border-left-width: 0;
+			border-right-width: 0;
+		}
+	}
+
+	@media (max-height: 749px) {
+		.course-modal-backdrop {
+			padding-top: 0;
+			padding-bottom: 0;
+			align-items: stretch;
+			overflow: hidden;
+		}
+
+		.course-modal-card {
+			height: 100dvh;
+			max-height: 100dvh;
+			overflow-y: auto;
+			border-radius: 0;
+			border-top-width: 0;
+			border-bottom-width: 0;
+		}
+
+		.course-slots-list {
+			max-height: none;
+			overflow-y: visible;
+		}
+	}
+</style>

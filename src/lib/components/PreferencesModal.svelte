@@ -1,0 +1,559 @@
+<script lang="ts">
+	import { fade, scale } from "svelte/transition";
+	import { cubicOut } from "svelte/easing";
+	import { AlertTriangle, SlidersHorizontal, Trash2, X } from "lucide-svelte";
+	import {
+		DEFAULT_PREFERENCES,
+		clampThreshold,
+		type BackgroundStyle,
+		type OverviewViewMode,
+		type PreferencePatch,
+		type ThemeMode,
+	} from "$lib/preferences";
+	import {
+		backgroundStyle,
+		themeMode,
+		userPreferences,
+	} from "$lib/stores/preferences";
+	import { portal } from "$lib/utils/portal";
+
+	const DELETE_CONFIRM_PHRASE = "Confirm delete account";
+
+	let {
+		onClose,
+		onPersist,
+		onDeleteAccount,
+	}: {
+		onClose: () => void;
+		onPersist: (patch: PreferencePatch) => void;
+		onDeleteAccount: (confirmation: string) => Promise<void>;
+	} = $props();
+
+	let showDeleteConfirmModal = $state(false);
+	let deleteConfirmText = $state("");
+	let deletingAccount = $state(false);
+	let deleteError = $state<string | null>(null);
+
+	function selectLaunchOverview(mode: OverviewViewMode) {
+		updateField("launchOverviewView", mode);
+	}
+
+	function selectThemeMode(mode: ThemeMode) {
+		updateField("themeMode", mode);
+	}
+
+	function selectBackgroundStyle(style: BackgroundStyle) {
+		updateField("backgroundStyle", style);
+	}
+
+	function updateField<K extends keyof PreferencePatch>(
+		key: K,
+		value: PreferencePatch[K],
+	) {
+		onPersist({ [key]: value } as PreferencePatch);
+	}
+
+	async function handleConfirmDeleteAccount() {
+		if (
+			deletingAccount ||
+			deleteConfirmText.trim() !== DELETE_CONFIRM_PHRASE
+		) {
+			return;
+		}
+		deletingAccount = true;
+		deleteError = null;
+		try {
+			await onDeleteAccount(deleteConfirmText.trim());
+		} catch (err) {
+			deleteError =
+				err instanceof Error
+					? err.message
+					: "Failed to delete account. Please try again.";
+			deletingAccount = false;
+		}
+	}
+</script>
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === "Escape") {
+			if (showDeleteConfirmModal) {
+				if (!deletingAccount) showDeleteConfirmModal = false;
+			} else {
+				onClose();
+			}
+		}
+	}}
+/>
+
+<div
+	transition:fade={{ duration: 160 }}
+	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4"
+	onclick={(e) => {
+		if (e.target === e.currentTarget && !showDeleteConfirmModal) onClose();
+	}}
+	onkeydown={(e) => {
+		if (e.key === "Escape" && !showDeleteConfirmModal) onClose();
+	}}
+	role="dialog"
+	aria-modal="true"
+	tabindex="-1"
+>
+	<div
+		transition:scale={{
+			start: 0.94,
+			duration: 200,
+			opacity: 0,
+			easing: cubicOut,
+		}}
+		class="prefs-modal-card paper-card w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col bg-[#FFFDF8] p-5 sm:p-6 overflow-hidden"
+	>
+		<div
+			class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
+		>
+			<div class="flex items-center gap-2">
+				<span
+					class="w-8 h-8 rounded-xl bg-[#93C5FD] border border-gray-800 flex items-center justify-center"
+				>
+					<SlidersHorizontal class="w-4 h-4 text-gray-900" />
+				</span>
+				<h2 class="text-lg font-extrabold text-gray-900">Settings</h2>
+			</div>
+			<button
+				type="button"
+				onclick={onClose}
+				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+				aria-label="Close settings"
+			>
+				<X class="w-4 h-4" />
+			</button>
+		</div>
+
+		<div class="flex-1 min-h-0 overflow-y-auto space-y-4 py-4 px-0.5">
+				<section class="space-y-2.5">
+					<h3
+						class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					>
+						Defaults
+					</h3>
+					<div class="space-y-2.5">
+						<label
+							class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						>
+							<div>
+								<p class="text-xs font-extrabold text-gray-900">
+									Exclude Weekends
+								</p>
+								<p class="text-[11px] text-gray-600 mt-0.5">
+									{$userPreferences.excludeWeekends
+										? "Hides weekends from Timetable & Charts"
+										: "Shows weekends in Timetable & Charts"}
+								</p>
+							</div>
+							<input
+								type="checkbox"
+								checked={$userPreferences.excludeWeekends}
+								onchange={(e) =>
+									updateField(
+										"excludeWeekends",
+										e.currentTarget.checked,
+									)}
+								class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+							/>
+						</label>
+
+						<div class="paper-card-sm p-3.5 bg-[#FAF6EE] space-y-2">
+							<div
+								class="flex items-center justify-between gap-2"
+							>
+								<div>
+									<p
+										class="text-xs font-extrabold text-gray-900"
+									>
+										Default Global Threshold
+									</p>
+									<p class="text-[11px] text-gray-600">
+										Pre-fills {$userPreferences.defaultThreshold}%
+										as the target for newly created courses
+									</p>
+								</div>
+								<div class="flex items-center gap-1">
+									<input
+										type="number"
+										min="1"
+										max="100"
+										value={$userPreferences.defaultThreshold}
+										onchange={(e) =>
+											updateField(
+												"defaultThreshold",
+												clampThreshold(
+													Number(e.currentTarget.value) ||
+														DEFAULT_PREFERENCES.defaultThreshold,
+												),
+											)}
+										class="w-16 px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num font-bold text-right"
+									/>
+									<span class="text-xs font-bold">%</span>
+								</div>
+							</div>
+						</div>
+
+						<label
+							class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						>
+							<div>
+								<p class="text-xs font-extrabold text-gray-900">
+									Default OD Inclusion
+								</p>
+								<p class="text-[11px] text-gray-600 mt-0.5">
+									{$userPreferences.defaultOdIsPresent
+										? "Counts OD as Present by default for new courses"
+										: "Does not count OD as Present by default for new courses"}
+								</p>
+							</div>
+							<input
+								type="checkbox"
+								checked={$userPreferences.defaultOdIsPresent}
+								onchange={(e) =>
+									updateField(
+										"defaultOdIsPresent",
+										e.currentTarget.checked,
+									)}
+								class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+							/>
+						</label>
+						<div
+							class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+						>
+							<div>
+								<p class="text-xs font-extrabold text-gray-900">
+									Overview on Launch
+								</p>
+								<p class="text-[11px] text-gray-600 mt-0.5">
+									{$userPreferences.launchOverviewView ===
+									"donut"
+										? "Attendance Overview opens in Donut view on launch"
+										: "Attendance Overview opens in Detailed Bars view on launch"}
+								</p>
+							</div>
+							<div
+								class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
+							>
+								<button
+									type="button"
+									onclick={() =>
+										selectLaunchOverview("donut")}
+									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$userPreferences.launchOverviewView ===
+									'donut'
+										? 'bg-[#86EFAC] text-gray-900'
+										: 'text-gray-600 hover:bg-gray-50'}"
+								>
+									Donut
+								</button>
+								<button
+									type="button"
+									onclick={() =>
+										selectLaunchOverview("detailed")}
+									class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$userPreferences.launchOverviewView ===
+									'detailed'
+										? 'bg-[#86EFAC] text-gray-900'
+										: 'text-gray-600 hover:bg-gray-50'}"
+								>
+									Detailed
+								</button>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<section class="space-y-2.5 pt-1">
+					<h3
+						class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					>
+						Appearance
+					</h3>
+					<div class="space-y-2.5">
+						<label
+							class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						>
+							<div>
+								<p class="text-xs font-extrabold text-gray-900">
+									Compact Timetable
+								</p>
+								<p class="text-[11px] text-gray-600 mt-0.5">
+									{$userPreferences.compactMode
+										? "The timetable fits compactly on mobile screen widths"
+										: "Uses spaced rounded cards in the timetable"}
+								</p>
+							</div>
+							<input
+								type="checkbox"
+								checked={$userPreferences.compactMode}
+								onchange={(e) =>
+									updateField(
+										"compactMode",
+										e.currentTarget.checked,
+									)}
+								class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+							/>
+						</label>
+
+						<div
+							class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+						>
+							<div>
+								<p class="text-xs font-extrabold text-gray-900">
+									Theme
+								</p>
+								<p class="text-[11px] text-gray-600 mt-0.5">
+									{$themeMode === "dark"
+										? "Dark theme is active"
+										: "Light theme is active"}
+								</p>
+							</div>
+							<div
+								class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
+							>
+								<button
+									type="button"
+									onclick={() => selectThemeMode("light")}
+									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$themeMode ===
+									'light'
+										? 'bg-[#86EFAC] text-gray-900'
+										: 'text-gray-600 hover:bg-gray-50'}"
+								>
+									Light
+								</button>
+								<button
+									type="button"
+									onclick={() => selectThemeMode("dark")}
+									class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$themeMode ===
+									'dark'
+										? 'bg-[#86EFAC] text-gray-900'
+										: 'text-gray-600 hover:bg-gray-50'}"
+								>
+									Dark
+								</button>
+							</div>
+						</div>
+
+						<div
+							class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+						>
+							<div>
+								<p class="text-xs font-extrabold text-gray-900">
+									Page Background
+								</p>
+								<p class="text-[11px] text-gray-600 mt-0.5">
+									{$backgroundStyle === "plain"
+										? "Using a plain page background"
+										: "Using soft page gradients"}
+								</p>
+							</div>
+							<div
+								class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
+							>
+								<button
+									type="button"
+									onclick={() =>
+										selectBackgroundStyle("gradient")}
+									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$backgroundStyle ===
+									'gradient'
+										? 'bg-[#86EFAC] text-gray-900'
+										: 'text-gray-600 hover:bg-gray-50'}"
+								>
+									Gradient
+								</button>
+								<button
+									type="button"
+									onclick={() =>
+										selectBackgroundStyle("plain")}
+									class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$backgroundStyle ===
+									'plain'
+										? 'bg-[#86EFAC] text-gray-900'
+										: 'text-gray-600 hover:bg-gray-50'}"
+								>
+									Plain
+								</button>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<section class="space-y-2.5 pt-1">
+					<h3
+						class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					>
+						Account
+					</h3>
+					<div
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+					>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Delete Account
+							</p>
+							<p class="text-[11px] text-gray-600 mt-0.5">
+								Permanently removes your profile and all stored
+								data.
+							</p>
+						</div>
+						<button
+							type="button"
+							onclick={() => {
+								deleteConfirmText = "";
+								deleteError = null;
+								showDeleteConfirmModal = true;
+							}}
+							class="paper-btn px-3 py-1.5 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950 inline-flex items-center gap-1.5 shrink-0"
+						>
+							<Trash2 class="w-3.5 h-3.5" />
+							Delete
+						</button>
+					</div>
+			</section>
+		</div>
+
+		<div
+			class="shrink-0 flex items-center justify-end pt-3 border-t border-dashed border-gray-300"
+		>
+			<button
+				type="button"
+				onclick={onClose}
+				class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+			>
+				Done
+			</button>
+		</div>
+	</div>
+</div>
+
+{#if showDeleteConfirmModal}
+	<div
+		use:portal
+		transition:fade={{ duration: 160 }}
+		class="fixed inset-0 z-[10000] bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+		onclick={(e) => {
+			if (e.target === e.currentTarget && !deletingAccount) {
+				showDeleteConfirmModal = false;
+			}
+		}}
+		onkeydown={(e) => {
+			if (e.key === "Escape" && !deletingAccount) {
+				e.stopPropagation();
+				showDeleteConfirmModal = false;
+			}
+		}}
+		role="dialog"
+		aria-modal="true"
+		tabindex="-1"
+		aria-labelledby="delete-account-title"
+	>
+		<div
+			transition:scale={{
+				start: 0.94,
+				duration: 200,
+				opacity: 0,
+				easing: cubicOut,
+			}}
+			class="paper-card w-full max-w-sm bg-[#FFFDF8] p-5 space-y-4"
+		>
+			<div class="flex items-start justify-between gap-3">
+				<div class="flex items-start gap-3">
+					<span
+						class="w-9 h-9 rounded-xl bg-[#FFE4E6] border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
+					>
+						<AlertTriangle class="w-4 h-4 text-rose-800" />
+					</span>
+					<div>
+						<h3
+							id="delete-account-title"
+							class="text-base font-extrabold text-gray-900 leading-tight"
+						>
+							Delete your account?
+						</h3>
+						<p class="text-xs text-gray-600 mt-1.5 leading-relaxed">
+							This permanently removes your profile, semesters,
+							courses, schedules, attendance records, and activity
+							history. <strong>This cannot be undone.</strong>
+						</p>
+					</div>
+				</div>
+				<button
+					type="button"
+					disabled={deletingAccount}
+					onclick={() => (showDeleteConfirmModal = false)}
+					class="p-1 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0 disabled:opacity-40"
+					aria-label="Close delete account dialog"
+				>
+					<X class="w-4 h-4" />
+				</button>
+			</div>
+
+			<div class="space-y-1.5">
+				<label
+					for="delete-account-confirm-input"
+					class="block text-xs font-bold text-gray-700"
+				>
+					Type
+					<span class="font-mono-num font-extrabold text-rose-700">
+						{DELETE_CONFIRM_PHRASE}
+					</span>
+					to confirm:
+				</label>
+				<input
+					id="delete-account-confirm-input"
+					type="text"
+					bind:value={deleteConfirmText}
+					placeholder={DELETE_CONFIRM_PHRASE}
+					autocomplete="off"
+					spellcheck={false}
+					disabled={deletingAccount}
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-rose-800 bg-white text-xs font-bold text-gray-900"
+				/>
+			</div>
+
+			{#if deleteError}
+				<div
+					class="p-2.5 rounded-xl bg-rose-50 border border-rose-700 text-xs font-bold text-rose-900"
+				>
+					{deleteError}
+				</div>
+			{/if}
+
+			<div class="flex items-center justify-end gap-2 pt-1">
+				<button
+					type="button"
+					disabled={deletingAccount}
+					onclick={() => (showDeleteConfirmModal = false)}
+					class="paper-btn px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF6EE] text-xs font-bold text-gray-800 disabled:opacity-40"
+				>
+					Cancel
+				</button>
+				<button
+					type="button"
+					disabled={deletingAccount ||
+						deleteConfirmText.trim() !== DELETE_CONFIRM_PHRASE}
+					onclick={handleConfirmDeleteAccount}
+					class="paper-btn px-4 py-2 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950 disabled:opacity-40 disabled:cursor-not-allowed"
+				>
+					{deletingAccount ? "Deleting..." : "Delete Account"}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+<style>
+	@media (max-width: 419px) {
+		.prefs-modal-card {
+			max-width: 100%;
+			height: 100vh;
+			height: 100dvh;
+			max-height: 100vh;
+			max-height: 100dvh;
+			border-radius: 0;
+			border-width: 0;
+		}
+	}
+</style>

@@ -140,7 +140,7 @@
 		<div
 			class="paper-card p-5 flex flex-col sm:flex-row items-center justify-between gap-3"
 		>
-			<div>
+			<div class="text-center sm:text-left">
 				<p class="text-sm font-bold text-gray-900">
 					Welcome to Monittor!
 				</p>

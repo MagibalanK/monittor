@@ -817,7 +817,6 @@
 				editingCourse = null;
 				showCourseFormModal = true;
 			}}
-			onImportCourses={() => (showImportCoursesModal = true)}
 			onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
 		/>
 	</main>

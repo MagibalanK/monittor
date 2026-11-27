@@ -3,7 +3,6 @@
 	import { cubicOut } from "svelte/easing";
 	import {
 		CalendarPlus,
-		FileJson,
 		ChevronLeft,
 		ChevronRight,
 		HelpCircle,
@@ -54,7 +53,6 @@
 		onAddComp,
 		onDeleteComp,
 		onAddCourse,
-		onImportCourses,
 		onSelectCourse,
 	}: {
 		courses: CourseDTO[];
@@ -76,7 +74,6 @@
 		}) => void;
 		onDeleteComp: (scheduleId: string) => void;
 		onAddCourse: () => void;
-		onImportCourses: () => void;
 		onSelectCourse: (course: CourseDTO) => void;
 	} = $props();
 
@@ -536,14 +533,6 @@
 				<p class="text-xs font-bold text-gray-600">
 					Your weekly timetable will appear here once you add courses
 				</p>
-				<button
-					type="button"
-					onclick={onImportCourses}
-					class="paper-btn mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900"
-				>
-					<FileJson class="w-3.5 h-3.5" /> Import courses from a timetable
-					photo
-				</button>
 			</div>
 		{:else}
 			<div class="overflow-x-auto {compact ? '' : 'pb-1'}">

@@ -112,11 +112,6 @@
 			class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
 		>
 			<div class="flex items-center gap-2">
-				<span
-					class="w-8 h-8 rounded-xl bg-[#93C5FD] border border-gray-800 flex items-center justify-center"
-				>
-					<SlidersHorizontal class="w-4 h-4 text-gray-900" />
-				</span>
 				<h2 class="text-lg font-extrabold text-gray-900">Settings</h2>
 			</div>
 			<button
@@ -273,11 +268,6 @@
 							<p class="text-xs font-extrabold text-gray-900">
 								Compact Timetable
 							</p>
-							<p class="text-[11px] text-gray-600 mt-0.5">
-								{$userPreferences.compactMode
-									? "The timetable fits compactly on mobile screen widths"
-									: "Uses spaced rounded cards in the timetable"}
-							</p>
 						</div>
 						<input
 							type="checkbox"
@@ -297,11 +287,6 @@
 						<div>
 							<p class="text-xs font-extrabold text-gray-900">
 								Theme
-							</p>
-							<p class="text-[11px] text-gray-600 mt-0.5">
-								{$themeMode === "dark"
-									? "Dark theme is active"
-									: "Light theme is active"}
 							</p>
 						</div>
 						<div
@@ -336,11 +321,6 @@
 						<div>
 							<p class="text-xs font-extrabold text-gray-900">
 								Page Background
-							</p>
-							<p class="text-[11px] text-gray-600 mt-0.5">
-								{$backgroundStyle === "plain"
-									? "Using a plain page background"
-									: "Using soft page gradients"}
 							</p>
 						</div>
 						<div

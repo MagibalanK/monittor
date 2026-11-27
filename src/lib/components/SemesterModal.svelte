@@ -158,20 +158,13 @@
 			class="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
 		>
 			<div class="flex items-center gap-2">
-				<span
-					class="w-8 h-8 rounded-xl bg-[#FDE047] border border-gray-800 flex items-center justify-center"
-				>
-					<CalendarRange class="w-4 h-4 text-gray-900" />
-				</span>
-				<h2 class="text-lg font-extrabold text-gray-900">
-					Semester Management
-				</h2>
+				<h2 class="text-lg font-extrabold text-gray-900">Semesters</h2>
 			</div>
 			<button
 				type="button"
 				onclick={onClose}
 				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
-				aria-label="Close semester management"
+				aria-label="Close Semesters"
 			>
 				<X class="w-4 h-4" />
 			</button>

@@ -37,6 +37,7 @@
 		const target = e.target as Element | null;
 		if (!target?.closest("[data-donut-arc]")) {
 			lockedCourseId = null;
+			hoveredCourseId = null;
 		}
 	}
 
@@ -63,7 +64,7 @@
 	let headerOverallEl = $state<HTMLDivElement | null>(null);
 	let barRefs = $state<Record<string, HTMLDivElement | null>>({});
 	let cardRefs = $state<Record<string, HTMLDivElement | null>>({});
-	let legendRefs = $state<Record<string, HTMLButtonElement | null>>({});
+	let legendRefs = $state<Record<string, HTMLElement | null>>({});
 
 	interface Rect {
 		x: number;
@@ -79,6 +80,10 @@
 	let legendTargets = $state<Record<string, Rect>>({});
 	let donutBoxH = $state(0);
 	let detailedBoxH = $state(0);
+	let cardPadTarget = $state<{ top: number; left: number }>({
+		top: 16,
+		left: 16,
+	});
 
 	function measureMorphTargets() {
 		if (!containerEl) return;
@@ -133,6 +138,13 @@
 			const cardEl = cardRefs[c.id];
 			if (cardEl) {
 				const r = cardEl.getBoundingClientRect();
+				if (Object.keys(nextCards).length === 0 && typeof window !== "undefined") {
+					const cs = getComputedStyle(cardEl);
+					cardPadTarget = {
+						top: parseFloat(cs.paddingTop) || 14,
+						left: parseFloat(cs.paddingLeft) || 14,
+					};
+				}
 				nextCards[c.id] = {
 					x: r.left - cRect.left,
 					y: r.top - cRect.top,
@@ -160,6 +172,7 @@
 
 	async function toggleView() {
 		const token = ++morphToken;
+		hoveredCourseId = null;
 		measureMorphTargets();
 		detailedView = !detailedView;
 		isMorphing = true;
@@ -180,25 +193,46 @@
 	const R_OUT = R + STROKE_W / 2;
 	const R_IN = R - STROKE_W / 2;
 	const R_CAP = STROKE_W / 2;
-	const ARC_BORDER_W = 0.4;
+	const ARC_BORDER_W = 1.5;
 
-	function buildArcPath(
+	interface ArcGeometry {
+		full: string;
+		rimPath: string;
+		convexCap: string;
+		concaveCap: string;
+	}
+
+	function buildArcGeometry(
 		startAngle: number,
 		endAngle: number,
 		convexStart = false,
-	): string {
+	): ArcGeometry {
 		const span = endAngle - startAngle;
-		if (span <= 0.0001) return "";
+		if (span <= 0.0001) {
+			return {
+				full: "",
+				rimPath: "",
+				convexCap: "",
+				concaveCap: "",
+			};
+		}
 		if (span >= Math.PI * 2 - 0.0001) {
-			return [
+			const full = [
 				`M ${CX} ${CY - R_OUT}`,
 				`A ${R_OUT} ${R_OUT} 0 1 1 ${CX} ${CY + R_OUT}`,
 				`A ${R_OUT} ${R_OUT} 0 1 1 ${CX} ${CY - R_OUT}`,
+				"Z",
 				`M ${CX} ${CY - R_IN}`,
 				`A ${R_IN} ${R_IN} 0 1 0 ${CX} ${CY + R_IN}`,
 				`A ${R_IN} ${R_IN} 0 1 0 ${CX} ${CY - R_IN}`,
 				"Z",
 			].join(" ");
+			return {
+				full,
+				rimPath: full,
+				convexCap: "",
+				concaveCap: "",
+			};
 		}
 
 		const largeArc = span > Math.PI ? 1 : 0;
@@ -220,7 +254,46 @@
 		// sweep=1 bulges outward for a rounded pill start (single partial arc).
 		const startSweep = convexStart ? 1 : 0;
 
-		return [
+		// Split unlocked borders into rims + convex cap so every arc's convex end sits over the next arc's start like dominos
+		const stubAngle = Math.min(span * 0.35, 0.04);
+		const stubStartAngle = endAngle - stubAngle;
+		const rimEndAngle = Math.min(endAngle, stubStartAngle + 0.003);
+		const rimLargeArc = rimEndAngle - startAngle > Math.PI ? 1 : 0;
+
+		const sStub = Math.sin(stubStartAngle);
+		const cStub = Math.cos(stubStartAngle);
+		const xStubOut = CX + R_OUT * sStub;
+		const yStubOut = CY - R_OUT * cStub;
+		const xStubIn = CX + R_IN * sStub;
+		const yStubIn = CY - R_IN * cStub;
+
+		const sRim = Math.sin(rimEndAngle);
+		const cRim = Math.cos(rimEndAngle);
+		const xRimOut = CX + R_OUT * sRim;
+		const yRimOut = CY - R_OUT * cRim;
+		const xRimIn = CX + R_IN * sRim;
+		const yRimIn = CY - R_IN * cRim;
+
+		const rimPath = [
+			`M ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
+			`A ${R_OUT} ${R_OUT} 0 ${rimLargeArc} 1 ${xRimOut.toFixed(2)} ${yRimOut.toFixed(2)}`,
+			`M ${xRimIn.toFixed(2)} ${yRimIn.toFixed(2)}`,
+			`A ${R_IN} ${R_IN} 0 ${rimLargeArc} 0 ${x1In.toFixed(2)} ${y1In.toFixed(2)}`,
+		].join(" ");
+
+		const convexCap = [
+			`M ${xStubOut.toFixed(2)} ${yStubOut.toFixed(2)}`,
+			`A ${R_OUT} ${R_OUT} 0 0 1 ${x2Out.toFixed(2)} ${y2Out.toFixed(2)}`,
+			`A ${R_CAP} ${R_CAP} 0 0 1 ${x2In.toFixed(2)} ${y2In.toFixed(2)}`,
+			`A ${R_IN} ${R_IN} 0 0 0 ${xStubIn.toFixed(2)} ${yStubIn.toFixed(2)}`,
+		].join(" ");
+
+		const concaveCap = [
+			`M ${x1In.toFixed(2)} ${y1In.toFixed(2)}`,
+			`A ${R_CAP} ${R_CAP} 0 0 ${startSweep} ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
+		].join(" ");
+
+		const full = [
 			`M ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
 			`A ${R_OUT} ${R_OUT} 0 ${largeArc} 1 ${x2Out.toFixed(2)} ${y2Out.toFixed(2)}`,
 			`A ${R_CAP} ${R_CAP} 0 0 1 ${x2In.toFixed(2)} ${y2In.toFixed(2)}`,
@@ -228,17 +301,21 @@
 			`A ${R_CAP} ${R_CAP} 0 0 ${startSweep} ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
 			"Z",
 		].join(" ");
+
+		return { full, rimPath, convexCap, concaveCap };
 	}
 
-	function buildMorphedArcToBarPath(
+	function buildMorphedArcToBarParts(
 		startAngle: number,
 		endAngle: number,
 		bar: Rect,
 		t: number,
 		maxFraction = 1,
-	): string {
+	): { full: string; rimBorder: string; convexCap: string; startCap: string } {
 		const span0 = endAngle - startAngle;
-		if (span0 <= 0.0001 || maxFraction <= 0.0001) return "";
+		if (span0 <= 0.0001 || maxFraction <= 0.0001) {
+			return { full: "", rimBorder: "", convexCap: "", startCap: "" };
+		}
 
 		const STEPS = 16;
 		// Inset by half the target stroke width (1.5 / 2 = 0.75) so centered SVG stroke aligns with CSS border-box (bar.h)
@@ -335,8 +412,32 @@
 
 		const firstOut = outerPts[0];
 		const firstIn = innerPts[0];
+		const lastIn = innerPts[innerPts.length - 1];
+		const stubOut = outerPts[outerPts.length - 2];
+		const endOut = outerPts[outerPts.length - 1];
+		const stubIn = innerPts[1];
 
-		return [
+		const rimBorder = [
+			`M ${firstOut}`,
+			...outerPts.slice(1, -1).map((p) => `L ${p}`),
+			`M ${stubIn}`,
+			...innerPts.slice(2).map((p) => `L ${p}`),
+		].join(" ");
+
+		const convexCap = [
+			`M ${stubOut}`,
+			`L ${endOut}`,
+			`A ${h.toFixed(2)} ${h.toFixed(2)} 0 0 1 ${firstIn}`,
+			`L ${stubIn}`,
+		].join(" ");
+
+		const startCap = [
+			`M ${lastIn}`,
+			...startCapPts,
+			`L ${firstOut}`,
+		].join(" ");
+
+		const full = [
 			`M ${firstOut}`,
 			...outerPts.slice(1).map((p) => `L ${p}`),
 			`A ${h.toFixed(2)} ${h.toFixed(2)} 0 0 1 ${firstIn}`,
@@ -344,10 +445,13 @@
 			...startCapPts,
 			"Z",
 		].join(" ");
+
+		return { full, rimBorder, convexCap, startCap };
 	}
 
 	interface DonutSegment {
 		course: CourseDTO;
+		prevCourse: CourseDTO;
 		startAngle: number;
 		endAngle: number;
 		odEnd: number;
@@ -355,6 +459,9 @@
 		hasOd: boolean;
 		hasAtt: boolean;
 		trackPath: string;
+		rimPath: string;
+		convexCap: string;
+		concavePath: string;
 		odPath: string;
 		attendedPath: string;
 	}
@@ -412,35 +519,121 @@
 				startAngle + actualSpan * Math.min(1, odPlusAttendedRatio);
 			const attEnd = startAngle + actualSpan * Math.min(1, attendedRatio);
 
+			const prevCourse =
+				activeCourses[(idx - 1 + numCourses) % numCourses];
+			const trackGeo = buildArcGeometry(
+				startAngle,
+				endAngle,
+				convexStart,
+			);
+
 			return {
 				course,
+				prevCourse,
 				startAngle,
 				endAngle,
 				odEnd,
 				attEnd,
 				hasOd: course.stats.od > 0 && odPlusAttendedRatio > 0.001,
 				hasAtt: attendedRatio > 0.001,
-				trackPath: buildArcPath(startAngle, endAngle, convexStart),
+				trackPath: trackGeo.full,
+				rimPath: trackGeo.rimPath,
+				convexCap: trackGeo.convexCap,
+				concavePath: trackGeo.concaveCap,
 				odPath:
 					course.stats.od > 0 && odPlusAttendedRatio > 0.001
-						? buildArcPath(startAngle, odEnd, convexStart)
+						? buildArcGeometry(startAngle, odEnd, convexStart).full
 						: "",
 				attendedPath:
 					attendedRatio > 0.001
-						? buildArcPath(startAngle, attEnd, convexStart)
+						? buildArcGeometry(startAngle, attEnd, convexStart).full
 						: "",
 			};
 		});
 	});
 
-	// Keep locked arc rendered last so its highlight border and scale float above neighbors
-	const orderedDonutSegments = $derived.by(() => {
-		if (!lockedCourseId) return donutSegments;
-		return [
-			...donutSegments.filter((s) => s.course.id !== lockedCourseId),
-			...donutSegments.filter((s) => s.course.id === lockedCourseId),
-		];
-	});
+	interface MorphRenderItem {
+		seg: DonutSegment;
+		bar: Rect;
+		courseColor: string;
+		fullPath: string;
+		rimBorderPath: string;
+		convexCapPath: string;
+		startCapPath: string;
+		odPath: string;
+		attendedPath: string;
+	}
+
+	function buildMorphRenderItems(t: number): MorphRenderItem[] {
+		const items: MorphRenderItem[] = [];
+		for (const seg of donutSegments) {
+			const bar = barTargets[seg.course.id];
+			if (!bar) continue;
+			const conducted = seg.course.stats.totalConducted;
+			const attRatio =
+				conducted > 0
+					? Math.min(1, seg.course.stats.attended / conducted)
+					: 0;
+			const odRatio =
+				conducted > 0
+					? Math.min(
+							1,
+							(seg.course.stats.attended + seg.course.stats.od) /
+								conducted,
+						)
+					: 0;
+			const trackParts = buildMorphedArcToBarParts(
+				seg.startAngle,
+				seg.endAngle,
+				bar,
+				t,
+				1,
+			);
+			items.push({
+				seg,
+				bar,
+				courseColor: getThemedCourseColor(seg.course.color, isDark),
+				fullPath: trackParts.full,
+				rimBorderPath: trackParts.rimBorder,
+				convexCapPath: trackParts.convexCap,
+				startCapPath: trackParts.startCap,
+				odPath: seg.hasOd
+					? buildMorphedArcToBarParts(
+							seg.startAngle,
+							seg.endAngle,
+							bar,
+							t,
+							odRatio,
+						).full
+					: "",
+				attendedPath: seg.hasAtt
+					? buildMorphedArcToBarParts(
+							seg.startAngle,
+							seg.endAngle,
+							bar,
+							t,
+							attRatio,
+						).full
+					: "",
+			});
+		}
+		return items;
+	}
+
+	const effectiveHoveredId = $derived(
+		$isDesktopHover && !lockedCourseId ? hoveredCourseId : null,
+	);
+	const topCourseId = $derived(lockedCourseId ?? effectiveHoveredId);
+	const unlockedDonutSegments = $derived(
+		topCourseId
+			? donutSegments.filter((s) => s.course.id !== topCourseId)
+			: donutSegments,
+	);
+	const topDonutSegment = $derived(
+		topCourseId
+			? (donutSegments.find((s) => s.course.id === topCourseId) ?? null)
+			: null,
+	);
 
 	const curHeight = $derived(
 		isMorphing && donutBoxH > 0 && detailedBoxH > 0
@@ -448,9 +641,24 @@
 			: null,
 	);
 
-	const activeCourseId = $derived(
-		lockedCourseId ?? ($isDesktopHover ? hoveredCourseId : null),
-	);
+	function getBarPercents(course: CourseDTO): {
+		attendedPct: number;
+		odTotalPct: number;
+	} {
+		const conducted = course.stats.totalConducted;
+		if (conducted <= 0) return { attendedPct: 0, odTotalPct: 0 };
+		const attendedPct = Math.min(
+			100,
+			(course.stats.attended / conducted) * 100,
+		);
+		const odTotalPct = Math.min(
+			100,
+			((course.stats.attended + course.stats.od) / conducted) * 100,
+		);
+		return { attendedPct, odTotalPct };
+	}
+
+	const activeCourseId = $derived(lockedCourseId ?? effectiveHoveredId);
 	const activeCourse = $derived(
 		activeCourseId
 			? (courses.find((c) => c.id === activeCourseId) ?? null)
@@ -459,6 +667,80 @@
 </script>
 
 <svelte:window onclick={handleWindowClick} />
+
+{#snippet donutArcFills(seg: DonutSegment, courseColor: string)}
+	<!-- 1. Gray Background Layer (Absent / No-data) -->
+	<path
+		d={seg.trackPath}
+		fill={isDark ? "#31384E" : "#E5E7EB"}
+		fill-rule="evenodd"
+	/>
+
+	<!-- 2. OD Layer (Pastel Color @ Reduced Opacity) -->
+	{#if seg.odPath}
+		<path
+			d={seg.odPath}
+			fill={courseColor}
+			fill-opacity="0.45"
+			fill-rule="evenodd"
+			class="pointer-events-none"
+		/>
+	{/if}
+
+	<!-- 3. Attended Layer (Solid Pastel Color) -->
+	{#if seg.attendedPath}
+		<path
+			d={seg.attendedPath}
+			fill={courseColor}
+			fill-rule="evenodd"
+		/>
+	{/if}
+{/snippet}
+
+{#snippet courseBunksSummary(course: CourseDTO)}
+	<div>
+		{#if course.stats.totalConducted === 0}
+			<span class="text-xs font-semibold text-gray-500">
+				No classes yet ✌😔
+			</span>
+		{:else if course.stats.bunks.type === "bunks_left"}
+			<span class="text-xs font-extrabold text-emerald-700">
+				Bunks left: {course.stats.bunks.count}
+			</span>
+		{:else if course.stats.bunks.impossible}
+			<span class="text-xs font-extrabold text-rose-700">
+				Cannot reach {course.threshold}%
+			</span>
+		{:else}
+			<span class="text-xs font-extrabold text-rose-700">
+				To recover: {course.stats.bunks.count}
+			</span>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet legendBottomBar(course: CourseDTO, opacity = 1)}
+	{@const courseColor = getThemedCourseColor(course.color, isDark)}
+	{@const { attendedPct, odTotalPct } = getBarPercents(course)}
+	<span
+		class="absolute inset-x-0 bottom-0 h-1 bg-gray-200 pointer-events-none overflow-hidden"
+		style="opacity: {opacity};"
+		aria-hidden="true"
+	>
+		<span
+			class="block absolute inset-y-0 left-0 rounded-r-full transition-[width] duration-300"
+			style="width: {odTotalPct}%; background-color: {courseColor}; opacity: 0.45;"
+		></span>
+		<span
+			class="block absolute inset-y-0 left-0 rounded-r-full transition-[width] duration-300"
+			style="width: {attendedPct}%; background-color: {courseColor};"
+		></span>
+		<span
+			class="block absolute inset-y-0 w-0.5 bg-gray-900/70"
+			style="left: {course.threshold}%;"
+		></span>
+	</span>
+{/snippet}
 
 <section class="space-y-2.5">
 	<div class="flex flex-wrap items-center justify-between gap-3 px-0.5">
@@ -494,7 +776,7 @@
 			{@const startCy = donutOrigin.y + CY}
 			{@const ox = startCx * (1 - t) + headerTarget.x * t}
 			{@const oy = startCy * (1 - t) + headerTarget.y * t}
-			{@const borderW = ARC_BORDER_W * (1 - t) + 1.25 * t}
+			{@const borderW = ARC_BORDER_W * (1 - t) + 1.5 * t}
 
 			<!-- Morphing Overall % Display (Donut Center <-> Detailed Header) -->
 			<div
@@ -540,32 +822,39 @@
 				{@const lRect = legendTargets[course.id]}
 				{@const cRect = cardTargets[course.id]}
 				{#if lRect && cRect}
+					{@const courseColor = getThemedCourseColor(
+						course.color,
+						isDark,
+					)}
+					{@const hasDonutArc = donutSegments.some(
+						(s) => s.course.id === course.id,
+					)}
+					{@const { attendedPct, odTotalPct } =
+						getBarPercents(course)}
 					{@const cx = lRect.x * (1 - t) + cRect.x * t}
 					{@const cy = lRect.y * (1 - t) + cRect.y * t}
 					{@const cw = lRect.w * (1 - t) + cRect.w * t}
 					{@const ch = lRect.h * (1 - t) + cRect.h * t}
-					{@const padY = 8 + 6 * t}
-					{@const padX = 12 + 2 * t}
+					{@const padTop = 8 * (1 - t) + cardPadTarget.top * t}
+					{@const padBottom = 10 * (1 - t) + cardPadTarget.top * t}
+					{@const padX = 12 * (1 - t) + cardPadTarget.left * t}
 					{@const iconSz = 14 + 14 * t}
 					{@const iconRad = 6 + 2 * t}
 					<div
 						class="paper-card-sm absolute z-10 pointer-events-none overflow-hidden flex flex-col justify-start"
-						style="left: {cx}px; top: {cy}px; width: {cw}px; height: {ch}px; padding: {padY}px {padX}px;"
+						style="left: {cx}px; top: {cy}px; width: {cw}px; height: {ch}px; padding: {padTop}px {padX}px {padBottom}px; gap: {8 *
+							t}px;"
 					>
 						<div
-							class="flex items-center justify-between gap-2 w-full"
+							class="flex items-center justify-between gap-2 w-full shrink-0 relative"
 							style="height: {16 + 12 * t}px;"
 						>
 							<div
-								class="flex items-center min-w-0"
-								style="gap: {8 + 2 * t}px;"
+								class="flex items-center gap-2 min-w-0 flex-1"
 							>
 								<span
 									class="border border-gray-800 flex items-center justify-center shrink-0"
-									style="width: {iconSz}px; height: {iconSz}px; border-radius: {iconRad}px; background-color: {getThemedCourseColor(
-										course.color,
-										isDark,
-									)};"
+									style="width: {iconSz}px; height: {iconSz}px; border-radius: {iconRad}px; background-color: {courseColor};"
 								>
 									<span
 										style="opacity: {Math.max(
@@ -579,154 +868,226 @@
 										/>
 									</span>
 								</span>
-								<div class="relative flex items-center min-w-0">
-									<span
-										class="text-gray-900 truncate"
-										style="font-size: {12 +
-											2 * t}px; font-weight: {Math.round(
-											700 + 100 * t,
-										)};"
-									>
-										{course.name}
-									</span>
-									<span
-										class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-gray-800 shrink-0 absolute left-full top-1/2 -translate-y-1/2 ml-2.5 whitespace-nowrap {course
-											.stats.totalConducted > 0 &&
-										course.stats.percentage <
-											course.threshold
-											? 'bg-[#FDA4AF] text-rose-950'
-											: 'bg-white text-gray-900'}"
-										style="opacity: {morphDetailOpacity};"
-									>
-										{course.stats.percentage.toFixed(1)}%
-									</span>
-								</div>
 								<span
-									class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-gray-500 shrink-0"
-									style="opacity: {legendFadeOut};"
+									class="text-gray-900 truncate min-w-0"
+									style="font-size: {12 +
+										2 * t}px; line-height: {16 +
+										4 * t}px; font-weight: {Math.round(
+										700 + 100 * t,
+									)};"
 								>
-									<span
-										>{course.stats.totalPresent}/{course
-											.stats.totalConducted}</span
-									>
-									{#if course.stats.totalConducted > 0}
-										{#if course.stats.bunks.type === "bunks_left"}
-											<span
-												class="font-sans font-extrabold text-emerald-700"
-											>
-												• Bunks: {course.stats.bunks
-													.count}
-											</span>
-										{:else if course.stats.bunks.impossible}
-											<span
-												class="font-sans font-extrabold text-rose-700"
-											>
-												• Cannot reach {course.threshold}%
-											</span>
-										{:else}
-											<span
-												class="font-sans font-extrabold text-rose-700"
-											>
-												• Recover: {course.stats.bunks
-													.count}
-											</span>
-										{/if}
-									{/if}
+									{course.name}
+								</span>
+								<span
+									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-gray-800 shrink-0 {course
+										.stats.totalConducted > 0 &&
+									course.stats.percentage < course.threshold
+										? 'bg-[#FDA4AF] text-rose-950'
+										: 'bg-white text-gray-900'}"
+									style="opacity: {morphDetailOpacity};"
+								>
+									{course.stats.percentage.toFixed(1)}%
 								</span>
 							</div>
-							<span
-								class="text-xs font-mono-num font-extrabold text-gray-800 shrink-0"
-								style="opacity: {legendFadeOut};"
+
+							<div
+								class="text-xs font-mono-num font-bold text-gray-700 shrink-0"
+								style="opacity: {morphDetailOpacity};"
 							>
-								{course.stats.percentage.toFixed(0)}%
-							</span>
+								<span
+									>{course.stats.totalPresent} / {course.stats
+										.totalConducted}</span
+								>
+							</div>
+
+							{#if legendFadeOut > 0.005}
+								<div
+									class="absolute inset-0 flex items-center justify-between gap-2 pointer-events-none"
+									style="opacity: {legendFadeOut};"
+								>
+									<div
+										class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden"
+										style="padding-left: {iconSz + 8}px;"
+									>
+										<span
+											class="text-xs font-bold text-transparent truncate select-none"
+											>{course.name}</span
+										>
+										<span
+											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-gray-500 shrink-0"
+										>
+											<span
+												>{course.stats.totalPresent}/{course
+													.stats
+													.totalConducted}</span
+											>
+											{#if course.stats.totalConducted > 0}
+												{#if course.stats.bunks.type === "bunks_left"}
+													<span
+														class="font-sans font-extrabold text-emerald-700"
+													>
+														• Bunks: {course.stats
+															.bunks.count}
+													</span>
+												{:else if course.stats.bunks.impossible}
+													<span
+														class="font-sans font-extrabold text-rose-700"
+													>
+														• Cannot reach {course.threshold}%
+													</span>
+												{:else}
+													<span
+														class="font-sans font-extrabold text-rose-700"
+													>
+														• Recover: {course.stats
+															.bunks.count}
+													</span>
+												{/if}
+											{/if}
+										</span>
+									</div>
+									<span
+										class="text-xs font-mono-num font-extrabold text-gray-800 shrink-0"
+									>
+										{course.stats.percentage.toFixed(0)}%
+									</span>
+								</div>
+							{/if}
 						</div>
+
+						<div
+							class="relative h-4 w-full rounded-full bg-gray-200 border-[1.5px] border-gray-800 overflow-hidden shrink-0"
+							style="opacity: {hasDonutArc ? 0 : morphDetailOpacity};"
+						>
+							{#if !hasDonutArc}
+								<div
+									class="absolute inset-y-0 left-0 rounded-full"
+									style="width: {odTotalPct}%; background-color: {courseColor}; opacity: 0.45;"
+								></div>
+								<div
+									class="absolute inset-y-0 left-0 rounded-full"
+									style="width: {attendedPct}%; background-color: {courseColor};"
+								></div>
+								<div
+									class="absolute inset-y-0 w-0.5 bg-gray-900/70"
+									style="left: {course.threshold}%;"
+								></div>
+							{/if}
+						</div>
+
+						<div
+							class="flex items-center justify-between gap-2 pt-0.5 w-full shrink-0"
+							style="opacity: {morphDetailOpacity};"
+						>
+							{@render courseBunksSummary(course)}
+							<ChevronRight
+								class="w-4 h-4 text-gray-600 shrink-0"
+							/>
+						</div>
+
+						{@render legendBottomBar(course, legendFadeOut)}
 					</div>
 				{/if}
 			{/each}
 
 			<!-- Morphing Arcs <-> Horizontal Bars SVG Overlay -->
+			{@const morphItems = buildMorphRenderItems(t)}
+			{@const startCapOpacity = Math.min(1, t / 0.25)}
+			{@const thresholdOpacity = Math.max(0, (t - 0.65) / 0.35)}
 			<svg
 				class="absolute inset-0 w-full h-full pointer-events-none overflow-visible z-20"
 			>
-				{#each donutSegments as seg (seg.course.id)}
-					{@const bar = barTargets[seg.course.id]}
-					{#if bar}
-						{@const conducted = seg.course.stats.totalConducted}
-						{@const attRatio =
-							conducted > 0
-								? Math.min(
-										1,
-										seg.course.stats.attended / conducted,
-									)
-								: 0}
-						{@const odRatio =
-							conducted > 0
-								? Math.min(
-										1,
-										(seg.course.stats.attended +
-											seg.course.stats.od) /
-											conducted,
-									)
-								: 0}
-						{@const trackMorphPath = buildMorphedArcToBarPath(
-							seg.startAngle,
-							seg.endAngle,
-							bar,
-							t,
-							1,
-						)}
-						<defs>
-							<clipPath id="morph-clip-{seg.course.id}">
-								<path d={trackMorphPath} />
-							</clipPath>
-						</defs>
+				<defs>
+					{#each morphItems as item (item.seg.course.id)}
+						<clipPath id="morph-clip-{item.seg.course.id}">
+							<path d={item.fullPath} />
+						</clipPath>
+					{/each}
+				</defs>
+				<g>
+					{#each morphItems as item (item.seg.course.id)}
 						<path
-							d={trackMorphPath}
+							d={item.fullPath}
 							fill={isDark ? "#31384E" : "#E5E7EB"}
 						/>
-						<g clip-path="url(#morph-clip-{seg.course.id})">
-							{#if seg.hasOd}
+						<g clip-path="url(#morph-clip-{item.seg.course.id})">
+							{#if item.odPath}
 								<path
-									d={buildMorphedArcToBarPath(
-										seg.startAngle,
-										seg.endAngle,
-										bar,
-										t,
-										odRatio,
-									)}
-									fill={getThemedCourseColor(
-										seg.course.color,
-										isDark,
-									)}
+									d={item.odPath}
+									fill={item.courseColor}
 									fill-opacity="0.45"
 								/>
 							{/if}
-							{#if seg.hasAtt}
+							{#if item.attendedPath}
 								<path
-									d={buildMorphedArcToBarPath(
-										seg.startAngle,
-										seg.endAngle,
-										bar,
-										t,
-										attRatio,
-									)}
-									fill={getThemedCourseColor(
-										seg.course.color,
-										isDark,
-									)}
+									d={item.attendedPath}
+									fill={item.courseColor}
 								/>
 							{/if}
 						</g>
+					{/each}
+				</g>
+				<g>
+					{#each morphItems as item (item.seg.course.id)}
 						<path
-							d={trackMorphPath}
+							d={item.rimBorderPath}
 							fill="none"
-							stroke={isDark ? "#47506A" : "#1f2937"}
+							stroke={item.courseColor}
+							stroke-width={borderW}
+							stroke-linecap="butt"
+						/>
+						{#if item.startCapPath && startCapOpacity > 0.001}
+							<path
+								d={item.startCapPath}
+								fill="none"
+								stroke={item.courseColor}
+								stroke-opacity={startCapOpacity}
+								stroke-width={borderW}
+								stroke-linejoin="round"
+								stroke-linecap="butt"
+							/>
+						{/if}
+					{/each}
+					{#each morphItems as item (item.seg.course.id)}
+						<path
+							d={item.convexCapPath}
+							fill="none"
+							stroke={item.courseColor}
 							stroke-width={borderW}
 							stroke-linejoin="round"
+							stroke-linecap="butt"
 						/>
+					{/each}
+					{#if t > 0.001}
+						{#each morphItems as item (item.seg.course.id)}
+							<path
+								d={item.fullPath}
+								fill="none"
+								stroke={isDark ? "#47506A" : "#1f2937"}
+								stroke-opacity={t}
+								stroke-width={borderW}
+								stroke-linejoin="round"
+							/>
+						{/each}
 					{/if}
-				{/each}
+					{#if thresholdOpacity > 0.001}
+						{#each morphItems as item (item.seg.course.id)}
+							<rect
+								x={item.bar.x +
+									1.5 +
+									(item.seg.course.threshold / 100) *
+										Math.max(0, item.bar.w - 3)}
+								y={item.bar.y + 1.5}
+								width="2"
+								height={Math.max(0, item.bar.h - 3)}
+								fill={isDark
+									? "rgba(241, 245, 249, 0.85)"
+									: "rgba(17, 24, 39, 0.7)"}
+								opacity={thresholdOpacity}
+							/>
+						{/each}
+					{/if}
+				</g>
 			</svg>
 		{/if}
 
@@ -789,9 +1150,100 @@
 						viewBox="0 0 {SIZE} {SIZE}"
 						class="overflow-visible"
 					>
+						<!-- Layer 1: Unlocked segment fills -->
+						<g class="pointer-events-none">
+							{#each unlockedDonutSegments as seg (seg.course.id)}
+								{@render donutArcFills(
+									seg,
+									getThemedCourseColor(
+										seg.course.color,
+										isDark,
+									),
+								)}
+							{/each}
+						</g>
+
+						<!-- Layer 2A: Unlocked segment outer & inner rims -->
+						<g class="pointer-events-none">
+							{#each unlockedDonutSegments as seg (seg.course.id)}
+								<path
+									d={seg.rimPath}
+									fill="none"
+									stroke={getThemedCourseColor(
+										seg.course.color,
+										isDark,
+									)}
+									stroke-width={ARC_BORDER_W}
+									stroke-linecap="butt"
+								/>
+							{/each}
+						</g>
+
+						<!-- Layer 2B: Unlocked convex caps drawn over the next segment's start (like dominos) -->
+						<g class="pointer-events-none">
+							{#each unlockedDonutSegments as seg (seg.course.id)}
+								{#if topDonutSegment && seg.prevCourse.id === topDonutSegment.course.id && seg.concavePath}
+									<path
+										d={seg.concavePath}
+										fill="none"
+										stroke={getThemedCourseColor(
+											seg.prevCourse.color,
+											isDark,
+										)}
+										stroke-width={ARC_BORDER_W}
+										stroke-linecap="round"
+									/>
+								{/if}
+								{#if seg.convexCap}
+									<path
+										d={seg.convexCap}
+										fill="none"
+										stroke={getThemedCourseColor(
+											seg.course.color,
+											isDark,
+										)}
+										stroke-width={ARC_BORDER_W}
+										stroke-linejoin="round"
+										stroke-linecap="butt"
+									/>
+								{/if}
+							{/each}
+						</g>
+
+						<!-- Layer 3: Active hovered or locked segment floats above neighbors & borders -->
+						{#if topDonutSegment}
+							{@const topColor = getThemedCourseColor(
+								topDonutSegment.course.color,
+								isDark,
+							)}
+							{@const isTopLocked =
+								lockedCourseId === topDonutSegment.course.id}
+							<g
+								class="pointer-events-none {isTopLocked
+									? 'donut-arc-locked'
+									: ''}"
+								style={isTopLocked
+									? `transform-origin: ${CX}px ${CY}px;`
+									: undefined}
+							>
+								{@render donutArcFills(
+									topDonutSegment,
+									topColor,
+								)}
+								<path
+									d={topDonutSegment.trackPath}
+									fill="none"
+									stroke={isDark ? "#FFFFFF" : "#1f2937"}
+									stroke-width={ARC_BORDER_W}
+									stroke-linejoin="round"
+								/>
+							</g>
+						{/if}
+
+						<!-- Layer 4: Stable hit targets so hover & focus never drop when layering shifts -->
 						<g>
-							{#each orderedDonutSegments as seg (seg.course.id)}
-								{@const isLocked =
+							{#each donutSegments as seg (seg.course.id)}
+								{@const isLockedHit =
 									lockedCourseId === seg.course.id}
 								<g
 									data-donut-arc
@@ -801,13 +1253,16 @@
 										.name}: {seg.course.stats.percentage.toFixed(
 										1,
 									)}%"
-									class="cursor-pointer focus:outline-none {isLocked
+									class="cursor-pointer focus:outline-none {isLockedHit
 										? 'donut-arc-locked'
 										: ''}"
-									style="transform-origin: {CX}px {CY}px;"
+									style={isLockedHit
+										? `transform-origin: ${CX}px ${CY}px;`
+										: undefined}
 									onclick={(e) => {
 										e.stopPropagation();
 										lockedCourseId = seg.course.id;
+										hoveredCourseId = null;
 									}}
 									onkeydown={(e) => {
 										if (
@@ -817,61 +1272,27 @@
 											e.preventDefault();
 											e.stopPropagation();
 											lockedCourseId = seg.course.id;
+											hoveredCourseId = null;
 										}
 									}}
 									onmouseenter={() => {
-										if ($isDesktopHover) {
+										if ($isDesktopHover && !lockedCourseId) {
 											hoveredCourseId = seg.course.id;
 										}
 									}}
 									onmouseleave={() => {
-										if ($isDesktopHover) {
+										if (
+											$isDesktopHover &&
+											hoveredCourseId === seg.course.id
+										) {
 											hoveredCourseId = null;
 										}
 									}}
 								>
-									<!-- 1. Gray Background Layer (Absent / No-data) -->
 									<path
 										d={seg.trackPath}
-										fill={isDark ? "#31384E" : "#E5E7EB"}
+										fill="transparent"
 										fill-rule="evenodd"
-									/>
-
-									<!-- 2. OD Layer (Pastel Color @ Reduced Opacity) -->
-									{#if seg.odPath}
-										<path
-											d={seg.odPath}
-											fill={getThemedCourseColor(
-												seg.course.color,
-												isDark,
-											)}
-											fill-opacity="0.45"
-											fill-rule="evenodd"
-											class="pointer-events-none"
-										/>
-									{/if}
-
-									<!-- 3. Attended Layer (Solid Pastel Color) -->
-									{#if seg.attendedPath}
-										<path
-											d={seg.attendedPath}
-											fill={getThemedCourseColor(
-												seg.course.color,
-												isDark,
-											)}
-											fill-rule="evenodd"
-											class="pointer-events-none"
-										/>
-									{/if}
-
-									<!-- Arc border on the segment itself -->
-									<path
-										d={seg.trackPath}
-										fill="none"
-										stroke={isDark ? "#47506A" : "#1f2937"}
-										stroke-width={ARC_BORDER_W}
-										stroke-linejoin="round"
-										class="pointer-events-none"
 									/>
 								</g>
 							{/each}
@@ -880,30 +1301,35 @@
 
 					<!-- Center Readout -->
 					<div
-						class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-8 text-center"
+						class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center"
 					>
 						{#if activeCourse}
-							<span
-								class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate max-w-30"
+							<div
+								class="flex flex-col items-center justify-center px-8"
 							>
-								{activeCourse.name}
-							</span>
-							<span
-								class="text-3xl font-extrabold font-mono-num text-gray-900 leading-tight"
-							>
-								{activeCourse.stats.percentage.toFixed(1)}%
-							</span>
-							<span
-								class="text-[11px] font-mono-num font-bold text-gray-600"
-							>
-								{activeCourse.stats.totalPresent} / {activeCourse
-									.stats.totalConducted}
-							</span>
+								<span
+									class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate max-w-30"
+								>
+									{activeCourse.name}
+								</span>
+								<span
+									class="text-3xl font-extrabold font-mono-num text-gray-900 leading-tight"
+								>
+									{activeCourse.stats.percentage.toFixed(1)}%
+								</span>
+								<span
+									class="text-[11px] font-mono-num font-bold text-gray-600"
+								>
+									{activeCourse.stats.totalPresent} / {activeCourse
+										.stats.totalConducted}
+								</span>
+							</div>
 						{:else}
 							<button
 								type="button"
 								onclick={toggleView}
-								class="pointer-events-auto flex flex-col items-center justify-center cursor-pointer focus:outline-none"
+								class="pointer-events-auto rounded-full flex flex-col items-center justify-center cursor-pointer focus:outline-none px-4"
+								style="width: {(R_IN - 1) * 2}px; height: {(R_IN - 1) * 2}px;"
 								aria-label="Expand donut chart to detailed course breakdown"
 							>
 								<span
@@ -928,72 +1354,86 @@
 
 				<!-- Legend -->
 				<div class="w-full max-w-md space-y-3">
-					<div class="grid grid-cols-1 gap-2">
+					<div class="grid grid-cols-1 gap-0">
 						{#each courses as course (course.id)}
 							<button
-								bind:this={legendRefs[course.id]}
 								type="button"
 								onmouseenter={() => {
-									if ($isDesktopHover) {
+									if ($isDesktopHover && !lockedCourseId) {
 										hoveredCourseId = course.id;
 									}
 								}}
 								onmouseleave={() => {
-									if ($isDesktopHover) {
+									if (
+										$isDesktopHover &&
+										hoveredCourseId === course.id
+									) {
 										hoveredCourseId = null;
 									}
 								}}
 								onclick={() => onSelectCourse(course)}
-								class="paper-card-sm px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#FAF6EE] transition-colors"
+								class="legend-btn w-full block text-left py-1 first:pt-0 last:pb-0 cursor-pointer"
 							>
-								<span class="flex items-center gap-2 min-w-0">
+								<span
+									bind:this={legendRefs[course.id]}
+									class="legend-card paper-card-sm w-full relative overflow-hidden px-3 pt-2 pb-2.5 flex items-center justify-between gap-2 transition-colors {activeCourseId ===
+									course.id
+										? 'legend-card-active'
+										: ''}"
+								>
 									<span
-										class="w-3.5 h-3.5 rounded-md border border-gray-800 shrink-0"
-										style="background-color: {getThemedCourseColor(
-											course.color,
-											isDark,
-										)};"
-									></span>
-									<span
-										class="text-xs font-bold text-gray-900 truncate"
-										>{course.name}</span
-									>
-									<span
-										class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-gray-500 shrink-0"
+										class="flex items-center gap-2 min-w-0"
 									>
 										<span
-											>{course.stats.totalPresent}/{course
-												.stats.totalConducted}</span
+											class="w-3.5 h-3.5 rounded-md border border-gray-800 shrink-0"
+											style="background-color: {getThemedCourseColor(
+												course.color,
+												isDark,
+											)};"
+										></span>
+										<span
+											class="text-xs font-bold text-gray-900 truncate"
+											>{course.name}</span
 										>
-										{#if course.stats.totalConducted > 0}
-											{#if course.stats.bunks.type === "bunks_left"}
-												<span
-													class="font-sans font-extrabold text-emerald-700"
-												>
-													• Bunks: {course.stats.bunks
-														.count}
-												</span>
-											{:else if course.stats.bunks.impossible}
-												<span
-													class="font-sans font-extrabold text-rose-700"
-												>
-													• Cannot reach {course.threshold}%
-												</span>
-											{:else}
-												<span
-													class="font-sans font-extrabold text-rose-700"
-												>
-													• Recover: {course.stats
-														.bunks.count}
-												</span>
+										<span
+											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-gray-500 shrink-0"
+										>
+											<span
+												>{course.stats.totalPresent}/{course
+													.stats
+													.totalConducted}</span
+											>
+											{#if course.stats.totalConducted > 0}
+												{#if course.stats.bunks.type === "bunks_left"}
+													<span
+														class="font-sans font-extrabold text-emerald-700"
+													>
+														• Bunks: {course.stats
+															.bunks.count}
+													</span>
+												{:else if course.stats.bunks.impossible}
+													<span
+														class="font-sans font-extrabold text-rose-700"
+													>
+														• Cannot reach {course.threshold}%
+													</span>
+												{:else}
+													<span
+														class="font-sans font-extrabold text-rose-700"
+													>
+														• Recover: {course.stats
+															.bunks.count}
+													</span>
+												{/if}
 											{/if}
-										{/if}
+										</span>
 									</span>
-								</span>
-								<span
-									class="text-xs font-mono-num font-extrabold text-gray-800 shrink-0"
-								>
-									{course.stats.percentage.toFixed(0)}%
+									<span
+										class="text-xs font-mono-num font-extrabold text-gray-800 shrink-0"
+									>
+										{course.stats.percentage.toFixed(0)}%
+									</span>
+									{@render legendBottomBar(course)}
 								</span>
 							</button>
 						{/each}
@@ -1002,28 +1442,21 @@
 			</div>
 		{:else}
 			<!-- Detailed Morphed Horizontal Bars View -->
-			{@const detailOpacity = isMorphing
-				? Math.max(0, ($morphSpring - 0.35) / 0.65)
-				: 1}
-			<div bind:this={detailedViewEl} class="space-y-4">
+			<div
+				bind:this={detailedViewEl}
+				class="grid grid-cols-1 gap-4 w-full mx-auto {courses.length > 1
+					? 'max-w-md md:max-w-[57rem] md:grid-cols-2'
+					: 'max-w-md'}"
+				style={isMorphing
+					? "opacity: 0; pointer-events: none;"
+					: undefined}
+			>
 				{#each courses as course (course.id)}
-					{@const conducted = course.stats.totalConducted}
-					{@const hasDonutArc = donutSegments.some(
-						(s) => s.course.id === course.id,
+					{@const courseColor = getThemedCourseColor(
+						course.color,
+						isDark,
 					)}
-					{@const attendedPct =
-						conducted > 0
-							? (course.stats.attended / conducted) * 100
-							: 0}
-					{@const odTotalPct =
-						conducted > 0
-							? Math.min(
-									100,
-									((course.stats.attended + course.stats.od) /
-										conducted) *
-										100,
-								)
-							: 0}
+					{@const { attendedPct, odTotalPct } = getBarPercents(course)}
 					<div
 						bind:this={cardRefs[course.id]}
 						role="button"
@@ -1035,27 +1468,16 @@
 								onSelectCourse(course);
 							}
 						}}
-						class="paper-card-sm p-3.5 sm:p-4 hover:bg-[#FAF6EE] cursor-pointer space-y-2 relative {isMorphing
-							? 'z-25'
-							: 'z-15'}"
-						style={isMorphing
-							? "background-color: transparent; border-color: transparent;"
-							: ""}
+						class="paper-card-sm w-full max-w-md p-3.5 sm:p-4 hover:bg-[#FAF6EE] cursor-pointer flex flex-col justify-start gap-2 relative"
 					>
 						<!-- Above Bar: Course Name & Percentage (Left) | Attended / Conducted (Right) -->
-						<div
-							class="flex flex-wrap items-center justify-between gap-2"
-						>
+						<div class="flex items-center justify-between gap-2">
 							<div
-								class="flex items-center gap-2.5 min-w-0"
-								style="opacity: {isMorphing ? 0 : 1};"
+								class="flex items-center gap-2 min-w-0 flex-1"
 							>
 								<span
 									class="w-7 h-7 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
-									style="background-color: {getThemedCourseColor(
-										course.color,
-										isDark,
-									)};"
+									style="background-color: {courseColor};"
 								>
 									<CourseIcon
 										name={course.iconSvg}
@@ -1063,11 +1485,11 @@
 									/>
 								</span>
 								<span
-									class="text-sm font-extrabold text-gray-900 truncate"
+									class="text-sm font-extrabold text-gray-900 truncate min-w-0"
 									>{course.name}</span
 								>
 								<span
-									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-gray-800 {course
+									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-gray-800 shrink-0 {course
 										.stats.totalConducted > 0 &&
 									course.stats.percentage < course.threshold
 										? 'bg-[#FDA4AF] text-rose-950'
@@ -1078,8 +1500,7 @@
 							</div>
 
 							<div
-								class="text-xs font-mono-num font-bold text-gray-700"
-								style="opacity: {detailOpacity};"
+								class="text-xs font-mono-num font-bold text-gray-700 shrink-0"
 							>
 								<span
 									>{course.stats.totalPresent} / {course.stats
@@ -1092,32 +1513,21 @@
 						<div
 							bind:this={barRefs[course.id]}
 							class="relative h-4 w-full rounded-full bg-gray-200 border-[1.5px] border-gray-800 overflow-hidden"
-							style={isMorphing
-								? hasDonutArc
-									? "background-color: transparent; border-color: transparent;"
-									: `opacity: ${detailOpacity};`
-								: ""}
 						>
 							<!-- OD + Attended layer -->
 							<div
 								class="absolute inset-y-0 left-0 rounded-full transition-[width] duration-300"
-								style="width: {odTotalPct}%; background-color: {getThemedCourseColor(
-									course.color,
-									isDark,
-								)}; opacity: {isMorphing ? 0 : 0.45};"
+								style="width: {odTotalPct}%; background-color: {courseColor}; opacity: 0.45;"
 							></div>
 							<!-- Solid Attended layer -->
 							<div
 								class="absolute inset-y-0 left-0 rounded-full transition-[width] duration-300"
-								style="width: {attendedPct}%; background-color: {getThemedCourseColor(
-									course.color,
-									isDark,
-								)}; opacity: {isMorphing ? 0 : 1};"
+								style="width: {attendedPct}%; background-color: {courseColor};"
 							></div>
 							<!-- Threshold target marker -->
 							<div
 								class="absolute inset-y-0 w-0.5 bg-gray-900/70 z-30"
-								style="left: {course.threshold}%; opacity: {detailOpacity};"
+								style="left: {course.threshold}%;"
 								title="Threshold: {course.threshold}%"
 							></div>
 						</div>
@@ -1125,35 +1535,8 @@
 						<!-- Below Bar: Bunks Left / Classes to Recover (Left) | More Info (Right) -->
 						<div
 							class="flex items-center justify-between gap-2 pt-0.5"
-							style="opacity: {detailOpacity};"
 						>
-							<div>
-								{#if course.stats.totalConducted === 0}
-									<span
-										class="text-xs font-semibold text-gray-500"
-									>
-										No classes yet ✌😔
-									</span>
-								{:else if course.stats.bunks.type === "bunks_left"}
-									<span
-										class="text-xs font-extrabold text-emerald-700"
-									>
-										Bunks left: {course.stats.bunks.count}
-									</span>
-								{:else if course.stats.bunks.impossible}
-									<span
-										class="text-xs font-extrabold text-rose-700"
-									>
-										Cannot reach {course.threshold}%
-									</span>
-								{:else}
-									<span
-										class="text-xs font-extrabold text-rose-700"
-									>
-										To recover: {course.stats.bunks.count}
-									</span>
-								{/if}
-							</div>
+							{@render courseBunksSummary(course)}
 
 							<ChevronRight
 								class="w-4 h-4 text-gray-600 shrink-0"
@@ -1178,5 +1561,15 @@
 
 	.donut-arc-locked {
 		animation: donutArcPop 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	}
+
+	.legend-btn:hover .legend-card,
+	.legend-card-active {
+		background-color: #faf6ee;
+	}
+
+	:global(html.dark) .legend-btn:hover .legend-card,
+	:global(html.dark) .legend-card-active {
+		background-color: #2c3347;
 	}
 </style>

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import {
-		CalendarDays,
 		ArrowDownToLine,
+		ArrowLeftRight,
+		CalendarRange,
 		Hand,
 		HelpCircle,
 		PlusCircle,
@@ -31,6 +32,7 @@
 		onReschedule,
 		onDeleteComp,
 		onOpenCreateSemester,
+		onOpenSemesters,
 		onOpenCreateCourse,
 		onImportCourses,
 	}: {
@@ -43,6 +45,7 @@
 		onReschedule: (slot: CalendarSlotItem, targetDate: string) => void;
 		onDeleteComp: (scheduleId: string) => void;
 		onOpenCreateSemester: () => void;
+		onOpenSemesters: () => void;
 		onOpenCreateCourse: () => void;
 		onImportCourses: () => void;
 	} = $props();
@@ -81,33 +84,55 @@
 			</div>
 		</div>
 
-		{#if todayClasses.length > 0 && !$isDesktopHover}
-			{#if $isTouchScreen}
-				<button
-					type="button"
-					onclick={() => {
-						const el =
-							sectionEl?.querySelector<HTMLElement>(
-								"[data-guide-today-first]",
-							) ?? null;
-						replayGestureGuide("today", todayClasses[0], el);
-					}}
-					class="paper-btn inline-flex items-center justify-center p-1.5 rounded-xl bg-white hover:bg-[#FAF6EE] text-gray-700"
-					aria-label="View Today's Classes touch guide"
-					title="Touch Gesture Guide"
-				>
-					<HelpCircle class="w-4 h-4" />
-				</button>
-			{:else}
-				<div
-					class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 border border-gray-800 text-[11px] font-semibold text-gray-700"
-				>
-					<Hand class="w-3 h-3" />
-					<span>Swipe • ↑ Present ↓ Absent •</span>
-					<Pointer class="w-3 h-3" />
-					<span> Tap for menu</span>
-				</div>
-			{/if}
+		{#if activeSemester || (todayClasses.length > 0 && !$isDesktopHover)}
+			<div class="flex items-center gap-2 ml-auto shrink-0">
+				{#if todayClasses.length > 0 && !$isDesktopHover}
+					{#if $isTouchScreen}
+						<button
+							type="button"
+							onclick={() => {
+								const el =
+									sectionEl?.querySelector<HTMLElement>(
+										"[data-guide-today-first]",
+									) ?? null;
+								replayGestureGuide(
+									"today",
+									todayClasses[0],
+									el,
+								);
+							}}
+							class="paper-btn inline-flex items-center justify-center p-1.5 rounded-xl bg-white hover:bg-[#FAF6EE] text-gray-700"
+							aria-label="View Today's Classes touch guide"
+							title="Touch Gesture Guide"
+						>
+							<HelpCircle class="w-4 h-4" />
+						</button>
+					{:else}
+						<div
+							class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 border border-gray-800 text-[11px] font-semibold text-gray-700"
+						>
+							<Hand class="w-3 h-3" />
+							<span>Swipe • ↑ Present ↓ Absent •</span>
+							<Pointer class="w-3 h-3" />
+							<span> Tap for menu</span>
+						</div>
+					{/if}
+				{/if}
+
+				{#if activeSemester}
+					<button
+						type="button"
+						onclick={onOpenSemesters}
+						class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-gray-700 hover:text-gray-900 max-w-32.5 sm:max-w-57.5"
+						title="Manage Semesters"
+					>
+						<span class="truncate">
+							{activeSemester.name}
+						</span>
+						<ArrowLeftRight class="w-3.5 h-3.5 shrink-0" />
+					</button>
+				{/if}
+			</div>
 		{/if}
 	</div>
 
@@ -162,12 +187,10 @@
 			</div>
 		</div>
 	{:else if todayClasses.length === 0}
-		<div class="paper-card p-4 text-center">
-			<p class="text-xs font-bold text-gray-700">
-				No classes scheduled for today! Enjooy ^o^
-			</p>
-		</div>
-	{:else}
+		<p class="text-xs text-gray-600 px-0.5 py-1">
+			No classes scheduled for today! Enjooy ^o^
+		</p>
+	{:else if todayClasses.length > 0}
 		<div class="flex flex-wrap items-stretch gap-2">
 			{#each todayClasses as slot, index (`${slot.scheduleId}:${slot.date}`)}
 				<div

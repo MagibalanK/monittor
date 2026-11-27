@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { spring } from 'svelte/motion';
-	import { ArrowDown, ArrowUp, Check, MoreHorizontal, X } from 'lucide-svelte';
+	import { ArrowDown, ArrowUp, MoreVertical } from 'lucide-svelte';
 	import { isDesktopHover } from '$lib/stores/inputMode';
 	import { themeMode } from '$lib/stores/preferences';
 	import type { CalendarSlotItem, SlotDisplayStatus } from '$lib/types';
@@ -187,39 +187,36 @@
 		</div>
 
 		{#if $isDesktopHover}
-			<!-- Non-touch hover 3-way split: Present | Absent | Other -->
+			<!-- Non-touch hover 3-way split: P | A | Other -->
 			<div
 				class="absolute inset-0 grid grid-cols-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-150"
 			>
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ATTENDED')}
-					class="flex flex-col items-center justify-center gap-0.5 bg-[#86EFAC]/95 hover:bg-[#4ade80] text-emerald-950 font-extrabold text-[10px] cursor-pointer"
+					class="flex items-center justify-center bg-[#86EFAC]/95 hover:bg-[#4ade80] text-emerald-950 font-extrabold text-sm leading-none cursor-pointer"
 					title="Mark Present"
 					aria-label="Mark {slot.courseName} Present"
 				>
-					<Check class="w-3.5 h-3.5" />
-					<span>Present</span>
+					P
 				</button>
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ABSENT')}
-					class="flex flex-col items-center justify-center gap-0.5 bg-[#FDA4AF]/95 hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold text-[10px] cursor-pointer"
+					class="flex items-center justify-center bg-[#FDA4AF]/95 hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold text-sm leading-none cursor-pointer"
 					title="Mark Absent"
 					aria-label="Mark {slot.courseName} Absent"
 				>
-					<X class="w-3.5 h-3.5" />
-					<span>Absent</span>
+					A
 				</button>
 				<button
 					type="button"
 					onclick={() => (menuOpen = true)}
-					class="flex flex-col items-center justify-center gap-0.5 bg-[#FFFDF8]/95 hover:bg-[#FEF08A] text-gray-900 font-extrabold text-[10px] cursor-pointer"
+					class="flex items-center justify-center bg-[#FFFDF8]/95 hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
 					title="Other options"
 					aria-label="More options for {slot.courseName}"
 				>
-					<MoreHorizontal class="w-3.5 h-3.5" />
-					<span>Other</span>
+					<MoreVertical class="w-4 h-4" />
 				</button>
 			</div>
 		{/if}

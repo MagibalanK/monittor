@@ -3,12 +3,11 @@
 	import { cubicOut } from "svelte/easing";
 	import {
 		CalendarPlus,
-		Check,
 		FileJson,
 		ChevronLeft,
 		ChevronRight,
 		HelpCircle,
-		MoreHorizontal,
+		MoreVertical,
 		Plus,
 		Sparkles,
 		TableProperties,
@@ -380,6 +379,55 @@
 	}}
 />
 
+{#snippet cellHoverActions(
+	targetSlot: CalendarSlotItem,
+	targetKey: string,
+	courseName: string,
+	isCompact: boolean,
+)}
+	<!-- Non-touch hover 3-way split: P | A | Other -->
+	<div
+		class="absolute inset-0 grid grid-cols-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-150"
+	>
+		<button
+			type="button"
+			onclick={() => onMark(targetSlot, "ATTENDED")}
+			class="flex items-center justify-center bg-[#86EFAC]/95 hover:bg-[#4ade80] text-emerald-950 font-extrabold leading-none {isCompact
+				? 'text-xs'
+				: 'text-sm'} cursor-pointer"
+			title="Mark Present"
+			aria-label="Mark {courseName} Present"
+		>
+			P
+		</button>
+		<button
+			type="button"
+			onclick={() => onMark(targetSlot, "ABSENT")}
+			class="flex items-center justify-center bg-[#FDA4AF]/95 hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold leading-none {isCompact
+				? 'text-xs'
+				: 'text-sm'} cursor-pointer"
+			title="Mark Absent"
+			aria-label="Mark {courseName} Absent"
+		>
+			A
+		</button>
+		<button
+			type="button"
+			onclick={(e) => {
+				const cellWrapper =
+					(e.currentTarget as HTMLElement).parentElement
+						?.parentElement ?? (e.currentTarget as HTMLElement);
+				openCellInteraction(targetKey, [targetSlot], cellWrapper);
+			}}
+			class="flex items-center justify-center bg-[#FFFDF8]/95 hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
+			title="Other options"
+			aria-label="More options for {courseName}"
+		>
+			<MoreVertical class={isCompact ? "w-3.5 h-3.5" : "w-4 h-4"} />
+		</button>
+	</div>
+{/snippet}
+
 <section bind:this={sectionEl} class="space-y-2.5">
 	<div class="flex flex-wrap items-center justify-between gap-3 px-0.5">
 		<div class="flex items-center gap-2.5">
@@ -493,7 +541,8 @@
 					onclick={onImportCourses}
 					class="paper-btn mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900"
 				>
-					<FileJson class="w-3.5 h-3.5" /> Import courses from a timetable photo
+					<FileJson class="w-3.5 h-3.5" /> Import courses from a timetable
+					photo
 				</button>
 			</div>
 		{:else}
@@ -571,7 +620,10 @@
 							>
 								<span
 									class="w-6 h-6 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
-									style="background-color: {getThemedCourseColor(course.color, $themeMode === 'dark')};"
+									style="background-color: {getThemedCourseColor(
+										course.color,
+										$themeMode === 'dark',
+									)};"
 								>
 									<CourseIcon
 										name={course.iconSvg}
@@ -614,8 +666,8 @@
 										}
 									: null}
 								class={compact
-									? `relative rounded-none ${slots.length > 0 ? "bg-white" : "bg-[#FAF8F5]"} min-h-[38px] overflow-hidden flex flex-col`
-									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]/60"} min-h-[58px] overflow-hidden flex flex-col`}
+									? `relative rounded-none ${slots.length > 0 ? "bg-white" : "bg-[#FAF8F5]"} min-h-9.5 overflow-hidden flex flex-col`
+									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]/60"} min-h-14.5 overflow-hidden flex flex-col`}
 							>
 								{#if addCompMode}
 									<button
@@ -663,7 +715,7 @@
 										)}: {cellSummary(course, slots)}"
 									>
 										<div
-											class="flex-1 w-full h-full flex gap-[1px] bg-gray-800/20"
+											class="flex-1 w-full h-full flex gap-px bg-gray-800/20"
 										>
 											<div
 												class="flex-1 {blockColorClass(
@@ -683,67 +735,12 @@
 											</span>
 										{/if}
 
-										<!-- Non-touch hover 3-way split: Present | Absent | Other -->
-										<div
-											class="absolute inset-0 grid grid-cols-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-150"
-										>
-											<button
-												type="button"
-												onclick={() =>
-													onMark(
-														slots[0],
-														"ATTENDED",
-													)}
-												class="flex items-center justify-center bg-[#86EFAC]/95 hover:bg-[#4ade80] text-emerald-950 cursor-pointer"
-												title="Mark Present"
-												aria-label="Mark {course.name} Present"
-											>
-												<Check
-													class={compact
-														? "w-3 h-3"
-														: "w-3.5 h-3.5"}
-												/>
-											</button>
-											<button
-												type="button"
-												onclick={() =>
-													onMark(slots[0], "ABSENT")}
-												class="flex items-center justify-center bg-[#FDA4AF]/95 hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 cursor-pointer"
-												title="Mark Absent"
-												aria-label="Mark {course.name} Absent"
-											>
-												<X
-													class={compact
-														? "w-3 h-3"
-														: "w-3.5 h-3.5"}
-												/>
-											</button>
-											<button
-												type="button"
-												onclick={(e) => {
-													const cellWrapper =
-														(
-															e.currentTarget as HTMLElement
-														).parentElement
-															?.parentElement ??
-														(e.currentTarget as HTMLElement);
-													openCellInteraction(
-														cellKey,
-														slots,
-														cellWrapper,
-													);
-												}}
-												class="flex items-center justify-center bg-[#FFFDF8]/95 hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
-												title="Other options"
-												aria-label="More options for {course.name}"
-											>
-												<MoreHorizontal
-													class={compact
-														? "w-3 h-3"
-														: "w-3.5 h-3.5"}
-												/>
-											</button>
-										</div>
+										{@render cellHoverActions(
+											slots[0],
+											cellKey,
+											course.name,
+											compact,
+										)}
 									</div>
 								{:else}
 									<button
@@ -783,7 +780,7 @@
 										)}: {cellSummary(course, slots)}"
 									>
 										<div
-											class="flex-1 w-full h-full flex gap-[1px] bg-gray-800/20"
+											class="flex-1 w-full h-full flex gap-px bg-gray-800/20"
 										>
 											{#each slots as s (`${s.scheduleId}:${s.date}`)}
 												<div
@@ -911,7 +908,7 @@
 {#if multiCellSlots}
 	<div
 		use:portal
-		class="fixed inset-0 z-[9975] {multiArmed
+		class="fixed inset-0 z-9975 {multiArmed
 			? 'pointer-events-auto'
 			: 'pointer-events-none'}"
 		role="presentation"
@@ -924,13 +921,17 @@
 		></button>
 
 		<div
-			class="paper-card fixed z-[9980] p-1.5 bg-[#FFFDF8] space-y-1.5 max-h-[60vh] overflow-y-auto"
+			class="paper-card fixed z-9980 p-1.5 bg-[#FFFDF8] space-y-1.5 max-h-[60vh] overflow-y-auto"
 			style="left: {multiPopupPos.left}px; top: {multiPopupPos.top}px; width: {multiCellWidth +
 				12}px;"
 			onclick={(e) => e.stopPropagation()}
+			onkeydown={(e) => {
+				if (e.key === "Escape") multiCellState = null;
+			}}
 			onpointerup={(e) => e.stopPropagation()}
 			role="dialog"
 			aria-modal="true"
+			tabindex="-1"
 		>
 			{#each multiCellSlots as slot (`${slot.scheduleId}:${slot.date}`)}
 				{@const mKey = `multi:${slot.scheduleId}:${slot.date}`}
@@ -956,46 +957,12 @@
 								</span>
 							{/if}
 
-							<div
-								class="absolute inset-0 grid grid-cols-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-150"
-							>
-								<button
-									type="button"
-									onclick={() => onMark(slot, "ATTENDED")}
-									class="flex items-center justify-center bg-[#86EFAC]/95 hover:bg-[#4ade80] text-emerald-950 cursor-pointer"
-									title="Mark Present"
-									aria-label="Mark Present"
-								>
-									<Check class="w-3.5 h-3.5" />
-								</button>
-								<button
-									type="button"
-									onclick={() => onMark(slot, "ABSENT")}
-									class="flex items-center justify-center bg-[#FDA4AF]/95 hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 cursor-pointer"
-									title="Mark Absent"
-									aria-label="Mark Absent"
-								>
-									<X class="w-3.5 h-3.5" />
-								</button>
-								<button
-									type="button"
-									onclick={(e) => {
-										const cellWrapper =
-											(e.currentTarget as HTMLElement)
-												.parentElement?.parentElement ??
-											(e.currentTarget as HTMLElement);
-										singleSlotPopup = {
-											slot,
-											anchorEl: cellWrapper,
-										};
-									}}
-									class="flex items-center justify-center bg-[#FFFDF8]/95 hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
-									title="Other options"
-									aria-label="More options"
-								>
-									<MoreHorizontal class="w-3.5 h-3.5" />
-								</button>
-							</div>
+							{@render cellHoverActions(
+								slot,
+								mKey,
+								slot.courseName,
+								false,
+							)}
 						</div>
 					{:else}
 						<button
@@ -1073,8 +1040,12 @@
 		onclick={(e) => {
 			if (e.target === e.currentTarget) compTarget = null;
 		}}
+		onkeydown={(e) => {
+			if (e.key === "Escape") compTarget = null;
+		}}
 		role="dialog"
 		aria-modal="true"
+		tabindex="-1"
 	>
 		<form
 			onsubmit={submitComp}
@@ -1088,11 +1059,6 @@
 		>
 			<div class="flex items-start justify-between gap-2">
 				<div>
-					<span
-						class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FDE047] border border-gray-800 text-[10px] font-extrabold uppercase"
-					>
-						<Sparkles class="w-3 h-3" /> Ad-Hoc Comp Class
-					</span>
 					<h3 class="text-base font-extrabold text-gray-900 mt-1.5">
 						{compTarget.course.name}
 					</h3>

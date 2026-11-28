@@ -36,11 +36,12 @@
 </script>
 
 <div
-	class="fixed bottom-1.5 right-2.5 z-60 transition-opacity duration-300 {visible
+	class="fixed z-60 transition-opacity duration-300 {visible
 		? 'opacity-100'
 		: 'opacity-0'} {$saveStatus.status === 'error' && visible
 		? 'pointer-events-auto'
 		: 'pointer-events-none'}"
+	style="bottom: calc(0.375rem + env(safe-area-inset-bottom, 0px)); right: calc(0.625rem + env(safe-area-inset-right, 0px));"
 	aria-live="polite"
 >
 	{#if $saveStatus.status === "error"}

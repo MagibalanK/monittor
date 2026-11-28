@@ -1,0 +1,151 @@
+const BYPASSED_PATH_PREFIXES = ['/auth', '/api'] as const;
+
+export const OFFLINE_HTML_HEADERS = {
+	'Content-Type': 'text/html; charset=utf-8',
+	'Cache-Control': 'no-store'
+} as const;
+
+/**
+ * Returns true when the service worker must not intercept or cache the request:
+ * non-GET methods, cross-origin requests, and auth/API endpoints.
+ */
+export function shouldBypassRequest(
+	request: { method: string; url: string },
+	origin: string
+): boolean {
+	if (request.method.toUpperCase() !== 'GET') return true;
+
+	let parsed: URL;
+	try {
+		parsed = new URL(request.url, origin);
+	} catch {
+		return true;
+	}
+
+	if (parsed.origin !== origin) return true;
+
+	return BYPASSED_PATH_PREFIXES.some(
+		(prefix) => parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`)
+	);
+}
+
+/**
+ * Filters SvelteKit build + static asset paths down to valid precache entries.
+ */
+export function filterPrecacheAssets(assets: readonly string[]): string[] {
+	return assets.filter((asset) => {
+		if (!asset) return false;
+		if (asset.endsWith('.map') || asset.endsWith('.DS_Store')) return false;
+		return true;
+	});
+}
+
+/**
+ * Lightweight standalone offline page matching Monittor's Neo-Brutalist paper theme.
+ */
+export function buildOfflineHtml(): string {
+	return `<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
+	<meta name="theme-color" content="#13161f" media="(prefers-color-scheme: dark)" />
+	<title>Offline • Monittor</title>
+	<style>
+		:root {
+			color-scheme: light dark;
+			--bg: #fbfbfd;
+			--card: #ffffff;
+			--ink: #1f2937;
+			--muted: #6b7280;
+			--border: #1f2937;
+			--mint: #86efac;
+			--mint-hover: #4ade80;
+		}
+		@media (prefers-color-scheme: dark) {
+			:root {
+				--bg: #13161f;
+				--card: #1b1f2b;
+				--ink: #edf1f7;
+				--muted: #9ba8bd;
+				--border: #464f69;
+				--mint: #2b5e47;
+				--mint-hover: #367358;
+			}
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin: 0;
+			min-height: 100dvh;
+			display: grid;
+			place-items: center;
+			padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+			background: var(--bg);
+			color: var(--ink);
+			font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+		}
+		.card {
+			width: 100%;
+			max-width: 24rem;
+			background: var(--card);
+			border: 1.5px solid var(--border);
+			border-radius: 1rem;
+			padding: 1.75rem;
+			text-align: center;
+		}
+		.badge {
+			width: 3rem;
+			height: 3rem;
+			margin: 0 auto 1rem;
+			border-radius: 0.75rem;
+			background: var(--mint);
+			border: 1.5px solid var(--border);
+			display: grid;
+			place-items: center;
+		}
+		h1 {
+			margin: 0 0 0.5rem;
+			font-size: 1.25rem;
+			font-weight: 800;
+			letter-spacing: -0.02em;
+		}
+		p {
+			margin: 0 0 1.25rem;
+			font-size: 0.875rem;
+			line-height: 1.5;
+			color: var(--muted);
+		}
+		button {
+			width: 100%;
+			padding: 0.75rem 1rem;
+			border-radius: 0.75rem;
+			border: 1.5px solid var(--border);
+			background: var(--mint);
+			color: var(--ink);
+			font: inherit;
+			font-size: 0.875rem;
+			font-weight: 800;
+			cursor: pointer;
+		}
+		button:hover { background: var(--mint-hover); }
+	</style>
+</head>
+<body>
+	<main class="card">
+		<div class="badge" aria-hidden="true">
+			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M8 2v4" />
+				<path d="M16 2v4" />
+				<rect width="18" height="18" x="3" y="4" rx="2" />
+				<path d="M3 10h18" />
+				<path d="m9 16 2 2 4-4" />
+			</svg>
+		</div>
+		<h1>You're offline</h1>
+		<p>Monittor needs an internet connection to sync your attendance. Check your connection and try again.</p>
+		<button type="button" onclick="window.location.reload()">Try again</button>
+	</main>
+</body>
+</html>`;
+}

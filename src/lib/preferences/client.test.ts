@@ -224,4 +224,23 @@ describe('client Preferences hydration adapter', () => {
 		expect(get(resolvedTheme)).toBe('dark');
 		expect(dom.style.colorScheme).toBe('dark');
 	});
+
+	it('notifies theme resolution on hydrate, update, reset, and OS theme change', () => {
+		const media = fakeMatchMedia(false);
+		const dom = fakeDom();
+		const resolvedHistory: string[] = [];
+		const adapter = createClientPreferencesAdapter({
+			storage: fakeStorage(),
+			documentElement: dom.documentElement,
+			matchMedia: media,
+			onThemeResolved: (theme) => resolvedHistory.push(theme)
+		});
+
+		adapter.hydrate({ themeMode: 'system' });
+		media.setMatches(true);
+		adapter.update({ themeMode: 'light' });
+		adapter.reset();
+
+		expect(resolvedHistory).toEqual(['light', 'dark', 'light', 'dark']);
+	});
 });

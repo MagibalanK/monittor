@@ -33,7 +33,7 @@
 </script>
 
 <div
-	class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[56] w-max max-w-[calc(100vw-2rem)] min-[720px]:bottom-6 transition-opacity duration-200 {visible
+	class="activity-toast fixed left-1/2 -translate-x-1/2 z-[56] w-max max-w-[calc(100vw-2rem)] transition-opacity duration-200 {visible
 		? 'opacity-100'
 		: 'opacity-0'} pointer-events-none"
 	aria-live="polite"
@@ -47,3 +47,15 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	.activity-toast {
+		bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+	}
+
+	@media (min-width: 720px) {
+		.activity-toast {
+			bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+		}
+	}
+</style>

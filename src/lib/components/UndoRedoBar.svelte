@@ -197,8 +197,8 @@
 		bind:this={containerEl}
 		class="fixed bottom-0 left-1/2 -translate-x-1/2 z-[55] flex flex-col items-center transition-transform duration-200 ease-out min-[720px]:hidden"
 		style="transform: translateY({expanded
-			? '-12px'
-			: 'calc(100% - 24px)'});"
+			? 'calc(-12px - env(safe-area-inset-bottom, 0px))'
+			: 'calc(100% - 24px - env(safe-area-inset-bottom, 0px))'});"
 	>
 		{#if expanded && menuOpen}
 			{@render optionsMenu("bottom-full mb-2")}
@@ -224,7 +224,9 @@
 		</button>
 
 		<div
-			class="paper-card bg-[#FFFDF8] px-1.5 py-1 flex items-center gap-0.5"
+			class="paper-card bg-[#FFFDF8] px-1.5 py-1 flex items-center gap-0.5 transition-opacity duration-200 {expanded
+				? 'opacity-100'
+				: 'opacity-0 pointer-events-none'}"
 		>
 			<button
 				type="button"

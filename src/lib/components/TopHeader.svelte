@@ -91,7 +91,7 @@
 <svelte:window onclick={handleWindowClick} />
 
 <!-- Reserves the expanded header height so compacting the fixed bar never shifts page layout -->
-<div class="h-[75px] shrink-0" aria-hidden="true"></div>
+<div class="header-spacer shrink-0" aria-hidden="true"></div>
 
 <header class="top-header fixed top-0 inset-x-0 z-40" class:compact>
 	<div
@@ -298,8 +298,12 @@
 		border-bottom-color: #363e54;
 	}
 
+	.header-spacer {
+		height: calc(75px + env(safe-area-inset-top, 0px));
+	}
+
 	.header-inner {
-		padding-top: 24px;
+		padding-top: calc(24px + env(safe-area-inset-top, 0px));
 		padding-bottom: 8px;
 		transition:
 			padding-top 220ms ease,
@@ -376,7 +380,7 @@
 	}
 
 	.compact .header-inner {
-		padding-top: 6px;
+		padding-top: calc(6px + env(safe-area-inset-top, 0px));
 		padding-bottom: 6px;
 	}
 

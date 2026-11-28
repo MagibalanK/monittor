@@ -13,6 +13,11 @@ import {
 
 export type ResolvedTheme = 'light' | 'dark';
 
+export const THEME_COLORS: Record<ResolvedTheme, string> = {
+	light: '#fbfbfd',
+	dark: '#13161f'
+};
+
 export interface StorageLike {
 	getItem(key: string): string | null;
 	setItem(key: string, value: string): void;
@@ -35,6 +40,7 @@ export interface ClientPreferencesOptions {
 	documentElement?: DocumentElementLike | null;
 	matchMedia?: MatchMediaLike | null;
 	enqueueSave?: (task: () => Promise<unknown>) => void;
+	onThemeResolved?: (resolved: ResolvedTheme) => void;
 }
 
 export interface ClientPreferencesAdapter {
@@ -72,13 +78,22 @@ function defaultMatchMedia(): MatchMediaLike | null {
 	}
 }
 
+function updateThemeColorMeta(resolved: ResolvedTheme) {
+	if (typeof document === 'undefined') return;
+	document
+		.querySelector('meta[name="theme-color"]')
+		?.setAttribute('content', THEME_COLORS[resolved]);
+}
+
 function applyToDom(
 	prefs: UserPreferences,
 	dom: DocumentElementLike | null,
-	systemDark: boolean
+	systemDark: boolean,
+	onThemeResolved?: (resolved: ResolvedTheme) => void
 ) {
-	if (!dom) return;
 	const resolved = resolveThemeMode(prefs.themeMode, systemDark);
+	onThemeResolved?.(resolved);
+	if (!dom) return;
 	dom.classList.toggle('dark', resolved === 'dark');
 	dom.style.colorScheme = resolved;
 	dom.classList.toggle('plain-bg', prefs.backgroundStyle === 'plain');
@@ -127,7 +142,8 @@ export function createClientPreferencesAdapter({
 	storage,
 	documentElement,
 	matchMedia,
-	enqueueSave = enqueueDbSave
+	enqueueSave = enqueueDbSave,
+	onThemeResolved = documentElement === undefined ? updateThemeColorMeta : undefined
 }: ClientPreferencesOptions = {}): ClientPreferencesAdapter {
 	const resolveStorage = () => (storage === undefined ? defaultStorage() : storage);
 	const resolveDom = () =>
@@ -140,7 +156,7 @@ export function createClientPreferencesAdapter({
 		systemPrefersDark.set(isDark);
 		const current = get(userPreferences);
 		if (current.themeMode === 'system') {
-			applyToDom(current, resolveDom(), isDark);
+			applyToDom(current, resolveDom(), isDark, onThemeResolved);
 		}
 	};
 
@@ -161,7 +177,7 @@ export function createClientPreferencesAdapter({
 			const systemDark = syncMedia();
 			const prefs = source ? fromUserRow(source) : readFromStorage(resolveStorage());
 			userPreferences.set(prefs);
-			applyToDom(prefs, resolveDom(), systemDark);
+			applyToDom(prefs, resolveDom(), systemDark, onThemeResolved);
 			if (source) writeToStorage(prefs, resolveStorage());
 			return prefs;
 		},
@@ -170,7 +186,7 @@ export function createClientPreferencesAdapter({
 			const systemDark = syncMedia();
 			const prefs = { ...DEFAULT_PREFERENCES };
 			userPreferences.set(prefs);
-			applyToDom(prefs, resolveDom(), systemDark);
+			applyToDom(prefs, resolveDom(), systemDark, onThemeResolved);
 			clearStorage(resolveStorage());
 			return prefs;
 		},
@@ -180,7 +196,7 @@ export function createClientPreferencesAdapter({
 			const before = get(userPreferences);
 			const next = { ...before, ...patch };
 			userPreferences.set(next);
-			applyToDom(next, resolveDom(), systemDark);
+			applyToDom(next, resolveDom(), systemDark, onThemeResolved);
 			writeToStorage(next, resolveStorage());
 
 			if (persist) {
@@ -191,7 +207,7 @@ export function createClientPreferencesAdapter({
 						const latestSystemDark = Boolean(resolveMedia()?.matches);
 						systemPrefersDark.set(latestSystemDark);
 						userPreferences.set(before);
-						applyToDom(before, resolveDom(), latestSystemDark);
+						applyToDom(before, resolveDom(), latestSystemDark, onThemeResolved);
 						writeToStorage(before, resolveStorage());
 						throw err;
 					}

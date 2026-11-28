@@ -52,14 +52,13 @@
 				<AlertTriangle class="w-4 h-4 text-rose-800 shrink-0 mt-0.5" />
 				<div class="min-w-0">
 					<p class="text-xs font-extrabold text-rose-950">
-						Failed to save to database
+						Failed to save
 					</p>
 					<p class="text-[11px] text-rose-900 mt-0.5 wrap-break">
 						{$saveStatus.errorMessage}
 					</p>
 					<p class="text-[11px] font-bold text-rose-950 mt-1">
-						Please refresh the page to restore the latest synced
-						state.
+						Please refresh the page
 					</p>
 				</div>
 			</div>
@@ -69,7 +68,7 @@
 					onclick={() => window.location.reload()}
 					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-xs font-extrabold text-gray-900"
 				>
-					<RefreshCw class="w-3.5 h-3.5" /> Refresh Page
+					<RefreshCw class="w-3.5 h-3.5" /> Refresh
 				</button>
 			</div>
 		</div>

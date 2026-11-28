@@ -266,7 +266,7 @@ describe('Forecast OD re-derivation', () => {
 		const forecast = projectForecast({
 			course,
 			simTotal: course.stats.totalConducted,
-			simAttended: course.stats.totalPresent,
+			simAttended: totalPresent,
 			includeOd,
 			excludeWeekends: false
 		});
@@ -285,52 +285,75 @@ describe('Forecast simulation clamping', () => {
 			name: 'non-finite values fall back to the saved baseline',
 			simTotal: Number.NaN,
 			simAttended: Number.POSITIVE_INFINITY,
-			upcomingTotal: 0,
-			upcomingAttended: 0
+			totalConducted: 10,
+			totalPresent: 8,
+			pointsLength: 0
 		},
 		{
-			name: 'negative infinity and negative attended clamp to the baseline',
+			name: 'negative infinity and negative attended clamp to 0',
 			simTotal: Number.NEGATIVE_INFINITY,
 			simAttended: -5,
-			upcomingTotal: 0,
-			upcomingAttended: 0
+			totalConducted: 0,
+			totalPresent: 0,
+			pointsLength: 0
 		},
 		{
-			name: 'totals below the saved baseline clamp to the baseline',
-			simTotal: 9,
+			name: 'totals below the saved baseline are allowed down to 0 and cap attended',
+			simTotal: 5,
 			simAttended: 20,
-			upcomingTotal: 0,
-			upcomingAttended: 0
+			totalConducted: 5,
+			totalPresent: 5,
+			pointsLength: 0
+		},
+		{
+			name: 'attended below the saved baseline is allowed down to 0',
+			simTotal: 10,
+			simAttended: 3,
+			totalConducted: 10,
+			totalPresent: 3,
+			pointsLength: 0
+		},
+		{
+			name: 'zero total and zero attended yield 0/0',
+			simTotal: 0,
+			simAttended: 0,
+			totalConducted: 0,
+			totalPresent: 0,
+			pointsLength: 0
 		},
 		{
 			name: 'total at the upper boundary keeps all upcoming classes',
 			simTotal: 14,
 			simAttended: 14,
-			upcomingTotal: 4,
-			upcomingAttended: 4
+			totalConducted: 14,
+			totalPresent: 12,
+			pointsLength: 4
 		},
 		{
 			name: 'attended above the simulated total clamps to that total',
 			simTotal: 14,
 			simAttended: 99,
-			upcomingTotal: 4,
-			upcomingAttended: 4
+			totalConducted: 14,
+			totalPresent: 12,
+			pointsLength: 4
 		},
 		{
 			name: 'fractional inputs round before deriving upcoming deltas',
 			simTotal: 12.6,
 			simAttended: 9.6,
-			upcomingTotal: 3,
-			upcomingAttended: 2
+			totalConducted: 13,
+			totalPresent: 10,
+			pointsLength: 3
 		},
 		{
 			name: 'a non-finite attended value clamps to the baseline while total grows',
 			simTotal: 60,
 			simAttended: Number.NaN,
-			upcomingTotal: 50,
-			upcomingAttended: 0
+			totalConducted: 60,
+			totalPresent: 8,
+			pointsLength: 50
 		}
-	])('$name', ({ simTotal, simAttended, upcomingTotal, upcomingAttended }) => {
+	])('$name', ({ simTotal, simAttended, totalConducted, totalPresent, pointsLength }) => {
 		const forecast = projectForecast({
 			course,
 			simTotal,
@@ -339,8 +362,77 @@ describe('Forecast simulation clamping', () => {
 			excludeWeekends: false
 		});
 
-		expect(forecast.stats.totalConducted).toBe(10 + upcomingTotal);
-		expect(forecast.stats.totalPresent).toBe(8 + upcomingAttended);
-		expect(forecast.points).toHaveLength(upcomingTotal);
+		expect(forecast.stats.totalConducted).toBe(totalConducted);
+		expect(forecast.stats.totalPresent).toBe(totalPresent);
+		expect(forecast.points).toHaveLength(pointsLength);
+	});
+});
+
+describe('Forecast threshold override', () => {
+	const course = courseWith({
+		threshold: 75,
+		stats: computeCourseStats({ attended: 6, absent: 4, od: 0, cancelled: 0 }, 75, true)
+	});
+
+	it('evaluates bunks and impossible state against the simulated threshold', () => {
+		const lower = projectForecast({
+			course,
+			simTotal: 10,
+			simAttended: 6,
+			includeOd: true,
+			excludeWeekends: false,
+			threshold: 50
+		});
+		expect(lower.stats.bunks).toEqual({ type: 'bunks_left', count: 2 });
+
+		const exactHundred = projectForecast({
+			course,
+			simTotal: 10,
+			simAttended: 6,
+			includeOd: true,
+			excludeWeekends: false,
+			threshold: 100
+		});
+		expect(exactHundred.stats.bunks).toEqual({
+			type: 'to_recover',
+			count: 0,
+			impossible: true
+		});
+	});
+
+	it('clamps out-of-range thresholds and falls back on non-finite values', () => {
+		const above = projectForecast({
+			course,
+			simTotal: 10,
+			simAttended: 6,
+			includeOd: true,
+			excludeWeekends: false,
+			threshold: 150
+		});
+		expect(above.stats.bunks).toEqual({
+			type: 'to_recover',
+			count: 0,
+			impossible: true
+		});
+
+		const below = projectForecast({
+			course,
+			simTotal: 10,
+			simAttended: 6,
+			includeOd: true,
+			excludeWeekends: false,
+			threshold: 0
+		});
+		expect(below.stats.bunks).toEqual({ type: 'bunks_left', count: 590 });
+
+		const fallback = projectForecast({
+			course,
+			simTotal: 10,
+			simAttended: 6,
+			includeOd: true,
+			excludeWeekends: false,
+			threshold: Number.NaN
+		});
+		expect(fallback.stats.bunks).toEqual({ type: 'to_recover', count: 6 });
 	});
 });

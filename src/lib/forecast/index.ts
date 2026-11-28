@@ -1,4 +1,5 @@
 import type { CourseDTO } from '$lib/types';
+import { clampThreshold } from '$lib/preferences';
 import {
 	buildCumulativeTimeline,
 	buildForecastProjection,
@@ -16,6 +17,8 @@ export interface ForecastInput {
 	/** The one effective OD rule, already resolved by the caller. */
 	includeOd: boolean;
 	excludeWeekends: boolean;
+	/** Optional simulated threshold override (1-100); defaults to course.threshold. */
+	threshold?: number;
 }
 
 /** Everything the caller needs to display a Forecast without re-deriving it. */
@@ -30,14 +33,24 @@ export interface ForecastResult {
 	points: TimelinePoint[];
 }
 
-function clampTotal(value: number, baseline: number): number {
-	if (!Number.isFinite(value)) return baseline;
-	return Math.max(baseline, Math.round(value));
+function clampTotal(value: number, fallback: number): number {
+	if (Number.isNaN(value) || value === Number.POSITIVE_INFINITY) {
+		return Math.max(0, fallback);
+	}
+	if (value === Number.NEGATIVE_INFINITY) return 0;
+	return Math.max(0, Math.round(value));
 }
 
-function clampAttended(value: number, baseline: number, max: number): number {
-	if (!Number.isFinite(value)) return Math.min(baseline, max);
-	return Math.min(max, Math.max(baseline, Math.round(value)));
+function clampAttended(value: number, max: number, fallback: number): number {
+	if (Number.isNaN(value)) return Math.min(max, Math.max(0, fallback));
+	if (value === Number.POSITIVE_INFINITY) return max;
+	if (value === Number.NEGATIVE_INFINITY) return 0;
+	return Math.min(max, Math.max(0, Math.round(value)));
+}
+
+function clampThresholdInput(value: number | undefined, fallback: number): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+	return clampThreshold(value);
 }
 
 /**
@@ -50,28 +63,40 @@ export function projectForecast({
 	simTotal,
 	simAttended,
 	includeOd,
-	excludeWeekends
+	excludeWeekends,
+	threshold
 }: ForecastInput): ForecastResult {
-	const baseStats = computeCourseStats(course.stats, course.threshold, includeOd);
+	const effectiveThreshold = clampThresholdInput(threshold, course.threshold);
+	const baseStats = computeCourseStats(course.stats, effectiveThreshold, includeOd);
 	const total = clampTotal(simTotal, baseStats.totalConducted);
-	const upcomingTotal = total - baseStats.totalConducted;
-	const attended = clampAttended(
-		simAttended,
-		baseStats.totalPresent,
-		baseStats.totalPresent + upcomingTotal
-	);
-	const upcomingAttended = Math.min(upcomingTotal, attended - baseStats.totalPresent);
+	const upcomingTotal = Math.max(0, total - baseStats.totalConducted);
+	const maxAttended = Math.min(total, baseStats.totalPresent + upcomingTotal);
+	const attended = clampAttended(simAttended, maxAttended, baseStats.totalPresent);
+	const canProjectForward = attended >= baseStats.totalPresent;
+	const upcomingAttended = canProjectForward ? attended - baseStats.totalPresent : 0;
 
-	const stats = computeCourseStats(
-		{
-			attended: course.stats.attended + upcomingAttended,
-			absent: course.stats.absent + (upcomingTotal - upcomingAttended),
-			od: course.stats.od,
-			cancelled: course.stats.cancelled
-		},
-		course.threshold,
-		includeOd
-	);
+	const stats =
+		total >= baseStats.totalConducted && canProjectForward
+			? computeCourseStats(
+					{
+						attended: course.stats.attended + upcomingAttended,
+						absent: course.stats.absent + (upcomingTotal - upcomingAttended),
+						od: course.stats.od,
+						cancelled: course.stats.cancelled
+					},
+					effectiveThreshold,
+					includeOd
+				)
+			: computeCourseStats(
+					{
+						attended,
+						absent: total - attended,
+						od: 0,
+						cancelled: course.stats.cancelled
+					},
+					effectiveThreshold,
+					includeOd
+				);
 
 	const timeline = buildCumulativeTimeline(
 		course.timeline.map((point) => ({
@@ -86,12 +111,15 @@ export function projectForecast({
 	);
 
 	const lastReal = timeline[timeline.length - 1];
-	const points = buildForecastProjection(
-		lastReal?.attendedCumulative ?? 0,
-		lastReal?.conductedCumulative ?? 0,
-		upcomingTotal,
-		upcomingAttended
-	);
+	const points =
+		upcomingTotal > 0 && canProjectForward
+			? buildForecastProjection(
+					lastReal?.attendedCumulative ?? 0,
+					lastReal?.conductedCumulative ?? 0,
+					upcomingTotal,
+					upcomingAttended
+				)
+			: [];
 
 	return { baseStats, stats, timeline, points };
 }

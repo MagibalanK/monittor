@@ -6,6 +6,7 @@
 		CalendarRange,
 		ChevronDown,
 		LogOut,
+		Shield,
 		SlidersHorizontal,
 		User as UserIcon,
 		ArrowDownToLine,
@@ -13,7 +14,7 @@
 	import type { AuthUser, SemesterDTO } from "$lib/types";
 	import { clientPreferences } from "$lib/preferences/client";
 	import UndoRedoBar from "./UndoRedoBar.svelte";
-	import { COMPACT_THRESHOLD, snapTarget } from "./topHeaderScroll";
+	import { COMPACT_ENTER_Y, nextCompactState } from "./topHeaderScroll";
 
 	let {
 		user,
@@ -21,9 +22,11 @@
 		canUndo = false,
 		canRedo = false,
 		undoingToday = false,
+		isAdmin = false,
 		onUndo,
 		onRedo,
 		onUndoToday,
+		onOpenHistory,
 		onOpenPreferences,
 		onOpenSemesters,
 		onOpenNewCourse,
@@ -34,9 +37,11 @@
 		canUndo?: boolean;
 		canRedo?: boolean;
 		undoingToday?: boolean;
+		isAdmin?: boolean;
 		onUndo?: () => void;
 		onRedo?: () => void;
 		onUndoToday?: () => void;
+		onOpenHistory?: () => void;
 		onOpenPreferences: () => void;
 		onOpenSemesters: () => void;
 		onOpenNewCourse: () => void;
@@ -46,60 +51,22 @@
 	let menuOpen = $state(false);
 	let compact = $state(false);
 
-	let snapping = false;
-	let snapGrace: ReturnType<typeof setTimeout> | undefined;
-	let snapDebounce: ReturnType<typeof setTimeout> | undefined;
-
-	function doSnap() {
-		if (snapping) return;
-		const target = snapTarget(window.scrollY);
-		if (target === null) return;
-		snapping = true;
-		// Set compact to its final target state right now so the CSS
-		// transition runs once cleanly, without toggling during the scroll.
-		compact = target >= COMPACT_THRESHOLD;
-		window.scrollTo({ top: target, behavior: "smooth" });
-		clearTimeout(snapGrace);
-		snapGrace = setTimeout(() => {
-			snapping = false;
-			snapGrace = undefined;
-			// Reconcile in case the smooth scroll landed slightly off.
-			compact = window.scrollY >= COMPACT_THRESHOLD;
-		}, 600);
-	}
-
 	function handleScroll() {
-		// While snapping, do not update compact — the transition is already
-		// running toward the target state; touching compact would flicker it.
-		if (!snapping) {
-			compact = window.scrollY >= COMPACT_THRESHOLD;
-			clearTimeout(snapDebounce);
-			snapDebounce = setTimeout(doSnap, 120);
+		const next = nextCompactState(compact, window.scrollY);
+		if (next !== compact) {
+			compact = next;
 		}
-	}
-
-	function handleScrollEnd() {
-		if (snapping) return;
-		clearTimeout(snapDebounce);
-		snapDebounce = undefined;
-		doSnap();
 	}
 
 	onMount(() => {
-		compact = window.scrollY >= COMPACT_THRESHOLD;
+		compact = window.scrollY >= COMPACT_ENTER_Y;
 		window.addEventListener("scroll", handleScroll, { passive: true });
-		if ("onscrollend" in window) {
-			window.addEventListener("scrollend", handleScrollEnd);
-		}
 	});
 
 	onDestroy(() => {
 		if (typeof window !== "undefined") {
 			window.removeEventListener("scroll", handleScroll);
-			window.removeEventListener("scrollend", handleScrollEnd);
 		}
-		clearTimeout(snapDebounce);
-		clearTimeout(snapGrace);
 	});
 
 	const initials = $derived.by(() => {
@@ -121,7 +88,10 @@
 
 <svelte:window onclick={handleWindowClick} />
 
-<header class="top-header sticky top-0 z-40 w-full" class:compact>
+<!-- Reserves the expanded header height so compacting the fixed bar never shifts page layout -->
+<div class="h-[75px] shrink-0" aria-hidden="true"></div>
+
+<header class="top-header fixed top-0 inset-x-0 z-40" class:compact>
 	<div
 		class="header-inner w-full max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3"
 	>
@@ -130,16 +100,16 @@
 			<div
 				class="logo-box bg-[#86EFAC] border-[1.5px] border-gray-800 flex items-center justify-center"
 			>
-				<CalendarCheck2 class="logo-icon text-gray-900" />
+				<CalendarCheck2 class="w-5 h-5 text-gray-900" />
 			</div>
 			<div class="brand-text">
 				<span
-					class="brand-title font-extrabold tracking-tight text-gray-900 leading-none block"
+					class="brand-title font-extrabold tracking-tight text-gray-900 block"
 				>
 					Monittor
 				</span>
 				<span
-					class="tagline text-[10px] font-semibold uppercase tracking-widest text-gray-500"
+					class="tagline text-[11px] font-semibold uppercase tracking-widest text-gray-500 block"
 				>
 					Attendance
 				</span>
@@ -161,6 +131,7 @@
 						{onUndo}
 						{onRedo}
 						{onUndoToday}
+						{onOpenHistory}
 					/>
 				</div>
 			{/if}
@@ -208,7 +179,7 @@
 									menuOpen = false;
 									onOpenNewCourse();
 								}}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-[#ECFDF5] transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
 							>
 								<BookPlus class="w-4 h-4" />
 								Add Course
@@ -222,7 +193,7 @@
 									menuOpen = false;
 									onOpenImportCourses();
 								}}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-[#EFF6FF] transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
 							>
 								<ArrowDownToLine class="w-4 h-4" />
 								Import Courses
@@ -235,7 +206,7 @@
 								menuOpen = false;
 								onOpenPreferences();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-[#EFF6FF] transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
 						>
 							<SlidersHorizontal class="w-4 h-4" />
 							Settings
@@ -247,11 +218,22 @@
 								menuOpen = false;
 								onOpenSemesters();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-[#FEFCE8] transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
 						>
 							<CalendarRange class="w-4 h-4" />
 							Semesters
 						</button>
+
+						{#if isAdmin}
+							<a
+								href="/admin"
+								onclick={() => (menuOpen = false)}
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+							>
+								<Shield class="w-4 h-4" />
+								Admin
+							</a>
+						{/if}
 					</div>
 
 					<div class="pt-1 border-t border-dashed border-gray-300">
@@ -276,7 +258,7 @@
 						>
 							<button
 								type="submit"
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
 							>
 								<LogOut class="w-4 h-4" />
 								Logout
@@ -291,66 +273,69 @@
 
 <style>
 	/* ── Base (expanded) ───────────────────────────────────────────────── */
-	.top-header {
-		background-color: transparent;
-		border-bottom: 1px solid transparent;
-		transition:
-			background-color 220ms ease,
-			border-color 220ms ease,
-			backdrop-filter 220ms ease,
-			-webkit-backdrop-filter 220ms ease;
+	.top-header::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background-color: rgba(251, 251, 253, 0.88);
+		border-bottom: 1px solid rgba(209, 213, 219, 0.65);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
+		opacity: 0;
+		transition: opacity 200ms ease;
+	}
+
+	:global(html.dark) .top-header::before {
+		background-color: rgba(19, 22, 31, 0.88);
+		border-bottom-color: rgba(54, 62, 84, 0.75);
 	}
 
 	.header-inner {
 		padding-top: 24px;
 		padding-bottom: 8px;
-		transition: padding-top 220ms ease;
+		transition:
+			padding-top 220ms ease,
+			padding-bottom 220ms ease;
 	}
 
 	.brand-link {
 		gap: 10px;
-		transition: gap 220ms ease;
 	}
 
 	.logo-box {
 		width: 40px;
 		height: 40px;
 		border-radius: 12px;
+		transform-origin: left center;
 		transition:
-			width 220ms ease,
-			height 220ms ease,
+			transform 220ms ease,
 			border-radius 220ms ease;
-	}
-
-	.logo-icon {
-		width: 20px;
-		height: 20px;
-		transition:
-			width 220ms ease,
-			height 220ms ease;
 	}
 
 	.brand-text {
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
+		gap: 4px;
 		height: 40px;
-		transition: height 220ms ease;
 	}
 
 	.brand-title {
 		font-size: 20px;
-		transition: font-size 220ms ease;
+		line-height: 20px;
+		transform-origin: left center;
+		transition: transform 220ms ease;
 	}
 
 	.tagline {
 		line-height: 12px;
-		max-height: 12px;
 		opacity: 1;
-		overflow: hidden;
+		transform-origin: left center;
 		transition:
-			max-height 220ms ease,
-			opacity 160ms ease;
+			opacity 150ms ease,
+			transform 200ms ease;
 	}
 
 	.account-btn {
@@ -375,52 +360,33 @@
 		overflow: hidden;
 		transition:
 			max-width 220ms ease,
-			opacity 160ms ease;
+			margin-right 220ms ease,
+			opacity 150ms ease;
 	}
 
 	/* ── Compact (scrolled) ────────────────────────────────────────────── */
-	.compact {
-		background-color: rgba(251, 251, 253, 0.88);
-		border-color: rgba(209, 213, 219, 0.65);
-		backdrop-filter: blur(10px);
-		-webkit-backdrop-filter: blur(10px);
-	}
-
-	:global(html.dark) .compact {
-		background-color: rgba(19, 22, 31, 0.88);
-		border-color: rgba(54, 62, 84, 0.75);
+	.compact::before {
+		opacity: 1;
 	}
 
 	.compact .header-inner {
-		padding-top: 8px;
-	}
-
-	.compact .brand-link {
-		gap: 8px;
+		padding-top: 6px;
+		padding-bottom: 6px;
 	}
 
 	.compact .logo-box {
-		width: 32px;
-		height: 32px;
-		border-radius: 8px;
-	}
-
-	.compact .logo-icon {
-		width: 16px;
-		height: 16px;
-	}
-
-	.compact .brand-text {
-		height: 32px;
+		transform: scale(0.8);
+		border-radius: 10px;
 	}
 
 	.compact .brand-title {
-		font-size: 16px;
+		transform: translate3d(-10px, 8px, 0) scale(0.8);
 	}
 
 	.compact .tagline {
-		max-height: 0;
 		opacity: 0;
+		transform: translate3d(-10px, 2px, 0);
+		pointer-events: none;
 	}
 
 	.compact .account-btn {
@@ -435,6 +401,14 @@
 
 	.compact .account-name {
 		max-width: 0;
+		margin-right: -6px;
 		opacity: 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.top-header::before,
+		.top-header * {
+			transition-duration: 0.01ms !important;
+		}
 	}
 </style>

@@ -1,9 +1,31 @@
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { userPreferences } from '$lib/stores/preferences';
+import { resolvedTheme, userPreferences } from '$lib/stores/preferences';
 import { resetSaveError, saveStatus } from '$lib/stores/saveStatus';
-import { createClientPreferencesAdapter } from './client';
+import { createClientPreferencesAdapter, type MatchMediaLike } from './client';
 import { DEFAULT_PREFERENCES, STORAGE_KEYS } from './index';
+
+function fakeMatchMedia(initialMatches = false): MatchMediaLike & {
+	setMatches: (next: boolean) => void;
+} {
+	const listeners = new Set<(e: { matches: boolean }) => void>();
+	const media: MatchMediaLike & { setMatches: (next: boolean) => void } = {
+		matches: initialMatches,
+		addEventListener(_type, listener) {
+			listeners.add(listener);
+		},
+		removeEventListener(_type, listener) {
+			listeners.delete(listener);
+		},
+		setMatches(next: boolean) {
+			media.matches = next;
+			for (const listener of listeners) {
+				listener({ matches: next });
+			}
+		}
+	};
+	return media;
+}
 
 function fakeStorage(initial: Record<string, string> = {}) {
 	const data = new Map(Object.entries(initial));
@@ -136,7 +158,7 @@ describe('client Preferences hydration adapter', () => {
 		expect(storage.data.get(STORAGE_KEYS.themeMode)).toBe(DEFAULT_PREFERENCES.themeMode);
 		expect(dom.toggles.slice(-2)).toEqual([
 			['dark', false],
-			['plain-bg', false]
+			['plain-bg', true]
 		]);
 		expect(get(saveStatus).status).toBe('error');
 		expect(get(saveStatus).errorMessage).toBe('Neon timeout');
@@ -159,7 +181,7 @@ describe('client Preferences hydration adapter', () => {
 	it('resets the store, DOM and storage to defaults', () => {
 		const storage = fakeStorage({
 			[STORAGE_KEYS.themeMode]: 'dark',
-			[STORAGE_KEYS.backgroundStyle]: 'plain',
+			[STORAGE_KEYS.backgroundStyle]: 'gradient',
 			[STORAGE_KEYS.launchOverviewView]: 'detailed'
 		});
 		const dom = fakeDom();
@@ -173,6 +195,33 @@ describe('client Preferences hydration adapter', () => {
 		expect(get(userPreferences)).toEqual(DEFAULT_PREFERENCES);
 		expect(storage.data.size).toBe(0);
 		expect(dom.toggles.at(-2)).toEqual(['dark', false]);
-		expect(dom.toggles.at(-1)).toEqual(['plain-bg', false]);
+		expect(dom.toggles.at(-1)).toEqual(['plain-bg', true]);
+	});
+
+	it('resolves system theme from OS preference and reacts to OS theme changes', () => {
+		const media = fakeMatchMedia(true);
+		const dom = fakeDom();
+		const adapter = createClientPreferencesAdapter({
+			storage: fakeStorage(),
+			documentElement: dom.documentElement,
+			matchMedia: media
+		});
+
+		adapter.hydrate({ themeMode: 'system' });
+		expect(get(resolvedTheme)).toBe('dark');
+		expect(dom.toggles.at(-2)).toEqual(['dark', true]);
+		expect(dom.style.colorScheme).toBe('dark');
+
+		// OS switches to light -> DOM and resolvedTheme update automatically
+		media.setMatches(false);
+		expect(get(resolvedTheme)).toBe('light');
+		expect(dom.toggles.at(-2)).toEqual(['dark', false]);
+		expect(dom.style.colorScheme).toBe('light');
+
+		// Explicit light/dark preference ignores OS changes
+		adapter.update({ themeMode: 'dark' });
+		media.setMatches(false);
+		expect(get(resolvedTheme)).toBe('dark');
+		expect(dom.style.colorScheme).toBe('dark');
 	});
 });

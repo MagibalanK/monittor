@@ -17,7 +17,7 @@
 		replayGestureGuide,
 	} from "$lib/stores/gestureGuide";
 	import { isDesktopHover, isTouchScreen } from "$lib/stores/inputMode";
-	import { themeMode } from "$lib/stores/preferences";
+	import { resolvedTheme } from "$lib/stores/preferences";
 	import type {
 		CalendarSlotItem,
 		CourseDTO,
@@ -29,6 +29,7 @@
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import {
 		DAY_LABELS,
+		formatDateDDMM,
 		formatShortDate,
 		formatWeekRange,
 		getWeekDays,
@@ -302,10 +303,10 @@
 			swipeIntent = null;
 			return;
 		}
-		if (Math.abs(dy) > 6) {
+		if (swipeDidDrag || Math.abs(dy) > 6) {
 			swipeDy = Math.max(-44, Math.min(44, dy));
 		}
-		if (Math.abs(dy) > 12) {
+		if (swipeDidDrag || Math.abs(dy) > 12) {
 			swipeDidDrag = true;
 			if (dy <= -28) swipeIntent = "ATTENDED";
 			else if (dy >= 28) swipeIntent = "ABSENT";
@@ -352,6 +353,7 @@
 	function submitComp(e: SubmitEvent) {
 		e.preventDefault();
 		if (!compTarget) return;
+		if (compStartTime && compEndTime && compEndTime < compStartTime) return;
 		const target = compTarget;
 		const startTime = compStartTime || null;
 		const endTime = compEndTime || null;
@@ -432,7 +434,7 @@
 				<h2
 					class="text-lg font-extrabold tracking-tight text-gray-900 leading-tight"
 				>
-					Time Table!
+					Time Table
 				</h2>
 				<p class="text-xs text-gray-600 font-mono-num">{weekLabel}</p>
 			</div>
@@ -538,16 +540,16 @@
 			<div class="overflow-x-auto {compact ? '' : 'pb-1'}">
 				<div
 					class={compact
-						? "grid gap-[1px] bg-gray-800 w-full rounded-2xl border-[1.5px] border-gray-800 overflow-hidden"
-						: "grid gap-1.5 min-w-[640px]"}
+						? "grid gap-[1px] bg-gray-800 min-w-full w-max rounded-2xl border-[1.5px] border-gray-800 overflow-hidden"
+						: "grid gap-1.5 w-max"}
 					style={compact
-						? `grid-template-columns: fit-content(112px) repeat(${displayColumns.length}, minmax(36px, 1fr));`
-						: `grid-template-columns: max-content repeat(${displayColumns.length}, minmax(84px, 1fr));`}
+						? `grid-template-columns: max-content repeat(${displayColumns.length}, minmax(54px, 1fr));`
+						: `min-width: max(100%, 640px); grid-template-columns: max-content repeat(${displayColumns.length}, minmax(92px, 1fr));`}
 				>
 					<div
 						class={compact
-							? "min-w-0 max-w-[112px] px-1.5 py-1.5 rounded-none bg-[#F3EDE0] text-[10px] font-extrabold uppercase tracking-wider text-gray-700 flex items-center"
-							: "max-w-[190px] px-3 py-2 rounded-xl bg-[#F3EDE0] border-[1.5px] border-gray-800 text-[11px] font-extrabold uppercase tracking-wider text-gray-700 flex items-center"}
+							? "px-2 py-1.5 rounded-none bg-[#F3EDE0] text-[10px] font-extrabold uppercase tracking-wider text-gray-700 flex items-center whitespace-nowrap"
+							: "px-3 py-2 rounded-xl bg-[#F3EDE0] border-[1.5px] border-gray-800 text-[11px] font-extrabold uppercase tracking-wider text-gray-700 flex items-center whitespace-nowrap"}
 					>
 						Course
 					</div>
@@ -572,9 +574,9 @@
 							<p
 								class="{compact
 									? 'text-[9px]'
-									: 'text-[10px]'} font-mono-num text-gray-600"
+									: 'text-[10px]'} font-mono-num text-gray-600 whitespace-nowrap"
 							>
-								{formatShortDate(col.date)}
+								{formatDateDDMM(col.date)}
 							</p>
 						</div>
 					{/each}
@@ -584,17 +586,17 @@
 							<button
 								type="button"
 								onclick={() => onSelectCourse(course)}
-								class="min-w-0 max-w-[112px] overflow-hidden rounded-none bg-white hover:bg-[#FAF6EE] text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
+								class="rounded-none bg-white hover:bg-[#FAF6EE] text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
 								title="View {course.name} details"
 								aria-label="View {course.name} details"
 							>
 								<p
-									class="text-[11px] leading-tight font-extrabold text-gray-900 truncate w-full"
+									class="text-[11px] leading-tight font-extrabold text-gray-900 whitespace-nowrap"
 								>
 									{course.name}
 								</p>
 								<p
-									class="text-[9px] leading-tight font-mono-num text-gray-500"
+									class="text-[9px] leading-tight font-mono-num text-gray-500 whitespace-nowrap"
 								>
 									{course.stats.percentage.toFixed(0)}%
 								</p>
@@ -603,7 +605,7 @@
 							<button
 								type="button"
 								onclick={() => onSelectCourse(course)}
-								class="w-full max-w-[190px] overflow-hidden rounded-xl border-[1.5px] border-gray-800 bg-white hover:bg-[#FAF6EE] flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer"
+								class="w-full rounded-xl border-[1.5px] border-gray-800 bg-white hover:bg-[#FAF6EE] flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer"
 								title="View {course.name} details"
 								aria-label="View {course.name} details"
 							>
@@ -611,7 +613,7 @@
 									class="w-6 h-6 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
 									style="background-color: {getThemedCourseColor(
 										course.color,
-										$themeMode === 'dark',
+										$resolvedTheme === 'dark',
 									)};"
 								>
 									<CourseIcon
@@ -619,14 +621,14 @@
 										class="w-3.5 h-3.5 text-gray-900"
 									/>
 								</span>
-								<div class="min-w-0 flex-1">
+								<div class="flex-1">
 									<p
-										class="text-xs font-extrabold text-gray-900 truncate"
+										class="text-xs font-extrabold text-gray-900 whitespace-nowrap"
 									>
 										{course.name}
 									</p>
 									<p
-										class="text-[10px] font-mono-num text-gray-500"
+										class="text-[10px] font-mono-num text-gray-500 whitespace-nowrap"
 									>
 										{course.stats.percentage.toFixed(0)}%
 									</p>
@@ -1052,7 +1054,7 @@
 						{compTarget.course.name}
 					</h3>
 					<p class="text-xs text-gray-600 font-mono-num">
-						Date: {formatShortDate(compTarget.date)} ({compTarget.date})
+						Date: {formatShortDate(compTarget.date)}
 					</p>
 				</div>
 				<button
@@ -1106,7 +1108,12 @@
 				</button>
 				<button
 					type="submit"
-					class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+					disabled={Boolean(
+						compStartTime &&
+							compEndTime &&
+							compEndTime < compStartTime,
+					)}
+					class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900 disabled:opacity-40"
 				>
 					Add Comp Class
 				</button>

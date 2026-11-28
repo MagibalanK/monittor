@@ -75,12 +75,12 @@ const cases: DescriptionCase[] = [
 			id: 'a1', type: 'ATTENDANCE', semesterId: SEMESTER_ID, courseId: COURSE_ID,
 			scheduleId: SCHEDULE_ID, date: DATE, before: null, after: record(COURSE_ID, DATE)
 		},
-		named: 'attendance marked for Mathematics on 26 Nov',
+		named: 'attendance marked for Mathematics on 26-11-2026',
 		unnamedActivity: {
 			id: 'a1', type: 'ATTENDANCE', semesterId: SEMESTER_ID, courseId: UNKNOWN_ID,
 			scheduleId: SCHEDULE_ID, date: DATE, before: null, after: record(UNKNOWN_ID, DATE)
 		},
-		unnamed: 'attendance marked on 26 Nov'
+		unnamed: 'attendance marked on 26-11-2026'
 	},
 	{
 		variant: 'RESCHEDULE',
@@ -252,9 +252,9 @@ describe('describeActivity', () => {
 	});
 
 	it.each([
-		['2026-11-26', '26 Nov'],
-		['2026-01-05', '5 Jan'],
-		['2026-12-31', '31 Dec']
+		['2026-11-26', '26-11-2026'],
+		['2026-01-05', '05-01-2026'],
+		['2026-12-31', '31-12-2026']
 	])('formats the attendance date %s as %s', (date, expected) => {
 		const activity: UndoableActivity = {
 			id: 'a14', type: 'ATTENDANCE', semesterId: SEMESTER_ID, courseId: COURSE_ID,
@@ -277,6 +277,6 @@ describe('describeActivity', () => {
 			id: 'a16', type: 'ATTENDANCE', semesterId: SEMESTER_ID, courseId: COURSE_ID,
 			scheduleId: SCHEDULE_ID, date: DATE, before: record(COURSE_ID, DATE), after: null
 		};
-		expect(describeActivity(activity, namedState)).toBe('attendance removed for Mathematics on 26 Nov');
+		expect(describeActivity(activity, namedState)).toBe('attendance removed for Mathematics on 26-11-2026');
 	});
 });

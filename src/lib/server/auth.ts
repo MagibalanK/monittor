@@ -356,8 +356,8 @@ export async function upsertOAuthUser(profile: OAuthProfileInput): Promise<UserR
 			defaultOdIsPresent: false,
 			compactMode: true,
 			launchOverviewView: 'donut',
-			themeMode: 'light',
-			backgroundStyle: 'gradient'
+			themeMode: 'system',
+			backgroundStyle: 'plain'
 		})
 		.returning();
 

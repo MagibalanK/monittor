@@ -32,8 +32,8 @@ describe('Preferences defaults and row conversion', () => {
 			defaultOdIsPresent: true,
 			compactMode: false,
 			launchOverviewView: 'donut',
-			themeMode: 'light',
-			backgroundStyle: 'gradient'
+			themeMode: 'system',
+			backgroundStyle: 'plain'
 		});
 	});
 
@@ -52,6 +52,7 @@ describe('Preferences defaults and row conversion', () => {
 			themeMode: 'dark',
 			backgroundStyle: 'plain'
 		});
+		expect(fromUserRow({ themeMode: 'system' }).themeMode).toBe('system');
 	});
 
 	it('uses the default threshold when a row value is not numeric', () => {
@@ -74,12 +75,16 @@ describe('Preferences threshold rule', () => {
 
 	it('normalizes unknown enum values to defaults', () => {
 		expect(normalizeEnum('dark', THEME_MODES, DEFAULT_PREFERENCES.themeMode)).toBe('dark');
-		expect(normalizeEnum('sepia', THEME_MODES, DEFAULT_PREFERENCES.themeMode)).toBe('light');
+		expect(normalizeEnum('system', THEME_MODES, DEFAULT_PREFERENCES.themeMode)).toBe('system');
+		expect(normalizeEnum('sepia', THEME_MODES, DEFAULT_PREFERENCES.themeMode)).toBe('system');
 		expect(
 			normalizeEnum('detailed', OVERVIEW_VIEWS, DEFAULT_PREFERENCES.launchOverviewView)
 		).toBe('detailed');
 		expect(
-			normalizeEnum('plain', BACKGROUND_STYLES, DEFAULT_PREFERENCES.backgroundStyle)
+			normalizeEnum('gradient', BACKGROUND_STYLES, DEFAULT_PREFERENCES.backgroundStyle)
+		).toBe('gradient');
+		expect(
+			normalizeEnum('striped', BACKGROUND_STYLES, DEFAULT_PREFERENCES.backgroundStyle)
 		).toBe('plain');
 	});
 });

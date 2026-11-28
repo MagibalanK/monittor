@@ -6,8 +6,16 @@
 	import type { CourseDTO } from "$lib/types";
 	import type { DayOfWeek } from "$lib/utils/calculations";
 	import { COURSE_ICON_KEYS, PASTEL_SWATCHES, getThemedCourseColor } from "$lib/utils/constants";
-	import { themeMode } from "$lib/stores/preferences";
+	import { resolvedTheme } from "$lib/stores/preferences";
 	import { DAY_LABELS, DAYS_ORDER } from "$lib/utils/dates";
+	import { focusOnMount } from "$lib/utils/focus";
+	import {
+		applyGuardedNumericInput,
+		commitNumericDraft,
+		handleGuardedNumericKeyDown,
+		stripLeadingWhitespace,
+		type NumericGuardOptions,
+	} from "$lib/utils/inputGuards";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	interface EditableSlot {
@@ -50,13 +58,22 @@
 	let color = $state(PASTEL_SWATCHES[0].hex);
 	let iconSvg = $state<string>("book-open");
 	let threshold = $state(75);
+	let thresholdText = $state("75");
 	let odIsPresent = $state(false);
 	let schedules = $state<EditableSlot[]>([
-		{ day: "MON", startTime: "", endTime: "" },
+		{ day: "MON", startTime: "08:30", endTime: "09:20" },
 	]);
 	let errorMessage = $state<string | null>(null);
 	let confirmDelete = $state(false);
 	let slotsListEl = $state<HTMLDivElement | null>(null);
+
+	const thresholdGuardOptions = $derived<NumericGuardOptions>({
+		min: 1,
+		max: 100,
+		allowDecimal: true,
+		maxDecimals: 2,
+		fallback: course?.threshold ?? defaultThreshold,
+	});
 
 	$effect(() => {
 		if (course) {
@@ -64,6 +81,7 @@
 			color = course.color;
 			iconSvg = course.iconSvg || "book-open";
 			threshold = course.threshold;
+			thresholdText = String(course.threshold);
 			odIsPresent = course.odIsPresent;
 			schedules = course.schedules
 				.filter((s) => s.scheduleType === "REPEATING" && s.day)
@@ -78,15 +96,26 @@
 			color = PASTEL_SWATCHES[0].hex;
 			iconSvg = "book-open";
 			threshold = defaultThreshold;
+			thresholdText = String(defaultThreshold);
 			odIsPresent = defaultOdIsPresent;
-			schedules = [{ day: "MON", startTime: "09:00", endTime: "09:50" }];
+			schedules = [{ day: "MON", startTime: "08:30", endTime: "09:20" }];
 		}
 		errorMessage = null;
 		confirmDelete = false;
 	});
 
 	async function addScheduleRow() {
-		schedules = [...schedules, { day: "WED", startTime: "", endTime: "" }];
+		const lastSlot = schedules.at(-1);
+		schedules = [
+			...schedules,
+			lastSlot
+				? {
+						day: lastSlot.day,
+						startTime: lastSlot.startTime,
+						endTime: lastSlot.endTime,
+					}
+				: { day: "MON", startTime: "08:30", endTime: "09:20" },
+		];
 		await tick();
 		slotsListEl?.scrollTo({
 			top: slotsListEl.scrollHeight,
@@ -122,17 +151,32 @@
 
 	function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
-		if (!name.trim()) {
+		const trimmedName = name.trim();
+		if (!trimmedName) {
 			errorMessage = "Please enter a course name.";
 			return;
 		}
+		if (
+			schedules.some(
+				(s) => s.startTime && s.endTime && s.endTime < s.startTime,
+			)
+		) {
+			errorMessage = "End time cannot be before start time.";
+			return;
+		}
+		const committedThreshold = commitNumericDraft(
+			thresholdText,
+			thresholdGuardOptions,
+		);
+		threshold = committedThreshold;
+		thresholdText = String(committedThreshold);
 		errorMessage = null;
 		onSave({
 			id: course?.id,
-			name: name.trim(),
+			name: trimmedName,
 			color,
 			iconSvg,
-			threshold: Number(threshold),
+			threshold: committedThreshold,
 			odIsPresent,
 			schedules: schedules.map((s) => ({
 				id: s.id,
@@ -205,7 +249,19 @@
 			<input
 				id="course-name"
 				type="text"
-				bind:value={name}
+				value={name}
+				oninput={(e) => {
+					const next = stripLeadingWhitespace(e.currentTarget.value);
+					if (next !== e.currentTarget.value) {
+						e.currentTarget.value = next;
+					}
+					name = next;
+				}}
+				onblur={() => {
+					name = name.trim();
+				}}
+				maxlength={60}
+				use:focusOnMount={!course}
 				placeholder="e.g. CS301 Operating Systems"
 				required
 				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gray-800/20"
@@ -227,7 +283,7 @@
 							: ''}"
 						style="background-color: {getThemedCourseColor(
 							swatch.hex,
-							$themeMode === 'dark',
+							$resolvedTheme === 'dark',
 						)};"
 						title={swatch.name}
 						aria-label={swatch.name}
@@ -250,7 +306,7 @@
 							? 'ring-2 ring-gray-900 ring-offset-1'
 							: 'bg-white opacity-70 hover:opacity-100'}"
 						style={iconSvg === key
-							? `background-color: ${getThemedCourseColor(color, $themeMode === 'dark')};`
+							? `background-color: ${getThemedCourseColor(color, $resolvedTheme === 'dark')};`
 							: ""}
 						aria-label="Icon {key}"
 					>
@@ -270,11 +326,38 @@
 				</label>
 				<input
 					id="course-threshold"
-					type="number"
-					min="1"
-					max="100"
-					step="0.5"
-					bind:value={threshold}
+					type="text"
+					inputmode="decimal"
+					value={thresholdText}
+					onkeydown={(e) =>
+						handleGuardedNumericKeyDown(
+							e,
+							thresholdGuardOptions,
+							(next) => {
+								threshold = next;
+								thresholdText = String(next);
+							},
+							0.5,
+						)}
+					oninput={(e) => {
+						const next = applyGuardedNumericInput(
+							e.currentTarget,
+							thresholdText,
+							thresholdGuardOptions,
+						);
+						thresholdText = next;
+						if (next !== "" && Number(next) >= 1) {
+							threshold = Number(next);
+						}
+					}}
+					onblur={() => {
+						const next = commitNumericDraft(
+							thresholdText,
+							thresholdGuardOptions,
+						);
+						threshold = next;
+						thresholdText = String(next);
+					}}
 					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-sm font-mono-num font-bold"
 				/>
 			</div>
@@ -303,7 +386,7 @@
 				<button
 					type="button"
 					onclick={addScheduleRow}
-					class="paper-btn px-2.5 py-1 rounded-lg bg-[#FEF9C3] text-[11px] font-extrabold inline-flex items-center gap-1"
+					class="paper-btn px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-gray-900 text-[11px] font-extrabold inline-flex items-center gap-1"
 				>
 					<Plus class="w-3 h-3" /> Add Slot
 				</button>
@@ -364,7 +447,7 @@
 								<button
 									type="button"
 									onclick={() => removeScheduleRow(idx)}
-									class="p-1.5 rounded-lg hover:bg-rose-100 text-rose-700"
+									class="p-1.5 rounded-lg hover:bg-white text-gray-700"
 									title="Remove slot"
 									aria-label="Remove slot"
 								>

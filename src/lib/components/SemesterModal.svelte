@@ -2,16 +2,11 @@
 	import { untrack } from "svelte";
 	import { fade, scale } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
-	import {
-		AlertTriangle,
-		CalendarRange,
-		Pencil,
-		Plus,
-		Trash2,
-		X,
-	} from "lucide-svelte";
+	import { Pencil, Plus, Trash2, X } from "lucide-svelte";
 	import type { SemesterDTO } from "$lib/types";
-	import { addDaysIso, getTodayIso } from "$lib/utils/dates";
+	import { addDaysIso, formatDateDDMMYYYY, getTodayIso, isValidIsoDate } from "$lib/utils/dates";
+	import { focusOnMount } from "$lib/utils/focus";
+	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
 
 	const DEFAULT_SEMESTER_DURATION_DAYS = 180;
 
@@ -62,6 +57,7 @@
 		newStart = start;
 		newEnd = defaultEndDate(start);
 		showCreateForm = true;
+		confirmDeleteId = null;
 		errorMessage = null;
 	}
 	let editingId = $state<string | null>(null);
@@ -69,8 +65,7 @@
 	let editStart = $state("");
 	let editEnd = $state("");
 
-	let deletingTarget = $state<SemesterDTO | null>(null);
-	let deleteConfirmText = $state("");
+	let confirmDeleteId = $state<string | null>(null);
 	let errorMessage = $state<string | null>(null);
 
 	function startEdit(sem: SemesterDTO) {
@@ -78,12 +73,18 @@
 		editName = sem.name;
 		editStart = sem.startDate;
 		editEnd = sem.endDate;
-		deletingTarget = null;
+		confirmDeleteId = null;
 	}
 
 	function handleCreate(e: SubmitEvent) {
 		e.preventDefault();
-		if (!newName.trim() || !newStart || !newEnd) return;
+		if (
+			!newName.trim() ||
+			!isValidIsoDate(newStart) ||
+			!isValidIsoDate(newEnd)
+		) {
+			return;
+		}
 		if (newEnd < newStart) {
 			errorMessage = "End date must be on or after start date.";
 			return;
@@ -103,7 +104,14 @@
 
 	function handleEdit(e: SubmitEvent) {
 		e.preventDefault();
-		if (!editingId || !editName.trim() || !editStart || !editEnd) return;
+		if (
+			!editingId ||
+			!editName.trim() ||
+			!isValidIsoDate(editStart) ||
+			!isValidIsoDate(editEnd)
+		) {
+			return;
+		}
 		if (editEnd < editStart) {
 			errorMessage = "End date must be on or after start date.";
 			return;
@@ -117,18 +125,21 @@
 		editingId = null;
 	}
 
-	function handleDeleteConfirmed() {
-		if (!deletingTarget) return;
-		const id = deletingTarget.id;
-		deletingTarget = null;
-		deleteConfirmText = "";
+	function handleDeleteConfirmed(id: string) {
+		confirmDeleteId = null;
 		onDelete(id);
 	}
 </script>
 
 <svelte:window
 	onkeydown={(e) => {
-		if (e.key === "Escape") onClose();
+		if (e.key === "Escape") {
+			if (confirmDeleteId) {
+				confirmDeleteId = null;
+				return;
+			}
+			onClose();
+		}
 	}}
 />
 
@@ -145,12 +156,16 @@
 	aria-modal="true"
 	tabindex="-1"
 >
+	<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 	<div
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
+		}}
+		onclick={() => {
+			if (confirmDeleteId) confirmDeleteId = null;
 		}}
 		class="paper-card w-full max-w-xl bg-[#FFFDF8] p-5 sm:p-6 space-y-5"
 	>
@@ -181,13 +196,17 @@
 		<div class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
 			{#if semesters.length === 0}
 				<p class="text-xs text-gray-500 text-center py-3">
-					Create your first semester below!
+					Add your first semester below!
 				</p>
 			{:else}
 				{#snippet semesterRow(sem: SemesterDTO, isActive: boolean)}
 					<div>
 						<div class="flex items-center gap-2">
-							<p class="text-sm font-extrabold text-gray-900">
+							<p
+								class="text-sm font-extrabold {isActive
+									? 'text-emerald-700'
+									: 'text-gray-900'}"
+							>
 								{sem.name}
 							</p>
 							{#if isActive}
@@ -201,49 +220,72 @@
 						<p
 							class="text-[11px] font-mono-num text-gray-600 mt-0.5"
 						>
-							{sem.startDate} → {sem.endDate}
+							{formatDateDDMMYYYY(sem.startDate)} → {formatDateDDMMYYYY(sem.endDate)}
 						</p>
 					</div>
 
 					<div class="flex items-center gap-1.5">
-						<button
-							type="button"
-							onclick={(e) => {
-								e.stopPropagation();
-								startEdit(sem);
-							}}
-							class="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-gray-800 text-gray-700"
-							title="Rename or edit dates"
-						>
-							<Pencil class="w-3.5 h-3.5" />
-						</button>
-						<button
-							type="button"
-							onclick={(e) => {
-								e.stopPropagation();
-								deletingTarget = sem;
-								deleteConfirmText = "";
-							}}
-							class="p-1.5 rounded-lg hover:bg-rose-100 text-rose-700"
-							title="Delete semester"
-						>
-							<Trash2 class="w-3.5 h-3.5" />
-						</button>
+						{#if confirmDeleteId === sem.id}
+							<button
+								type="button"
+								onclick={(e) => {
+									e.stopPropagation();
+									handleDeleteConfirmed(sem.id);
+								}}
+								class="paper-btn px-2.5 py-1 rounded-lg bg-[#FDA4AF] hover:bg-[#fb7185] text-[11px] font-extrabold text-rose-950 whitespace-nowrap"
+							>
+								Confirm delete?
+							</button>
+						{:else}
+							<button
+								type="button"
+								onclick={(e) => {
+									e.stopPropagation();
+									startEdit(sem);
+								}}
+								class="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-gray-800 text-gray-700"
+								title="Rename or edit dates"
+							>
+								<Pencil class="w-3.5 h-3.5" />
+							</button>
+							<button
+								type="button"
+								onclick={(e) => {
+									e.stopPropagation();
+									confirmDeleteId = sem.id;
+								}}
+								class="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-gray-800 text-gray-700"
+								title="Delete semester"
+							>
+								<Trash2 class="w-3.5 h-3.5" />
+							</button>
+						{/if}
 					</div>
 				{/snippet}
 
 				{#each semesters as sem (sem.id)}
 					{@const isActive = activeSemester?.id === sem.id}
 					<div
-						class="paper-card-sm overflow-hidden {isActive
-							? 'sem-active-card'
-							: 'bg-[#FAF6EE]'}"
+						class="paper-card-sm overflow-hidden bg-[#FAF6EE]"
 					>
 						{#if editingId === sem.id}
 							<form onsubmit={handleEdit} class="p-3 space-y-2">
 								<input
 									type="text"
-									bind:value={editName}
+									value={editName}
+									oninput={(e) => {
+										const next = stripLeadingWhitespace(
+											e.currentTarget.value,
+										);
+										if (next !== e.currentTarget.value) {
+											e.currentTarget.value = next;
+										}
+										editName = next;
+									}}
+									onblur={() => {
+										editName = editName.trim();
+									}}
+									maxlength={60}
 									required
 									class="w-full px-2.5 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-bold"
 								/>
@@ -251,12 +293,16 @@
 									<input
 										type="date"
 										bind:value={editStart}
+										min="1970-01-01"
+										max="2100-12-31"
 										required
 										class="px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
 									/>
 									<input
 										type="date"
 										bind:value={editEnd}
+										min="1970-01-01"
+										max="2100-12-31"
 										required
 										class="px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
 									/>
@@ -287,10 +333,22 @@
 							<div
 								role="button"
 								tabindex="0"
-								onclick={() => onActivate(sem.id)}
+								onclick={() => {
+									if (confirmDeleteId === sem.id) {
+										confirmDeleteId = null;
+										return;
+									}
+									confirmDeleteId = null;
+									onActivate(sem.id);
+								}}
 								onkeydown={(e) => {
 									if (e.key === "Enter" || e.key === " ") {
 										e.preventDefault();
+										if (confirmDeleteId === sem.id) {
+											confirmDeleteId = null;
+											return;
+										}
+										confirmDeleteId = null;
 										onActivate(sem.id);
 									}
 								}}
@@ -305,63 +363,15 @@
 			{/if}
 		</div>
 
-		{#if deletingTarget}
-			<div
-				class="p-4 rounded-xl border-[1.5px] border-rose-800 bg-rose-50 space-y-2.5"
-			>
-				<div class="flex items-start gap-2 text-xs text-rose-950">
-					<AlertTriangle
-						class="w-4 h-4 shrink-0 mt-0.5 text-rose-700"
-					/>
-					<div>
-						<p class="font-extrabold">
-							Permanently delete "{deletingTarget.name}"?
-						</p>
-						<p class="mt-0.5">
-							This cascades and wipes ALL courses, class
-							schedules, and attendance records in this semester.
-							Type <strong class="font-mono-num"
-								>{deletingTarget.name}</strong
-							> to confirm.
-						</p>
-					</div>
-				</div>
-				<input
-					type="text"
-					bind:value={deleteConfirmText}
-					placeholder={deletingTarget.name}
-					class="w-full px-3 py-1.5 rounded-lg border border-rose-800 bg-white text-xs font-bold"
-				/>
-				<div class="flex justify-end gap-2">
-					<button
-						type="button"
-						onclick={() => (deletingTarget = null)}
-						class="px-3 py-1.5 rounded-lg text-xs font-bold text-gray-700"
-					>
-						Cancel
-					</button>
-					<button
-						type="button"
-						disabled={deleteConfirmText.trim() !==
-							deletingTarget.name.trim()}
-						onclick={handleDeleteConfirmed}
-						class="paper-btn px-3.5 py-1.5 rounded-lg bg-[#FDA4AF] text-xs font-extrabold text-rose-950 disabled:opacity-40"
-					>
-						Permanently Delete Semester
-					</button>
-				</div>
-			</div>
-		{/if}
-
 		<div class="pt-1">
 			{#if !showCreateForm}
 				<div class="flex items-center justify-between gap-2">
 					<button
 						type="button"
 						onclick={openCreateForm}
-						class="paper-btn px-3.5 py-2 rounded-xl bg-[#FEF9C3] hover:bg-[#FEF08A] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+						class="paper-btn px-3.5 py-2 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
 					>
-						<Plus class="w-3.5 h-3.5" /> Create Sem
+						<Plus class="w-3.5 h-3.5" /> Add Sem
 					</button>
 					<button
 						type="button"
@@ -377,7 +387,7 @@
 						<p
 							class="text-xs font-extrabold uppercase tracking-wider text-gray-700"
 						>
-							Create New Semester
+							Add New Semester
 						</p>
 						<button
 							type="button"
@@ -393,7 +403,21 @@
 					<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
 						<input
 							type="text"
-							bind:value={newName}
+							value={newName}
+							oninput={(e) => {
+								const next = stripLeadingWhitespace(
+									e.currentTarget.value,
+								);
+								if (next !== e.currentTarget.value) {
+									e.currentTarget.value = next;
+								}
+								newName = next;
+							}}
+							onblur={() => {
+								newName = newName.trim();
+							}}
+							maxlength={60}
+							use:focusOnMount
 							placeholder="e.g. Odd Sem 2026"
 							required
 							class="sm:col-span-3 px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-bold"
@@ -409,6 +433,8 @@
 								id="sem-start"
 								type="date"
 								bind:value={newStart}
+								min="1970-01-01"
+								max="2100-12-31"
 								required
 								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono-num"
 							/>
@@ -424,6 +450,8 @@
 								id="sem-end"
 								type="date"
 								bind:value={newEnd}
+								min="1970-01-01"
+								max="2100-12-31"
 								required
 								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono-num"
 							/>
@@ -433,7 +461,7 @@
 								type="submit"
 								class="paper-btn w-full py-2 px-3 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900 inline-flex items-center justify-center gap-1"
 							>
-								<Plus class="w-3.5 h-3.5" /> Create
+								<Plus class="w-3.5 h-3.5" /> Add
 							</button>
 						</div>
 					</div>
@@ -444,14 +472,6 @@
 </div>
 
 <style>
-	.sem-active-card {
-		background-color: #e7eaef;
-	}
-
-	:global(html.dark) .sem-active-card {
-		background-color: #161a24;
-	}
-
 	.sem-inactive-row:hover {
 		background-color: #f3f4f6;
 	}

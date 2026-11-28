@@ -19,11 +19,11 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 	defaultOdIsPresent: false,
 	compactMode: true,
 	launchOverviewView: 'donut',
-	themeMode: 'light',
-	backgroundStyle: 'gradient'
+	themeMode: 'system',
+	backgroundStyle: 'plain'
 };
 
-export const THEME_MODES: readonly ThemeMode[] = ['light', 'dark'];
+export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 export const BACKGROUND_STYLES: readonly BackgroundStyle[] = ['gradient', 'plain'];
 export const OVERVIEW_VIEWS: readonly OverviewViewMode[] = ['donut', 'detailed'];
 

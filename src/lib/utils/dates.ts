@@ -90,30 +90,33 @@ export function getWeekDays(mondayIso: string): { day: DayOfWeek; date: string }
 }
 
 /**
- * Formats YYYY-MM-DD as "25 Nov" or "Nov 25" in UTC.
+ * Formats YYYY-MM-DD as "DD-MM-YYYY" in UTC.
+ */
+export function formatDateDDMMYYYY(isoDate: string): string {
+	const d = parseIsoDateUTC(isoDate);
+	const dd = String(d.getUTCDate()).padStart(2, '0');
+	const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+	const yyyy = d.getUTCFullYear();
+	return `${dd}-${mm}-${yyyy}`;
+}
+
+/**
+ * Formats YYYY-MM-DD as "DD-MM" in UTC.
+ */
+export function formatDateDDMM(isoDate: string): string {
+	return formatDateDDMMYYYY(isoDate).slice(0, 5);
+}
+
+/**
+ * Formats YYYY-MM-DD as "DD-MM-YYYY" across the UI.
  */
 export function formatShortDate(isoDate: string): string {
-	const d = parseIsoDateUTC(isoDate);
-	return new Intl.DateTimeFormat('en-IN', {
-		day: 'numeric',
-		month: 'short',
-		timeZone: 'UTC'
-	}).format(d);
+	return formatDateDDMMYYYY(isoDate);
 }
 
 export function formatWeekRange(mondayIso: string): string {
 	const sundayIso = addDaysIso(mondayIso, 6);
-	const start = parseIsoDateUTC(mondayIso);
-	const end = parseIsoDateUTC(sundayIso);
-	const fmtMonthDay = new Intl.DateTimeFormat('en-IN', {
-		day: 'numeric',
-		month: 'short',
-		timeZone: 'UTC'
-	});
-	if (start.getUTCFullYear() !== end.getUTCFullYear()) {
-		return `${fmtMonthDay.format(start)} ${start.getUTCFullYear()} – ${fmtMonthDay.format(end)} ${end.getUTCFullYear()}`;
-	}
-	return `${fmtMonthDay.format(start)} – ${fmtMonthDay.format(end)}, ${end.getUTCFullYear()}`;
+	return `${formatDateDDMMYYYY(mondayIso)} – ${formatDateDDMMYYYY(sundayIso)}`;
 }
 
 /**
@@ -129,6 +132,37 @@ export function formatTimeShort(timeStr: string | null | undefined): string {
 	const suffix = hours >= 12 ? 'PM' : 'AM';
 	const hour12 = hours % 12 === 0 ? 12 : hours % 12;
 	return `${hour12}:${minutes} ${suffix}`;
+}
+
+/**
+ * Formats an ISO timestamp into "DD-MM-YYYY" or "DD-MM-YYYY, h:mm AM/PM".
+ */
+export function formatTimestampDDMMYYYY(
+	isoTimestamp: string | null | undefined,
+	options: { timeZone?: string; includeTime?: boolean } = {}
+): string {
+	if (!isoTimestamp) return '—';
+	const date = new Date(isoTimestamp);
+	if (Number.isNaN(date.getTime())) return '—';
+
+	const parts = new Intl.DateTimeFormat('en-GB', {
+		...(options.timeZone ? { timeZone: options.timeZone } : {}),
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit',
+		hour12: false
+	}).formatToParts(date);
+
+	const get = (type: Intl.DateTimeFormatPartTypes) =>
+		parts.find((part) => part.type === type)?.value ?? '';
+	const datePart = `${get('day')}-${get('month')}-${get('year')}`;
+	if (options.includeTime === false) return datePart;
+
+	const hour = get('hour');
+	const minute = get('minute');
+	return `${datePart}, ${formatTimeShort(`${hour}:${minute}`)}`;
 }
 
 /**

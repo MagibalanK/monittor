@@ -9,7 +9,7 @@
 	} from "lucide-svelte";
 	import type { CourseDTO } from "$lib/types";
 	import { isDesktopHover } from "$lib/stores/inputMode";
-	import { themeMode, userPreferences } from "$lib/stores/preferences";
+	import { resolvedTheme, userPreferences } from "$lib/stores/preferences";
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import CourseIcon from "./CourseIcon.svelte";
 
@@ -29,7 +29,7 @@
 
 	let detailedView = $state(false);
 	let hoveredCourseId = $state<string | null>(null);
-	const isDark = $derived($themeMode === "dark");
+	const isDark = $derived($resolvedTheme === "dark");
 	let lockedCourseId = $state<string | null>(null);
 
 	function handleWindowClick(e: MouseEvent) {
@@ -195,29 +195,15 @@
 	const R_CAP = STROKE_W / 2;
 	const ARC_BORDER_W = 1.5;
 
-	interface ArcGeometry {
-		full: string;
-		rimPath: string;
-		convexCap: string;
-		concaveCap: string;
-	}
-
-	function buildArcGeometry(
+	function buildArcPath(
 		startAngle: number,
 		endAngle: number,
-		convexStart = false,
-	): ArcGeometry {
+		convexStart = true,
+	): string {
 		const span = endAngle - startAngle;
-		if (span <= 0.0001) {
-			return {
-				full: "",
-				rimPath: "",
-				convexCap: "",
-				concaveCap: "",
-			};
-		}
+		if (span <= 0.0001) return "";
 		if (span >= Math.PI * 2 - 0.0001) {
-			const full = [
+			return [
 				`M ${CX} ${CY - R_OUT}`,
 				`A ${R_OUT} ${R_OUT} 0 1 1 ${CX} ${CY + R_OUT}`,
 				`A ${R_OUT} ${R_OUT} 0 1 1 ${CX} ${CY - R_OUT}`,
@@ -227,12 +213,6 @@
 				`A ${R_IN} ${R_IN} 0 1 0 ${CX} ${CY - R_IN}`,
 				"Z",
 			].join(" ");
-			return {
-				full,
-				rimPath: full,
-				convexCap: "",
-				concaveCap: "",
-			};
 		}
 
 		const largeArc = span > Math.PI ? 1 : 0;
@@ -250,50 +230,10 @@
 		const x1In = CX + R_IN * s1;
 		const y1In = CY - R_IN * c1;
 
-		// sweep=0 curves clockwise (concave pocket fitting under the previous arc's convex ending);
-		// sweep=1 bulges outward for a rounded pill start (single partial arc).
+		// sweep=1 bulges outward for rounded pill starts; sweep=0 matches the visible domino seam for hit targets.
 		const startSweep = convexStart ? 1 : 0;
 
-		// Split unlocked borders into rims + convex cap so every arc's convex end sits over the next arc's start like dominos
-		const stubAngle = Math.min(span * 0.35, 0.04);
-		const stubStartAngle = endAngle - stubAngle;
-		const rimEndAngle = Math.min(endAngle, stubStartAngle + 0.003);
-		const rimLargeArc = rimEndAngle - startAngle > Math.PI ? 1 : 0;
-
-		const sStub = Math.sin(stubStartAngle);
-		const cStub = Math.cos(stubStartAngle);
-		const xStubOut = CX + R_OUT * sStub;
-		const yStubOut = CY - R_OUT * cStub;
-		const xStubIn = CX + R_IN * sStub;
-		const yStubIn = CY - R_IN * cStub;
-
-		const sRim = Math.sin(rimEndAngle);
-		const cRim = Math.cos(rimEndAngle);
-		const xRimOut = CX + R_OUT * sRim;
-		const yRimOut = CY - R_OUT * cRim;
-		const xRimIn = CX + R_IN * sRim;
-		const yRimIn = CY - R_IN * cRim;
-
-		const rimPath = [
-			`M ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
-			`A ${R_OUT} ${R_OUT} 0 ${rimLargeArc} 1 ${xRimOut.toFixed(2)} ${yRimOut.toFixed(2)}`,
-			`M ${xRimIn.toFixed(2)} ${yRimIn.toFixed(2)}`,
-			`A ${R_IN} ${R_IN} 0 ${rimLargeArc} 0 ${x1In.toFixed(2)} ${y1In.toFixed(2)}`,
-		].join(" ");
-
-		const convexCap = [
-			`M ${xStubOut.toFixed(2)} ${yStubOut.toFixed(2)}`,
-			`A ${R_OUT} ${R_OUT} 0 0 1 ${x2Out.toFixed(2)} ${y2Out.toFixed(2)}`,
-			`A ${R_CAP} ${R_CAP} 0 0 1 ${x2In.toFixed(2)} ${y2In.toFixed(2)}`,
-			`A ${R_IN} ${R_IN} 0 0 0 ${xStubIn.toFixed(2)} ${yStubIn.toFixed(2)}`,
-		].join(" ");
-
-		const concaveCap = [
-			`M ${x1In.toFixed(2)} ${y1In.toFixed(2)}`,
-			`A ${R_CAP} ${R_CAP} 0 0 ${startSweep} ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
-		].join(" ");
-
-		const full = [
+		return [
 			`M ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
 			`A ${R_OUT} ${R_OUT} 0 ${largeArc} 1 ${x2Out.toFixed(2)} ${y2Out.toFixed(2)}`,
 			`A ${R_CAP} ${R_CAP} 0 0 1 ${x2In.toFixed(2)} ${y2In.toFixed(2)}`,
@@ -301,23 +241,36 @@
 			`A ${R_CAP} ${R_CAP} 0 0 ${startSweep} ${x1Out.toFixed(2)} ${y1Out.toFixed(2)}`,
 			"Z",
 		].join(" ");
-
-		return { full, rimPath, convexCap, concaveCap };
 	}
 
-	function buildMorphedArcToBarParts(
+	function buildWedgeClipPath(startAngle: number, endAngle: number): string {
+		const span = endAngle - startAngle;
+		const cutAngle = Math.max(startAngle + span * 0.35, endAngle - 0.24);
+		const a1 = endAngle + 0.28;
+		const rClip = SIZE;
+		const x0 = CX + rClip * Math.sin(cutAngle);
+		const y0 = CY - rClip * Math.cos(cutAngle);
+		const x1 = CX + rClip * Math.sin(a1);
+		const y1 = CY - rClip * Math.cos(a1);
+		const large = a1 - cutAngle > Math.PI ? 1 : 0;
+		return `M ${CX} ${CY} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${rClip} ${rClip} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+	}
+
+	function buildMorphedArcToBar(
 		startAngle: number,
 		endAngle: number,
 		bar: Rect,
 		t: number,
 		maxFraction = 1,
-	): { full: string; rimBorder: string; convexCap: string; startCap: string } {
+		includeWrapClip = false,
+	): { full: string; wrapClip: string } {
 		const span0 = endAngle - startAngle;
 		if (span0 <= 0.0001 || maxFraction <= 0.0001) {
-			return { full: "", rimBorder: "", convexCap: "", startCap: "" };
+			return { full: "", wrapClip: "" };
 		}
 
 		const STEPS = 16;
+		const CLIP_START_STEP = 7;
 		// Inset by half the target stroke width (1.5 / 2 = 0.75) so centered SVG stroke aligns with CSS border-box (bar.h)
 		const barCapR = Math.max(1, (bar.h - 1.5) / 2);
 		const h = (STROKE_W / 2) * (1 - t) + barCapR * t;
@@ -352,10 +305,7 @@
 
 		const outerPts: string[] = [];
 		const innerPts: string[] = [];
-		let startCenterPx = 0;
-		let startCenterPy = 0;
-		let startNx = 0;
-		let startNy = 0;
+		const clipSamples: Array<{ px: number; py: number; nx: number; ny: number }> = [];
 
 		for (let i = 0; i <= STEPS; i++) {
 			const u = (i / STEPS) * effectiveFrac;
@@ -381,11 +331,8 @@
 			const nx = Math.sin(totalAng);
 			const ny = -Math.cos(totalAng);
 
-			if (i === 0) {
-				startCenterPx = px;
-				startCenterPy = py;
-				startNx = nx;
-				startNy = ny;
+			if (includeWrapClip && i >= CLIP_START_STEP) {
+				clipSamples.push({ px, py, nx, ny });
 			}
 
 			outerPts.push(
@@ -396,72 +343,57 @@
 			);
 		}
 
-		// Smoothly morph start cap from concave pocket (t=0) to convex rounded bar cap (t=1)
-		const startTx = -startNy;
-		const startTy = startNx;
-		const capBulge = 2 * t - 1;
-		const startCapPts: string[] = [];
-		for (let k = 1; k < 6; k++) {
-			const a = -Math.PI / 2 + (k / 6) * Math.PI;
-			const rad = Math.sin(a) * h;
-			const tang = Math.cos(a) * h * capBulge;
-			startCapPts.push(
-				`L ${(startCenterPx + startNx * rad - startTx * tang).toFixed(2)} ${(startCenterPy + startNy * rad - startTy * tang).toFixed(2)}`,
-			);
-		}
-
 		const firstOut = outerPts[0];
 		const firstIn = innerPts[0];
-		const lastIn = innerPts[innerPts.length - 1];
-		const stubOut = outerPts[outerPts.length - 2];
-		const endOut = outerPts[outerPts.length - 1];
-		const stubIn = innerPts[1];
-
-		const rimBorder = [
-			`M ${firstOut}`,
-			...outerPts.slice(1, -1).map((p) => `L ${p}`),
-			`M ${stubIn}`,
-			...innerPts.slice(2).map((p) => `L ${p}`),
-		].join(" ");
-
-		const convexCap = [
-			`M ${stubOut}`,
-			`L ${endOut}`,
-			`A ${h.toFixed(2)} ${h.toFixed(2)} 0 0 1 ${firstIn}`,
-			`L ${stubIn}`,
-		].join(" ");
-
-		const startCap = [
-			`M ${lastIn}`,
-			...startCapPts,
-			`L ${firstOut}`,
-		].join(" ");
 
 		const full = [
 			`M ${firstOut}`,
 			...outerPts.slice(1).map((p) => `L ${p}`),
 			`A ${h.toFixed(2)} ${h.toFixed(2)} 0 0 1 ${firstIn}`,
 			...innerPts.slice(1).map((p) => `L ${p}`),
-			...startCapPts,
+			`A ${h.toFixed(2)} ${h.toFixed(2)} 0 0 1 ${firstOut}`,
 			"Z",
 		].join(" ");
 
-		return { full, rimBorder, convexCap, startCap };
+		let wrapClip = "";
+		if (includeWrapClip && clipSamples.length > 1) {
+			const pad = h + 6;
+			const outerClip: string[] = [];
+			const innerClip: string[] = [];
+			for (const s of clipSamples) {
+				outerClip.push(
+					`${(s.px + s.nx * pad).toFixed(2)} ${(s.py + s.ny * pad).toFixed(2)}`,
+				);
+				innerClip.unshift(
+					`${(s.px - s.nx * pad).toFixed(2)} ${(s.py - s.ny * pad).toFixed(2)}`,
+				);
+			}
+			const end = clipSamples[clipSamples.length - 1];
+			const tx = -end.ny;
+			const ty = end.nx;
+			const endOut = `${(end.px + end.nx * pad + tx * pad).toFixed(2)} ${(end.py + end.ny * pad + ty * pad).toFixed(2)}`;
+			const endIn = `${(end.px - end.nx * pad + tx * pad).toFixed(2)} ${(end.py - end.ny * pad + ty * pad).toFixed(2)}`;
+			wrapClip = [
+				`M ${outerClip[0]}`,
+				...outerClip.slice(1).map((p) => `L ${p}`),
+				`L ${endOut}`,
+				`L ${endIn}`,
+				...innerClip.map((p) => `L ${p}`),
+				"Z",
+			].join(" ");
+		}
+
+		return { full, wrapClip };
 	}
 
 	interface DonutSegment {
 		course: CourseDTO;
-		prevCourse: CourseDTO;
 		startAngle: number;
 		endAngle: number;
-		odEnd: number;
-		attEnd: number;
 		hasOd: boolean;
 		hasAtt: boolean;
 		trackPath: string;
-		rimPath: string;
-		convexCap: string;
-		concavePath: string;
+		hitPath: string;
 		odPath: string;
 		attendedPath: string;
 	}
@@ -513,40 +445,31 @@
 			}
 
 			const actualSpan = endAngle - startAngle;
-			const convexStart = numCourses === 1;
-
 			const odEnd =
 				startAngle + actualSpan * Math.min(1, odPlusAttendedRatio);
 			const attEnd = startAngle + actualSpan * Math.min(1, attendedRatio);
 
-			const prevCourse =
-				activeCourses[(idx - 1 + numCourses) % numCourses];
-			const trackGeo = buildArcGeometry(
-				startAngle,
-				endAngle,
-				convexStart,
-			);
+			const trackPath = buildArcPath(startAngle, endAngle, true);
+			const hitPath =
+				numCourses === 1
+					? trackPath
+					: buildArcPath(startAngle, endAngle, false);
 
 			return {
 				course,
-				prevCourse,
 				startAngle,
 				endAngle,
-				odEnd,
-				attEnd,
 				hasOd: course.stats.od > 0 && odPlusAttendedRatio > 0.001,
 				hasAtt: attendedRatio > 0.001,
-				trackPath: trackGeo.full,
-				rimPath: trackGeo.rimPath,
-				convexCap: trackGeo.convexCap,
-				concavePath: trackGeo.concaveCap,
+				trackPath,
+				hitPath,
 				odPath:
 					course.stats.od > 0 && odPlusAttendedRatio > 0.001
-						? buildArcGeometry(startAngle, odEnd, convexStart).full
+						? buildArcPath(startAngle, odEnd, true)
 						: "",
 				attendedPath:
 					attendedRatio > 0.001
-						? buildArcGeometry(startAngle, attEnd, convexStart).full
+						? buildArcPath(startAngle, attEnd, true)
 						: "",
 			};
 		});
@@ -557,16 +480,16 @@
 		bar: Rect;
 		courseColor: string;
 		fullPath: string;
-		rimBorderPath: string;
-		convexCapPath: string;
-		startCapPath: string;
+		wrapClipPath: string;
 		odPath: string;
 		attendedPath: string;
 	}
 
 	function buildMorphRenderItems(t: number): MorphRenderItem[] {
 		const items: MorphRenderItem[] = [];
-		for (const seg of donutSegments) {
+		const lastIdx = donutSegments.length - 1;
+		for (let i = 0; i < donutSegments.length; i++) {
+			const seg = donutSegments[i];
 			const bar = barTargets[seg.course.id];
 			if (!bar) continue;
 			const conducted = seg.course.stats.totalConducted;
@@ -582,23 +505,22 @@
 								conducted,
 						)
 					: 0;
-			const trackParts = buildMorphedArcToBarParts(
+			const trackParts = buildMorphedArcToBar(
 				seg.startAngle,
 				seg.endAngle,
 				bar,
 				t,
 				1,
+				i === lastIdx && donutSegments.length > 1 && t < 0.12,
 			);
 			items.push({
 				seg,
 				bar,
 				courseColor: getThemedCourseColor(seg.course.color, isDark),
 				fullPath: trackParts.full,
-				rimBorderPath: trackParts.rimBorder,
-				convexCapPath: trackParts.convexCap,
-				startCapPath: trackParts.startCap,
+				wrapClipPath: trackParts.wrapClip,
 				odPath: seg.hasOd
-					? buildMorphedArcToBarParts(
+					? buildMorphedArcToBar(
 							seg.startAngle,
 							seg.endAngle,
 							bar,
@@ -607,7 +529,7 @@
 						).full
 					: "",
 				attendedPath: seg.hasAtt
-					? buildMorphedArcToBarParts(
+					? buildMorphedArcToBar(
 							seg.startAngle,
 							seg.endAngle,
 							bar,
@@ -628,6 +550,19 @@
 		topCourseId
 			? donutSegments.filter((s) => s.course.id !== topCourseId)
 			: donutSegments,
+	);
+	const reverseUnlockedSegments = $derived(
+		[...unlockedDonutSegments].reverse(),
+	);
+	const reverseHitSegments = $derived([...donutSegments].reverse());
+	const wrapLastSegment = $derived(
+		donutSegments.length > 1 &&
+			(!topCourseId ||
+				(topCourseId !== donutSegments[0].course.id &&
+					topCourseId !==
+						donutSegments[donutSegments.length - 1].course.id))
+			? donutSegments[donutSegments.length - 1]
+			: null,
 	);
 	const topDonutSegment = $derived(
 		topCourseId
@@ -992,8 +927,68 @@
 
 			<!-- Morphing Arcs <-> Horizontal Bars SVG Overlay -->
 			{@const morphItems = buildMorphRenderItems(t)}
-			{@const startCapOpacity = Math.min(1, t / 0.25)}
+			{@const reverseMorphItems = [...morphItems].reverse()}
+			{@const wrapMorphItem =
+				morphItems.length > 1 && t < 0.12
+					? morphItems[morphItems.length - 1]
+					: null}
+			{@const wrapMorphOpacity = wrapMorphItem
+				? Math.max(0, 1 - t / 0.12)
+				: 0}
 			{@const thresholdOpacity = Math.max(0, (t - 0.65) / 0.35)}
+			{#snippet morphItemLayers(item: MorphRenderItem)}
+				<path
+					d={item.fullPath}
+					fill={isDark ? "#31384E" : "#E5E7EB"}
+				/>
+				<g clip-path="url(#morph-clip-{item.seg.course.id})">
+					{#if item.odPath}
+						<path
+							d={item.odPath}
+							fill={item.courseColor}
+							fill-opacity="0.45"
+						/>
+					{/if}
+					{#if item.attendedPath}
+						<path
+							d={item.attendedPath}
+							fill={item.courseColor}
+						/>
+					{/if}
+				</g>
+				<path
+					d={item.fullPath}
+					fill="none"
+					stroke={item.courseColor}
+					stroke-width={borderW}
+					stroke-linejoin="round"
+				/>
+				{#if t > 0.001}
+					<path
+						d={item.fullPath}
+						fill="none"
+						stroke={isDark ? "#47506A" : "#1f2937"}
+						stroke-opacity={t}
+						stroke-width={borderW}
+						stroke-linejoin="round"
+					/>
+				{/if}
+				{#if thresholdOpacity > 0.001}
+					<rect
+						x={item.bar.x +
+							1.5 +
+							(item.seg.course.threshold / 100) *
+								Math.max(0, item.bar.w - 3)}
+						y={item.bar.y + 1.5}
+						width="2"
+						height={Math.max(0, item.bar.h - 3)}
+						fill={isDark
+							? "rgba(241, 245, 249, 0.85)"
+							: "rgba(17, 24, 39, 0.7)"}
+						opacity={thresholdOpacity}
+					/>
+				{/if}
+			{/snippet}
 			<svg
 				class="absolute inset-0 w-full h-full pointer-events-none overflow-visible z-20"
 			>
@@ -1003,89 +998,25 @@
 							<path d={item.fullPath} />
 						</clipPath>
 					{/each}
+					{#if wrapMorphItem?.wrapClipPath}
+						<clipPath id="morph-wrap-clip">
+							<path d={wrapMorphItem.wrapClipPath} />
+						</clipPath>
+					{/if}
 				</defs>
 				<g>
-					{#each morphItems as item (item.seg.course.id)}
-						<path
-							d={item.fullPath}
-							fill={isDark ? "#31384E" : "#E5E7EB"}
-						/>
-						<g clip-path="url(#morph-clip-{item.seg.course.id})">
-							{#if item.odPath}
-								<path
-									d={item.odPath}
-									fill={item.courseColor}
-									fill-opacity="0.45"
-								/>
-							{/if}
-							{#if item.attendedPath}
-								<path
-									d={item.attendedPath}
-									fill={item.courseColor}
-								/>
-							{/if}
+					{#each reverseMorphItems as item (item.seg.course.id)}
+						<g>
+							{@render morphItemLayers(item)}
 						</g>
 					{/each}
-				</g>
-				<g>
-					{#each morphItems as item (item.seg.course.id)}
-						<path
-							d={item.rimBorderPath}
-							fill="none"
-							stroke={item.courseColor}
-							stroke-width={borderW}
-							stroke-linecap="butt"
-						/>
-						{#if item.startCapPath && startCapOpacity > 0.001}
-							<path
-								d={item.startCapPath}
-								fill="none"
-								stroke={item.courseColor}
-								stroke-opacity={startCapOpacity}
-								stroke-width={borderW}
-								stroke-linejoin="round"
-								stroke-linecap="butt"
-							/>
-						{/if}
-					{/each}
-					{#each morphItems as item (item.seg.course.id)}
-						<path
-							d={item.convexCapPath}
-							fill="none"
-							stroke={item.courseColor}
-							stroke-width={borderW}
-							stroke-linejoin="round"
-							stroke-linecap="butt"
-						/>
-					{/each}
-					{#if t > 0.001}
-						{#each morphItems as item (item.seg.course.id)}
-							<path
-								d={item.fullPath}
-								fill="none"
-								stroke={isDark ? "#47506A" : "#1f2937"}
-								stroke-opacity={t}
-								stroke-width={borderW}
-								stroke-linejoin="round"
-							/>
-						{/each}
-					{/if}
-					{#if thresholdOpacity > 0.001}
-						{#each morphItems as item (item.seg.course.id)}
-							<rect
-								x={item.bar.x +
-									1.5 +
-									(item.seg.course.threshold / 100) *
-										Math.max(0, item.bar.w - 3)}
-								y={item.bar.y + 1.5}
-								width="2"
-								height={Math.max(0, item.bar.h - 3)}
-								fill={isDark
-									? "rgba(241, 245, 249, 0.85)"
-									: "rgba(17, 24, 39, 0.7)"}
-								opacity={thresholdOpacity}
-							/>
-						{/each}
+					{#if wrapMorphItem?.wrapClipPath && wrapMorphOpacity > 0.001}
+						<g
+							clip-path="url(#morph-wrap-clip)"
+							opacity={wrapMorphOpacity}
+						>
+							{@render morphItemLayers(wrapMorphItem)}
+						</g>
 					{/if}
 				</g>
 			</svg>
@@ -1144,73 +1075,54 @@
 					bind:this={donutWrapperEl}
 					class="relative group focus:outline-none"
 				>
+					{#snippet unlockedDonutSegment(seg: DonutSegment)}
+						{@const segColor = getThemedCourseColor(
+							seg.course.color,
+							isDark,
+						)}
+						{@render donutArcFills(seg, segColor)}
+						<path
+							d={seg.trackPath}
+							fill="none"
+							stroke={segColor}
+							stroke-width={ARC_BORDER_W}
+							stroke-linejoin="round"
+						/>
+					{/snippet}
 					<svg
 						width={SIZE}
 						height={SIZE}
 						viewBox="0 0 {SIZE} {SIZE}"
 						class="overflow-visible"
 					>
-						<!-- Layer 1: Unlocked segment fills -->
-						<g class="pointer-events-none">
-							{#each unlockedDonutSegments as seg (seg.course.id)}
-								{@render donutArcFills(
-									seg,
-									getThemedCourseColor(
-										seg.course.color,
-										isDark,
-									),
-								)}
-							{/each}
-						</g>
-
-						<!-- Layer 2A: Unlocked segment outer & inner rims -->
-						<g class="pointer-events-none">
-							{#each unlockedDonutSegments as seg (seg.course.id)}
-								<path
-									d={seg.rimPath}
-									fill="none"
-									stroke={getThemedCourseColor(
-										seg.course.color,
-										isDark,
-									)}
-									stroke-width={ARC_BORDER_W}
-									stroke-linecap="butt"
-								/>
-							{/each}
-						</g>
-
-						<!-- Layer 2B: Unlocked convex caps drawn over the next segment's start (like dominos) -->
-						<g class="pointer-events-none">
-							{#each unlockedDonutSegments as seg (seg.course.id)}
-								{#if topDonutSegment && seg.prevCourse.id === topDonutSegment.course.id && seg.concavePath}
+						{#if wrapLastSegment}
+							<defs>
+								<clipPath id="donut-wrap-cap-clip">
 									<path
-										d={seg.concavePath}
-										fill="none"
-										stroke={getThemedCourseColor(
-											seg.prevCourse.color,
-											isDark,
+										d={buildWedgeClipPath(
+											wrapLastSegment.startAngle,
+											wrapLastSegment.endAngle,
 										)}
-										stroke-width={ARC_BORDER_W}
-										stroke-linecap="round"
 									/>
-								{/if}
-								{#if seg.convexCap}
-									<path
-										d={seg.convexCap}
-										fill="none"
-										stroke={getThemedCourseColor(
-											seg.course.color,
-											isDark,
-										)}
-										stroke-width={ARC_BORDER_W}
-										stroke-linejoin="round"
-										stroke-linecap="butt"
-									/>
-								{/if}
+								</clipPath>
+							</defs>
+						{/if}
+
+						<!-- Layer 1: Unlocked segments layered in domino z-order (prev end over next start) -->
+						<g class="pointer-events-none">
+							{#each reverseUnlockedSegments as seg (seg.course.id)}
+								<g>
+									{@render unlockedDonutSegment(seg)}
+								</g>
 							{/each}
+							{#if wrapLastSegment}
+								<g clip-path="url(#donut-wrap-cap-clip)">
+									{@render unlockedDonutSegment(wrapLastSegment)}
+								</g>
+							{/if}
 						</g>
 
-						<!-- Layer 3: Active hovered or locked segment floats above neighbors & borders -->
+						<!-- Layer 2: Active hovered or locked segment floats above neighbors & borders -->
 						{#if topDonutSegment}
 							{@const topColor = getThemedCourseColor(
 								topDonutSegment.course.color,
@@ -1240,9 +1152,9 @@
 							</g>
 						{/if}
 
-						<!-- Layer 4: Stable hit targets so hover & focus never drop when layering shifts -->
+						<!-- Layer 3: Stable hit targets matching visible domino seams -->
 						<g>
-							{#each donutSegments as seg (seg.course.id)}
+							{#each reverseHitSegments as seg (seg.course.id)}
 								{@const isLockedHit =
 									lockedCourseId === seg.course.id}
 								<g
@@ -1290,7 +1202,9 @@
 									}}
 								>
 									<path
-										d={seg.trackPath}
+										d={isLockedHit
+											? seg.trackPath
+											: seg.hitPath}
 										fill="transparent"
 										fill-rule="evenodd"
 									/>

@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { spring } from 'svelte/motion';
 	import { ArrowDown, ArrowUp, MoreVertical } from 'lucide-svelte';
 	import { isDesktopHover } from '$lib/stores/inputMode';
-	import { themeMode } from '$lib/stores/preferences';
+	import { resolvedTheme } from '$lib/stores/preferences';
 	import type { CalendarSlotItem, SlotDisplayStatus } from '$lib/types';
 	import type { AttendanceStatus } from '$lib/utils/calculations';
 	import { getThemedCourseColor } from '$lib/utils/constants';
@@ -29,39 +28,79 @@
 	let cardEl = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
 
-	const offsetY = spring(0, { stiffness: 0.28, damping: 0.65 });
+	let dragY = $state(0);
+	let isDragging = $state(false);
 	let pointerStartX = 0;
 	let pointerStartY = 0;
+	let pointerBaseY = 0;
 	let isTracking = false;
 	let didDrag = false;
 	let swipeIntent = $state<'ATTENDED' | 'ABSENT' | null>(null);
 
+	const DRAG_LOCK_PX = 8;
 	const SWIPE_THRESHOLD = 36;
+	const MAX_DRAG_PX = 64;
 
-	function statusBadge(status: SlotDisplayStatus) {
+	function statusText(status: SlotDisplayStatus) {
 		switch (status) {
 			case 'ATTENDED':
-				return { label: 'Present', bg: 'bg-[#86EFAC]', text: 'text-emerald-950' };
+				return { label: 'Present', color: 'text-emerald-700' };
 			case 'ABSENT':
-				return { label: 'Absent', bg: 'bg-[#FDA4AF]', text: 'text-rose-950' };
+				return { label: 'Absent', color: 'text-rose-700' };
 			case 'OD':
-				return { label: 'On Duty', bg: 'bg-[#FDE047]', text: 'text-amber-950' };
+				return { label: 'On Duty', color: 'text-amber-700' };
 			case 'CANCELLED':
-				return { label: 'Cancelled', bg: 'bg-gray-200', text: 'text-gray-700' };
+				return { label: 'Cancelled', color: 'text-gray-600' };
 			default:
-				return { label: 'No Data', bg: 'bg-white', text: 'text-gray-600' };
+				return { label: 'No Data', color: 'text-gray-500' };
 		}
 	}
 
-	const badge = $derived(statusBadge(slot.status));
+	const statusDisplay = $derived(statusText(slot.status));
+
+	function readCurrentTranslateY(el: HTMLElement | null): number {
+		if (!el || typeof window === 'undefined') return 0;
+		const transform = window.getComputedStyle(el).transform;
+		if (!transform || transform === 'none') return 0;
+		return new DOMMatrixReadOnly(transform).m42;
+	}
+
+	function intentForOffset(y: number): 'ATTENDED' | 'ABSENT' | null {
+		if (y <= -SWIPE_THRESHOLD) return 'ATTENDED';
+		if (y >= SWIPE_THRESHOLD) return 'ABSENT';
+		return null;
+	}
+
+	function resetSwipe() {
+		isTracking = false;
+		isDragging = false;
+		didDrag = false;
+		swipeIntent = null;
+		dragY = 0;
+	}
+
+	function trySetPointerCapture(e: PointerEvent) {
+		try {
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		} catch {
+			// Ignore capture errors on synthetic or detached events
+		}
+	}
 
 	function handlePointerDown(e: PointerEvent) {
 		if ($isDesktopHover || e.pointerType !== 'touch' || menuOpen) return;
+		const currentY = readCurrentTranslateY(e.currentTarget as HTMLElement);
 		isTracking = true;
-		didDrag = false;
+		isDragging = true;
+		didDrag = Math.abs(currentY) > 4;
+		dragY = currentY;
 		pointerStartX = e.clientX;
 		pointerStartY = e.clientY;
-		swipeIntent = null;
+		pointerBaseY = currentY;
+		swipeIntent = intentForOffset(currentY);
+		if (didDrag) {
+			trySetPointerCapture(e);
+		}
 	}
 
 	function handlePointerMove(e: PointerEvent) {
@@ -69,58 +108,63 @@
 		const dx = e.clientX - pointerStartX;
 		const dy = e.clientY - pointerStartY;
 
-		if (!didDrag && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-			isTracking = false;
-			offsetY.set(0);
-			swipeIntent = null;
-			return;
+		if (!didDrag) {
+			if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+				resetSwipe();
+				return;
+			}
+			if (Math.abs(dy) <= DRAG_LOCK_PX) {
+				return;
+			}
+			didDrag = true;
+			// Anchor from the deadzone edge so drag starts smoothly at ~0px without a jump.
+			pointerBaseY = dy > 0 ? -DRAG_LOCK_PX : DRAG_LOCK_PX;
+			trySetPointerCapture(e);
 		}
 
-		if (Math.abs(dy) > 12) {
-			didDrag = true;
-			const clamped = Math.max(-64, Math.min(64, dy));
-			offsetY.set(clamped, { hard: true });
-			if (clamped <= -SWIPE_THRESHOLD) {
-				swipeIntent = 'ATTENDED';
-			} else if (clamped >= SWIPE_THRESHOLD) {
-				swipeIntent = 'ABSENT';
-			} else {
-				swipeIntent = null;
-			}
-		}
+		// Once dragging starts, track every pixel continuously through zero so
+		// reversing direction (up <-> down) never freezes in a deadzone or jumps.
+		const clamped = Math.max(-MAX_DRAG_PX, Math.min(MAX_DRAG_PX, pointerBaseY + dy));
+		dragY = clamped;
+		swipeIntent = intentForOffset(clamped);
 	}
 
-	function handlePointerUp() {
+	function handlePointerUp(e: PointerEvent) {
 		if (!isTracking) return;
-		isTracking = false;
+		const el = e.currentTarget as HTMLElement;
+		try {
+			if (el.hasPointerCapture?.(e.pointerId)) {
+				el.releasePointerCapture(e.pointerId);
+			}
+		} catch {
+			// Ignore capture release errors
+		}
 		const intent = swipeIntent;
-		swipeIntent = null;
-		offsetY.set(0);
+		const dragged = didDrag;
+		resetSwipe();
 
 		if (intent) {
 			onMark(slot, intent);
-		} else if (!didDrag) {
+		} else if (!dragged) {
 			menuOpen = !menuOpen;
 		}
 	}
 
 	function handlePointerCancel() {
-		isTracking = false;
-		swipeIntent = null;
-		offsetY.set(0);
+		resetSwipe();
 	}
 </script>
 
 <div bind:this={cardEl} class="relative select-none" data-slot-card="{slot.scheduleId}:{slot.date}">
 	{#if !$isDesktopHover && swipeIntent === 'ATTENDED'}
 		<div
-			class="absolute -top-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#86EFAC] border border-gray-800 text-[10px] font-extrabold text-emerald-950 flex items-center gap-1 whitespace-nowrap"
+			class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#86EFAC] border border-gray-800 text-[10px] font-extrabold text-emerald-950 flex items-center gap-1 whitespace-nowrap"
 		>
 			<ArrowUp class="w-3 h-3" /> Present
 		</div>
 	{:else if !$isDesktopHover && swipeIntent === 'ABSENT'}
 		<div
-			class="absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#FDA4AF] border border-gray-800 text-[10px] font-extrabold text-rose-950 flex items-center gap-1 whitespace-nowrap"
+			class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#FDA4AF] border border-gray-800 text-[10px] font-extrabold text-rose-950 flex items-center gap-1 whitespace-nowrap"
 		>
 			<ArrowDown class="w-3 h-3" /> Absent
 		</div>
@@ -139,15 +183,17 @@
 				menuOpen = !menuOpen;
 			}
 		}}
-		style={$isDesktopHover ? undefined : `transform: translateY(${$offsetY}px); touch-action: pan-x;`}
-		class="paper-card-sm relative overflow-hidden group transition-colors {compact ? 'px-2.5 py-2' : 'p-3'} {slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-white'} {!$isDesktopHover ? 'cursor-pointer hover:bg-[#FFFBEB]' : ''}"
+		style={$isDesktopHover
+			? undefined
+			: `transform: translate3d(0, ${dragY}px, 0); touch-action: pan-x; will-change: transform; transition: ${isDragging ? 'background-color 150ms ease' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease'};`}
+		class="paper-card-sm relative overflow-hidden group {compact ? 'px-2.5 py-2' : 'p-3'} {slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-white'} {$isDesktopHover ? 'transition-colors' : 'cursor-pointer hover:bg-[#FFFBEB]'}"
 	>
 		<div class="space-y-1.5 min-w-0">
 			<!-- Row 1: Course Icon + Course Name + Start Time (or inline (comp) if no time) -->
 			<div class="flex items-center gap-2 min-w-0">
 				<span
 					class="{compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
-					style="background-color: {getThemedCourseColor(slot.courseColor, $themeMode === 'dark')};"
+					style="background-color: {getThemedCourseColor(slot.courseColor, $resolvedTheme === 'dark')};"
 				>
 					<CourseIcon name={slot.courseIcon} class="{compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-gray-900" />
 				</span>
@@ -160,7 +206,7 @@
 							{slot.courseName}
 						</p>
 						{#if !slot.startTime && slot.scheduleType === 'AD_HOC'}
-							<span class="shrink-0 text-[10px] font-bold text-amber-800">(comp)</span>
+							<span class="shrink-0 text-[10px] font-bold text-gray-600">(comp)</span>
 						{/if}
 					</div>
 
@@ -175,13 +221,13 @@
 			<!-- Row 2: Mark Status below Course Name (+ (comp) just below Start Time) -->
 			<div class="flex items-center justify-between gap-2">
 				<span
-					class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-gray-800 {badge.bg} {badge.text}"
+					class="text-[11px] font-extrabold leading-tight {statusDisplay.color}"
 				>
-					{badge.label}
+					{statusDisplay.label}
 				</span>
 
 				{#if slot.startTime && slot.scheduleType === 'AD_HOC'}
-					<span class="shrink-0 text-[10px] font-bold text-amber-800">(comp)</span>
+					<span class="shrink-0 text-[10px] font-bold text-gray-600">(comp)</span>
 				{/if}
 			</div>
 		</div>

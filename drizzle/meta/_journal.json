@@ -15,6 +15,20 @@
       "when": 1795684903422,
       "tag": "0001_red_kat_farrell",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795788949468,
+      "tag": "0002_system_theme_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795805448815,
+      "tag": "0003_plain_background_default",
+      "breakpoints": true
     }
   ]
 }

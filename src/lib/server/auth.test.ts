@@ -68,8 +68,8 @@ function seedUserRow(overrides: Record<string, unknown> = {}) {
 				defaultOdIsPresent: false,
 				compactMode: true,
 				launchOverviewView: 'donut',
-				themeMode: 'light',
-				backgroundStyle: 'gradient',
+				themeMode: 'system',
+				backgroundStyle: 'plain',
 				activeSemesterId: null,
 				...overrides
 			}
@@ -136,7 +136,7 @@ describe('session resolution cache', () => {
 			useCache: false,
 			isSecure: false
 		}))!;
-		expect(initial.themeMode).toBe('light');
+		expect(initial.themeMode).toBe('system');
 
 		updateCachedSessionUser('token-a', cookies, false, {
 			...initial,

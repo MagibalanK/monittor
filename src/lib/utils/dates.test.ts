@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addDaysIso,
+	formatDateDDMM,
+	formatShortDate,
 	getDayOfWeekFromIso,
 	getWeekDays,
 	getWeekStartMonday,
@@ -27,5 +29,11 @@ describe('date utilities', () => {
 		expect(week[0]).toEqual({ day: 'MON', date: '2026-11-30' });
 		expect(week[6]).toEqual({ day: 'SUN', date: '2026-12-06' });
 		expect(addDaysIso('2026-11-30', 1)).toBe('2026-12-01');
+	});
+
+	it('formats DD-MM and DD-MM-YYYY deterministically in UTC', () => {
+		expect(formatDateDDMM('2026-11-28')).toBe('28-11');
+		expect(formatDateDDMM('2026-01-05')).toBe('05-01');
+		expect(formatShortDate('2026-11-28')).toBe('28-11-2026');
 	});
 });

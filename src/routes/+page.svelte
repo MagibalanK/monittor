@@ -2,6 +2,7 @@
 	import { replaceState } from "$app/navigation";
 	import { page } from "$app/stores";
 	import { onMount, untrack } from "svelte";
+	import { ArrowDownToLine, ArrowLeftRight, PlusCircle } from "lucide-svelte";
 	import type { PageData } from "./$types";
 	import {
 		addCompScheduleApi,
@@ -28,6 +29,7 @@
 		semesterSaveKeys,
 	} from "$lib/activities/key";
 	import { describeActivity } from "$lib/activities/describe";
+	import { getJumpSteps } from "$lib/activities/timeline";
 	import ActivityToast from "$lib/components/ActivityToast.svelte";
 	import AttendanceDonut from "$lib/components/AttendanceDonut.svelte";
 	import CourseDetailModal from "$lib/components/CourseDetailModal.svelte";
@@ -40,6 +42,7 @@
 	import TimetableMatrix from "$lib/components/TimetableMatrix.svelte";
 	import TodayClasses from "$lib/components/TodayClasses.svelte";
 	import TopHeader from "$lib/components/TopHeader.svelte";
+	import UndoHistoryModal from "$lib/components/UndoHistoryModal.svelte";
 	import UndoRedoBar from "$lib/components/UndoRedoBar.svelte";
 	import { activityHistory, getLocalDayStartIso } from "$lib/stores/history";
 	import { showActivityToast } from "$lib/stores/activityToast";
@@ -50,7 +53,7 @@
 	} from "$lib/stores/gestureGuide";
 	import { isTouchScreen } from "$lib/stores/inputMode";
 	import { clientPreferences } from "$lib/preferences/client";
-	import { userPreferences } from "$lib/stores/preferences";
+	import { resolvedTheme, userPreferences } from "$lib/stores/preferences";
 	import { enqueueDbSave } from "$lib/stores/saveStatus";
 	import type {
 		AttendanceRecordDTO,
@@ -89,6 +92,7 @@
 	let semesterModalInitialCreate = $state(false);
 	let showCourseFormModal = $state(false);
 	let showImportCoursesModal = $state(false);
+	let showUndoHistoryModal = $state(false);
 	let editingCourse = $state<CourseDTO | null>(null);
 	let selectedDetailCourseId = $state<string | null>(null);
 	let undoingToday = $state(false);
@@ -148,6 +152,7 @@
 				showSemesterModal ||
 				showCourseFormModal ||
 				showImportCoursesModal ||
+				showUndoHistoryModal ||
 				selectedDetailCourse !== null,
 		);
 	});
@@ -182,6 +187,15 @@
 			`Redoing ${describeActivity(activity, activities.load())}`,
 		);
 		activities.stepFromStack("redo");
+	}
+
+	function handleJumpToHistory(targetIndex: number) {
+		if (undoingToday) return;
+		const jump = getJumpSteps($activityHistory.undoStack.length, targetIndex);
+		if (!jump) return;
+		for (let i = 0; i < jump.count; i++) {
+			activities.stepFromStack(jump.direction);
+		}
 	}
 
 	function handleUndoToday() {
@@ -753,9 +767,11 @@
 		canUndo={$activityHistory.undoStack.length > 0}
 		canRedo={$activityHistory.redoStack.length > 0}
 		{undoingToday}
+		isAdmin={data.isAdmin}
 		onUndo={handleUndo}
 		onRedo={handleRedo}
 		onUndoToday={handleUndoToday}
+		onOpenHistory={() => (showUndoHistoryModal = true)}
 		onOpenPreferences={() => (showPreferencesModal = true)}
 		onOpenSemesters={() => {
 			semesterModalInitialCreate = false;
@@ -768,67 +784,333 @@
 		onOpenImportCourses={() => (showImportCoursesModal = true)}
 	/>
 
-	<main class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 space-y-5 pb-6">
-		<TodayClasses
-			{todayIso}
-			todayClasses={view.todayClasses}
-			{activeSemester}
-			hasCourses={view.courses.length > 0}
-			onMark={handleMark}
-			onUnmark={handleUnmark}
-			onReschedule={handleReschedule}
-			onDeleteComp={handleDeleteComp}
-			onOpenCreateSemester={() => {
-				semesterModalInitialCreate = true;
-				showSemesterModal = true;
-			}}
-			onOpenSemesters={() => {
-				semesterModalInitialCreate = false;
-				showSemesterModal = true;
-			}}
-			onOpenCreateCourse={() => {
-				editingCourse = null;
-				showCourseFormModal = true;
-			}}
-			onImportCourses={() => (showImportCoursesModal = true)}
-		/>
+	<main
+		class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex-1 {!activeSemester ||
+		view.courses.length === 0
+			? 'flex flex-col'
+			: 'space-y-5 pb-6'}"
+	>
+		{#if !activeSemester}
+			{@const isDark = $resolvedTheme === "dark"}
+			<div
+				class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
+			>
+				<svg
+					viewBox="0 0 120 100"
+					class="w-28 h-auto select-none pointer-events-none"
+					fill="none"
+					aria-hidden="true"
+				>
+					<defs>
+						<clipPath id="empty-cal-clip">
+							<rect
+								x="22"
+								y="20"
+								width="76"
+								height="68"
+								rx="12"
+							/>
+						</clipPath>
+					</defs>
 
-		<AttendanceDonut
-			courses={view.courses}
-			globalStats={view.globalStats}
-			onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
-		/>
+					<!-- Back tilted sheet for paper depth -->
+					<rect
+						x="22"
+						y="20"
+						width="76"
+						height="68"
+						rx="12"
+						transform="rotate(-6 60 54)"
+						fill={isDark ? "#1b1f2b" : "#F3EDE0"}
+						stroke={isDark ? "#464f69" : "#1f2937"}
+						stroke-width="1.75"
+					/>
 
-		<TimetableMatrix
-			courses={view.courses}
-			{activeSemester}
-			weekMondayIso={view.weekMondayIso}
-			{todayIso}
-			weekColumns={view.weekColumns}
-			timetableSlots={view.timetableSlots}
-			compact={$userPreferences.compactMode}
-			onNavigateWeek={handleNavigateWeek}
-			onMark={handleMark}
-			onUnmark={handleUnmark}
-			onReschedule={handleReschedule}
-			onAddComp={handleAddComp}
-			onDeleteComp={handleDeleteComp}
-			onAddCourse={() => {
-				editingCourse = null;
-				showCourseFormModal = true;
-			}}
-			onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
-		/>
+					<!-- Main calendar sheet + mint header -->
+					<g clip-path="url(#empty-cal-clip)">
+						<rect
+							x="22"
+							y="20"
+							width="76"
+							height="68"
+							fill={isDark ? "#212636" : "#FFFFFF"}
+						/>
+						<rect
+							x="22"
+							y="20"
+							width="76"
+							height="20"
+							fill={isDark ? "#2b5e47" : "#86EFAC"}
+						/>
+						<line
+							x1="22"
+							y1="40"
+							x2="98"
+							y2="40"
+							stroke={isDark ? "#4a5470" : "#1f2937"}
+							stroke-width="1.75"
+						/>
+					</g>
+					<rect
+						x="22"
+						y="20"
+						width="76"
+						height="68"
+						rx="12"
+						fill="none"
+						stroke={isDark ? "#4a5470" : "#1f2937"}
+						stroke-width="1.75"
+					/>
+
+					<!-- Binder rings -->
+					<rect
+						x="39"
+						y="13"
+						width="6"
+						height="13"
+						rx="3"
+						fill={isDark ? "#31384e" : "#FAF6EE"}
+						stroke={isDark ? "#4a5470" : "#1f2937"}
+						stroke-width="1.75"
+					/>
+					<rect
+						x="75"
+						y="13"
+						width="6"
+						height="13"
+						rx="3"
+						fill={isDark ? "#31384e" : "#FAF6EE"}
+						stroke={isDark ? "#4a5470" : "#1f2937"}
+						stroke-width="1.75"
+					/>
+
+					<!-- Empty dashed date slots -->
+					{#each [48, 65] as cellY}
+						{#each [31, 52, 73] as cellX}
+							<rect
+								x={cellX}
+								y={cellY}
+								width="16"
+								height="12"
+								rx="3"
+								fill={isDark ? "#272d40" : "#F8FAFC"}
+								stroke={isDark ? "#464f69" : "#CBD5E1"}
+								stroke-width="1.25"
+								stroke-dasharray="3 2"
+							/>
+						{/each}
+					{/each}
+				</svg>
+
+				<p class="text-sm font-medium text-gray-600">
+					Start by adding your first semester!
+				</p>
+
+				<button
+					type="button"
+					onclick={() => {
+						semesterModalInitialCreate = semesters.length === 0;
+						showSemesterModal = true;
+					}}
+					class="paper-btn mt-1 px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+				>
+					<PlusCircle class="w-4 h-4" /> Add Semester
+				</button>
+			</div>
+		{:else if view.courses.length === 0}
+			{@const isDark = $resolvedTheme === "dark"}
+			<div class="flex justify-end px-0.5">
+				<button
+					type="button"
+					onclick={() => {
+						semesterModalInitialCreate = false;
+						showSemesterModal = true;
+					}}
+					class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-gray-700 hover:text-gray-900 max-w-32.5 sm:max-w-57.5"
+					title="Manage Semesters"
+				>
+					<span class="truncate">
+						{activeSemester.name}
+					</span>
+					<ArrowLeftRight class="w-3.5 h-3.5 shrink-0" />
+				</button>
+			</div>
+
+			<div
+				class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
+			>
+				<svg
+					viewBox="0 0 120 100"
+					class="w-28 h-auto select-none pointer-events-none"
+					fill="none"
+					aria-hidden="true"
+				>
+					<defs>
+						<clipPath id="empty-course-clip">
+							<rect x="24" y="16" width="72" height="72" rx="10" />
+						</clipPath>
+					</defs>
+
+					<!-- Back tilted sheet for paper depth -->
+					<rect
+						x="24"
+						y="16"
+						width="72"
+						height="72"
+						rx="10"
+						transform="rotate(-6 60 52)"
+						fill={isDark ? "#1b1f2b" : "#F3EDE0"}
+						stroke={isDark ? "#464f69" : "#1f2937"}
+						stroke-width="1.75"
+					/>
+
+					<!-- Main notebook/course card + blue spine + yellow bookmark -->
+					<g clip-path="url(#empty-course-clip)">
+						<rect
+							x="24"
+							y="16"
+							width="72"
+							height="72"
+							fill={isDark ? "#212636" : "#FFFFFF"}
+						/>
+						<rect
+							x="24"
+							y="16"
+							width="14"
+							height="72"
+							fill={isDark ? "#2b4c73" : "#93C5FD"}
+						/>
+						<line
+							x1="38"
+							y1="16"
+							x2="38"
+							y2="88"
+							stroke={isDark ? "#4a5470" : "#1f2937"}
+							stroke-width="1.75"
+						/>
+						<path
+							d="M 74 16 L 74 30 L 79 26 L 84 30 L 84 16 Z"
+							fill={isDark ? "#64521d" : "#FDE047"}
+							stroke={isDark ? "#4a5470" : "#1f2937"}
+							stroke-width="1.5"
+							stroke-linejoin="round"
+						/>
+					</g>
+					<rect
+						x="24"
+						y="16"
+						width="72"
+						height="72"
+						rx="10"
+						fill="none"
+						stroke={isDark ? "#4a5470" : "#1f2937"}
+						stroke-width="1.75"
+					/>
+
+					<!-- Empty dashed course list lines -->
+					{#each [41, 55, 69] as rowY}
+						<rect
+							x="46"
+							y={rowY}
+							width="40"
+							height="8"
+							rx="3"
+							fill={isDark ? "#272d40" : "#F8FAFC"}
+							stroke={isDark ? "#464f69" : "#CBD5E1"}
+							stroke-width="1.25"
+							stroke-dasharray="3 2"
+						/>
+					{/each}
+				</svg>
+
+				<p class="text-sm font-medium text-gray-600">
+					Start by adding your courses
+				</p>
+
+				<div
+					class="mt-1 flex flex-wrap items-center justify-center gap-2.5"
+				>
+					<button
+						type="button"
+						onclick={() => (showImportCoursesModal = true)}
+						class="paper-btn px-4 py-2 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+					>
+						<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
+					</button>
+					<button
+						type="button"
+						onclick={() => {
+							editingCourse = null;
+							showCourseFormModal = true;
+						}}
+						class="paper-btn px-4 py-2 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+					>
+						<PlusCircle class="w-4 h-4" /> Add Course Manually
+					</button>
+				</div>
+			</div>
+		{:else}
+			<TodayClasses
+				{todayIso}
+				todayClasses={view.todayClasses}
+				{activeSemester}
+				hasCourses={view.courses.length > 0}
+				onMark={handleMark}
+				onUnmark={handleUnmark}
+				onReschedule={handleReschedule}
+				onDeleteComp={handleDeleteComp}
+				onOpenCreateSemester={() => {
+					semesterModalInitialCreate = true;
+					showSemesterModal = true;
+				}}
+				onOpenSemesters={() => {
+					semesterModalInitialCreate = false;
+					showSemesterModal = true;
+				}}
+				onOpenCreateCourse={() => {
+					editingCourse = null;
+					showCourseFormModal = true;
+				}}
+				onImportCourses={() => (showImportCoursesModal = true)}
+			/>
+
+			<AttendanceDonut
+				courses={view.courses}
+				globalStats={view.globalStats}
+				onSelectCourse={(course) =>
+					(selectedDetailCourseId = course.id)}
+			/>
+
+			<TimetableMatrix
+				courses={view.courses}
+				{activeSemester}
+				weekMondayIso={view.weekMondayIso}
+				{todayIso}
+				weekColumns={view.weekColumns}
+				timetableSlots={view.timetableSlots}
+				compact={$userPreferences.compactMode}
+				onNavigateWeek={handleNavigateWeek}
+				onMark={handleMark}
+				onUnmark={handleUnmark}
+				onReschedule={handleReschedule}
+				onAddComp={handleAddComp}
+				onDeleteComp={handleDeleteComp}
+				onAddCourse={() => {
+					editingCourse = null;
+					showCourseFormModal = true;
+				}}
+				onSelectCourse={(course) =>
+					(selectedDetailCourseId = course.id)}
+			/>
+		{/if}
 	</main>
 
-	<footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-20 mt-auto">
+	<footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-3 mt-auto">
 		<div
-			class="border-t border-dashed border-gray-300 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500"
+			class="border-t border-dashed border-gray-300 pt-4 flex flex-col items-center justify-center gap-1.5 text-center text-xs text-gray-500"
 		>
-			<p class="font-medium text-center sm:text-left">
-				Found bugs or have feedback? Let me know
-			</p>
-			<div class="flex items-center gap-2">
+			<p class="font-medium">Found bugs or have feedback? Let me know</p>
+			<div class="flex items-center justify-center gap-2">
 				<a
 					href="https://github.com/MagibalanK"
 					target="_blank"
@@ -836,7 +1118,9 @@
 					class="font-semibold text-gray-600 opacity-90 hover:opacity-100 hover:text-gray-900 transition-all underline-offset-4 hover:underline"
 					>GitHub</a
 				>
-				<span>●</span>
+				<span
+					>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;</span
+				>
 				<a
 					href="https://www.linkedin.com/in/magibalan/"
 					target="_blank"
@@ -857,7 +1141,25 @@
 	onUndo={handleUndo}
 	onRedo={handleRedo}
 	onUndoToday={handleUndoToday}
+	onOpenHistory={() => (showUndoHistoryModal = true)}
 />
+
+{#if showUndoHistoryModal}
+	<UndoHistoryModal
+		history={$activityHistory}
+		activitiesState={{
+			semesters,
+			activeSemesterId,
+			courses: rawCourses,
+			records,
+		}}
+		{undoingToday}
+		onUndo={handleUndo}
+		onRedo={handleRedo}
+		onJumpTo={handleJumpToHistory}
+		onClose={() => (showUndoHistoryModal = false)}
+	/>
+{/if}
 
 <!-- Always-visible bottom-right DB Sync Status Popup -->
 <SaveStatusPopup />

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ALTER COLUMN "background_style" SET DEFAULT 'plain';

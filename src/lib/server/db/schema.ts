@@ -60,8 +60,8 @@ export const users = pgTable('users', {
 	defaultOdIsPresent: boolean('default_od_is_present').notNull().default(false),
 	compactMode: boolean('compact_mode').notNull().default(true),
 	launchOverviewView: text('launch_overview_view').notNull().default('donut'),
-	themeMode: text('theme_mode').notNull().default('light'),
-	backgroundStyle: text('background_style').notNull().default('gradient'),
+	themeMode: text('theme_mode').notNull().default('system'),
+	backgroundStyle: text('background_style').notNull().default('plain'),
 
 	// Active Semester Context (Spec Section 2.2)
 	activeSemesterId: uuid('active_semester_id').references((): AnyPgColumn => semesters.id, {

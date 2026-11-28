@@ -22,8 +22,8 @@ const { execute, db } = vi.hoisted(() => {
 		defaultOdIsPresent: false,
 		compactMode: true,
 		launchOverviewView: 'donut',
-		themeMode: 'light',
-		backgroundStyle: 'gradient',
+		themeMode: 'system',
+		backgroundStyle: 'plain',
 		activeSemesterId: null,
 		createdAt: new Date('2026-11-26T00:00:00.000Z')
 	};
@@ -121,6 +121,13 @@ describe('generated migration', () => {
 	])('declares the %s column on users with its default', (column, defaultValue) => {
 		expect(sql).toContain(
 			`ALTER TABLE "users" ADD COLUMN "${column}" text DEFAULT '${defaultValue}' NOT NULL;`
+		);
+	});
+
+	it('updates theme_mode and background_style column defaults', () => {
+		expect(sql).toContain(`ALTER TABLE "users" ALTER COLUMN "theme_mode" SET DEFAULT 'system';`);
+		expect(sql).toContain(
+			`ALTER TABLE "users" ALTER COLUMN "background_style" SET DEFAULT 'plain';`
 		);
 	});
 });

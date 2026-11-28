@@ -4,7 +4,7 @@
 	import { cubicOut } from "svelte/easing";
 	import type { CourseIconKey } from "$lib/utils/constants";
 	import { getThemedCourseColor } from "$lib/utils/constants";
-	import { themeMode } from "$lib/stores/preferences";
+	import { resolvedTheme } from "$lib/stores/preferences";
 	import {
 		TIMETABLE_IMPORT_PROMPT,
 		applyImportedCourseNames,
@@ -12,6 +12,7 @@
 		type CourseImportResult,
 	} from "$lib/utils/courseImport";
 	import type { RawCourseDTO } from "$lib/types";
+	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	let {
@@ -131,23 +132,8 @@
 			</button>
 		</div>
 
-		<details
-			class="group rounded-xl border border-gray-300 bg-[#FAF6EE] p-3"
-			open
-		>
-			<summary
-				class="cursor-pointer list-none flex items-center gap-2 text-xs font-extrabold text-gray-900"
-			>
-				How to generate the JSON from your timetable photo:
-				<span
-					class="ml-auto text-[10px] font-bold text-gray-500 group-open:hidden"
-					>Show</span
-				>
-				<span
-					class="ml-auto text-[10px] font-bold text-gray-500 hidden group-open:inline"
-					>Hide</span
-				>
-			</summary>
+		<div class="rounded-xl border border-gray-300 bg-[#FAF6EE] p-3">
+			<p class="text-xs font-extrabold text-gray-900">Instructions:</p>
 
 			<div class="mt-3 space-y-2.5">
 				<ol
@@ -176,7 +162,7 @@
 					<button
 						type="button"
 						onclick={copyPrompt}
-						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#C4B5FD] text-[11px] font-extrabold text-gray-900"
+						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-[11px] font-extrabold text-gray-900"
 					>
 						{#if copied}
 							<Check class="w-3 h-3" /> Copied!
@@ -193,7 +179,7 @@
 					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-300 bg-white text-[11px] leading-relaxed text-gray-700 font-mono resize-y"
 					aria-label="Prompt to copy"></textarea>
 			</div>
-		</details>
+		</div>
 
 		<div>
 			<label
@@ -251,7 +237,10 @@
 				</div>
 				<div class="max-h-52 overflow-y-auto space-y-1.5 p-0.5 pr-1">
 					{#each parsed.result.courses as course, idx (course.id)}
-						{@const draftName = Object.hasOwn(editedNames, course.id)
+						{@const draftName = Object.hasOwn(
+							editedNames,
+							course.id,
+						)
 							? editedNames[course.id]
 							: course.name}
 						{@const isBlank = !draftName.trim()}
@@ -264,7 +253,7 @@
 								class="w-8 h-8 rounded-lg border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
 								style="background-color: {getThemedCourseColor(
 									course.color,
-									$themeMode === 'dark',
+									$resolvedTheme === 'dark',
 								)};"
 							>
 								<CourseIcon
@@ -276,9 +265,15 @@
 								<input
 									type="text"
 									value={draftName}
+									maxlength={60}
 									oninput={(e) => {
-										editedNames[course.id] =
-											e.currentTarget.value;
+										const next = stripLeadingWhitespace(
+											e.currentTarget.value,
+										);
+										if (next !== e.currentTarget.value) {
+											e.currentTarget.value = next;
+										}
+										editedNames[course.id] = next;
 									}}
 									onkeydown={(e) => {
 										if (e.key === "Enter") {
@@ -327,7 +322,9 @@
 			</button>
 			<button
 				type="button"
-				disabled={!resolved || resolved.courses.length === 0 || hasBlankNames}
+				disabled={!resolved ||
+					resolved.courses.length === 0 ||
+					hasBlankNames}
 				onclick={handleImport}
 				class="paper-btn px-4 py-2 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
 			>

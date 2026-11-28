@@ -3,8 +3,6 @@
 	import { cubicOut } from "svelte/easing";
 	import { AlertTriangle, SlidersHorizontal, Trash2, X } from "lucide-svelte";
 	import {
-		DEFAULT_PREFERENCES,
-		clampThreshold,
 		type BackgroundStyle,
 		type OverviewViewMode,
 		type PreferencePatch,
@@ -15,6 +13,12 @@
 		themeMode,
 		userPreferences,
 	} from "$lib/stores/preferences";
+	import {
+		applyGuardedNumericInput,
+		commitNumericDraft,
+		handleGuardedNumericKeyDown,
+		type NumericGuardOptions,
+	} from "$lib/utils/inputGuards";
 	import { portal } from "$lib/utils/portal";
 
 	const DELETE_CONFIRM_PHRASE = "Confirm delete account";
@@ -33,6 +37,27 @@
 	let deleteConfirmText = $state("");
 	let deletingAccount = $state(false);
 	let deleteError = $state<string | null>(null);
+	let thresholdText = $state("");
+
+	const thresholdGuardOptions = $derived<NumericGuardOptions>({
+		min: 1,
+		max: 100,
+		allowDecimal: true,
+		maxDecimals: 2,
+		fallback: $userPreferences.defaultThreshold,
+	});
+
+	$effect(() => {
+		thresholdText = String($userPreferences.defaultThreshold);
+	});
+
+	function commitDefaultThreshold() {
+		const next = commitNumericDraft(thresholdText, thresholdGuardOptions);
+		thresholdText = String(next);
+		if (next !== $userPreferences.defaultThreshold) {
+			updateField("defaultThreshold", next);
+		}
+	}
 
 	function selectLaunchOverview(mode: OverviewViewMode) {
 		updateField("launchOverviewView", mode);
@@ -170,18 +195,43 @@
 							</div>
 							<div class="flex items-center gap-1">
 								<input
-									type="number"
-									min="1"
-									max="100"
-									value={$userPreferences.defaultThreshold}
-									onchange={(e) =>
-										updateField(
-											"defaultThreshold",
-											clampThreshold(
-												Number(e.currentTarget.value) ||
-													DEFAULT_PREFERENCES.defaultThreshold,
-											),
-										)}
+									type="text"
+									inputmode="decimal"
+									aria-label="Default Global Threshold"
+									value={thresholdText}
+									onkeydown={(e) => {
+										if (e.key === "Enter") {
+											e.currentTarget.blur();
+											return;
+										}
+										handleGuardedNumericKeyDown(
+											e,
+											thresholdGuardOptions,
+											(next) => {
+												thresholdText = String(next);
+												if (
+													next !==
+													$userPreferences
+														.defaultThreshold
+												) {
+													updateField(
+														"defaultThreshold",
+														next,
+													);
+												}
+											},
+											1,
+										);
+									}}
+									oninput={(e) => {
+										thresholdText =
+											applyGuardedNumericInput(
+												e.currentTarget,
+												thresholdText,
+												thresholdGuardOptions,
+											);
+									}}
+									onblur={commitDefaultThreshold}
 									class="w-16 px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num font-bold text-right"
 								/>
 								<span class="text-xs font-bold">%</span>
@@ -220,11 +270,6 @@
 							<p class="text-xs font-extrabold text-gray-900">
 								Overview on Launch
 							</p>
-							<p class="text-[11px] text-gray-600 mt-0.5">
-								{$userPreferences.launchOverviewView === "donut"
-									? "Attendance Overview opens in Donut view on launch"
-									: "Attendance Overview opens in Detailed Bars view on launch"}
-							</p>
 						</div>
 						<div
 							class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
@@ -261,26 +306,6 @@
 					Appearance
 				</h3>
 				<div class="space-y-2.5">
-					<label
-						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
-					>
-						<div>
-							<p class="text-xs font-extrabold text-gray-900">
-								Compact Timetable
-							</p>
-						</div>
-						<input
-							type="checkbox"
-							checked={$userPreferences.compactMode}
-							onchange={(e) =>
-								updateField(
-									"compactMode",
-									e.currentTarget.checked,
-								)}
-							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
-						/>
-					</label>
-
 					<div
 						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
 					>
@@ -294,8 +319,18 @@
 						>
 							<button
 								type="button"
-								onclick={() => selectThemeMode("light")}
+								onclick={() => selectThemeMode("system")}
 								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$themeMode ===
+								'system'
+									? 'bg-[#86EFAC] text-gray-900'
+									: 'text-gray-600 hover:bg-gray-50'}"
+							>
+								System
+							</button>
+							<button
+								type="button"
+								onclick={() => selectThemeMode("light")}
+								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$themeMode ===
 								'light'
 									? 'bg-[#86EFAC] text-gray-900'
 									: 'text-gray-600 hover:bg-gray-50'}"
@@ -349,6 +384,25 @@
 							</button>
 						</div>
 					</div>
+					<label
+						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+					>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Compact Timetable
+							</p>
+						</div>
+						<input
+							type="checkbox"
+							checked={$userPreferences.compactMode}
+							onchange={(e) =>
+								updateField(
+									"compactMode",
+									e.currentTarget.checked,
+								)}
+							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+						/>
+					</label>
 				</div>
 			</section>
 
@@ -364,10 +418,6 @@
 					<div>
 						<p class="text-xs font-extrabold text-gray-900">
 							Delete Account
-						</p>
-						<p class="text-[11px] text-gray-600 mt-0.5">
-							Permanently removes your profile and all stored
-							data.
 						</p>
 					</div>
 					<button
@@ -432,22 +482,15 @@
 		>
 			<div class="flex items-start justify-between gap-3">
 				<div class="flex items-start gap-3">
-					<span
-						class="w-9 h-9 rounded-xl bg-[#FFE4E6] border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
-					>
-						<AlertTriangle class="w-4 h-4 text-rose-800" />
-					</span>
 					<div>
 						<h3
 							id="delete-account-title"
 							class="text-base font-extrabold text-gray-900 leading-tight"
 						>
-							Delete your account?
+							Delete your account? 🥺
 						</h3>
 						<p class="text-xs text-gray-600 mt-1.5 leading-relaxed">
-							This permanently removes your profile, semesters,
-							courses, schedules, attendance records, and activity
-							history. <strong>This cannot be undone.</strong>
+							<strong>This action cannot be undone.</strong>
 						</p>
 					</div>
 				</div>
@@ -467,16 +510,17 @@
 					for="delete-account-confirm-input"
 					class="block text-xs font-bold text-gray-700"
 				>
-					Type
+					Type &nbsp;
 					<span class="font-mono-num font-extrabold text-rose-700">
 						{DELETE_CONFIRM_PHRASE}
 					</span>
-					to confirm:
+					&nbsp;to confirm:
 				</label>
 				<input
 					id="delete-account-confirm-input"
 					type="text"
 					bind:value={deleteConfirmText}
+					maxlength={50}
 					placeholder={DELETE_CONFIRM_PHRASE}
 					autocomplete="off"
 					spellcheck={false}

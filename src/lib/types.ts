@@ -7,7 +7,7 @@ import type {
 } from './utils/calculations';
 
 export type OverviewViewMode = 'donut' | 'detailed';
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark';
 export type BackgroundStyle = 'gradient' | 'plain';
 
 export interface AuthUser {

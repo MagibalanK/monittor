@@ -13,12 +13,24 @@
 		X,
 	} from "lucide-svelte";
 	import type { CourseDTO } from "$lib/types";
-	import { themeMode } from "$lib/stores/preferences";
+	import { resolvedTheme } from "$lib/stores/preferences";
 	import { getThemedCourseColor } from "$lib/utils/constants";
-	import type { AttendanceStatus, TimelinePoint } from "$lib/utils/calculations";
+	import type {
+		AttendanceStatus,
+		TimelinePoint,
+	} from "$lib/utils/calculations";
 	import { projectForecast } from "$lib/forecast";
 	import { DAY_LABELS, formatTimeShort } from "$lib/utils/dates";
+	import {
+		applyGuardedNumericInput,
+		commitNumericDraft,
+		handleGuardedNumericKeyDown,
+		stepNumericValue,
+		type NumericGuardOptions,
+	} from "$lib/utils/inputGuards";
 	import CourseIcon from "./CourseIcon.svelte";
+
+	const FORECAST_MAX_CLASSES = 500;
 
 	let {
 		course,
@@ -34,19 +46,28 @@
 
 	let forecastMode = $state(false);
 	let simTotal = $state(0);
+	let simTotalText = $state("0");
 	let simAttended = $state(0);
+	let simAttendedText = $state("0");
 	let includeOd = $state(true);
+	let simThreshold = $state(75);
 
-	// The OD toggle applies only in Forecast Mode; its one effective value is an input.
+	// The OD toggle and threshold slider apply only in Forecast Mode; each effective value is an input.
 	const effectiveIncludeOd = $derived(
 		forecastMode ? includeOd : course.odIsPresent,
+	);
+	const effectiveThreshold = $derived(
+		forecastMode ? simThreshold : course.threshold,
 	);
 
 	$effect(() => {
 		includeOd = course.odIsPresent;
+		simThreshold = course.threshold;
 		forecastMode = false;
 		simTotal = course.stats.totalConducted;
+		simTotalText = String(course.stats.totalConducted);
 		simAttended = course.stats.totalPresent;
+		simAttendedText = String(course.stats.totalPresent);
 	});
 
 	const forecast = $derived(
@@ -56,6 +77,7 @@
 			simTotal: forecastMode ? simTotal : course.stats.totalConducted,
 			simAttended: forecastMode ? simAttended : course.stats.totalPresent,
 			includeOd: effectiveIncludeOd,
+			threshold: effectiveThreshold,
 			excludeWeekends,
 		}),
 	);
@@ -67,7 +89,48 @@
 	const upcomingTotal = $derived(
 		Math.max(0, projectedStats.totalConducted - baseStats.totalConducted),
 	);
+	const maxForecastTotal = $derived(
+		Math.max(FORECAST_MAX_CLASSES, baseStats.totalConducted),
+	);
+	const maxForecastAttended = $derived(
+		Math.min(
+			maxForecastTotal,
+			Math.max(0, simTotal),
+			baseStats.totalPresent + upcomingTotal,
+		),
+	);
+	const attendedGuardOptions = $derived<NumericGuardOptions>({
+		min: 0,
+		max: maxForecastAttended,
+		allowDecimal: false,
+		fallback: 0,
+	});
+	const totalGuardOptions = $derived<NumericGuardOptions>({
+		min: 0,
+		max: maxForecastTotal,
+		allowDecimal: false,
+		fallback: 0,
+	});
 	const combinedPoints = $derived([...baseTimeline, ...forecastPoints]);
+
+	function syncAttendedToBounds(nextTotal: number, odDelta = 0) {
+		const nextBasePresent =
+			course.stats.attended + (includeOd ? course.stats.od : 0);
+		const nextBaseConducted =
+			course.stats.attended + course.stats.absent + course.stats.od;
+		const nextUpcoming = Math.max(0, nextTotal - nextBaseConducted);
+		const nextMaxTotal = Math.max(FORECAST_MAX_CLASSES, nextBaseConducted);
+		const nextMaxAttended = Math.min(
+			nextMaxTotal,
+			Math.max(0, nextTotal),
+			nextBasePresent + nextUpcoming,
+		);
+		simAttended = Math.min(
+			nextMaxAttended,
+			Math.max(0, simAttended + odDelta),
+		);
+		simAttendedText = String(simAttended);
+	}
 
 	const repeatingScheduleSummary = $derived(
 		course.schedules
@@ -158,7 +221,7 @@
 		};
 	});
 
-	const isDark = $derived($themeMode === "dark");
+	const isDark = $derived($resolvedTheme === "dark");
 
 	function pointFill(pt: TimelinePoint): string {
 		if (pt.isForecast) return isDark ? "#C4B5FD" : "#8B5CF6";
@@ -189,8 +252,12 @@
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
+	onkeydown={(e) => {
+		if (e.key === "Escape") onClose();
+	}}
 	role="dialog"
 	aria-modal="true"
+	tabindex="-1"
 >
 	<div
 		bind:this={modalEl}
@@ -211,7 +278,10 @@
 			<div class="flex items-start gap-3 min-w-0 flex-1">
 				<span
 					class="w-11 h-11 rounded-xl border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
-					style="background-color: {getThemedCourseColor(course.color, isDark)};"
+					style="background-color: {getThemedCourseColor(
+						course.color,
+						isDark,
+					)};"
 				>
 					<CourseIcon
 						name={course.iconSvg}
@@ -338,7 +408,9 @@
 
 				<!-- Cumulative Attendance Line Chart -->
 				<div class="space-y-2">
-					<div class="flex items-center justify-between px-0.5 text-xs">
+					<div
+						class="flex items-center justify-between px-0.5 text-xs"
+					>
 						<span class="text-sm font-extrabold text-gray-900">
 							Trend
 						</span>
@@ -358,115 +430,117 @@
 					</div>
 
 					<div class="paper-card-sm p-3.5 bg-white">
+						{#if combinedPoints.length === 0}
+							<div
+								class="h-44 flex items-center justify-center text-xs text-gray-500 border border-dashed border-gray-300 rounded-xl bg-[#FAF6EE]"
+							>
+								Mark classes or toggle Forecast Mode to plot
+								your attendance trajectory.
+							</div>
+						{:else}
+							<svg
+								viewBox="0 0 {W} {H}"
+								class="w-full h-auto overflow-visible"
+							>
+								<!-- Y-Axis Gridlines -->
+								{#each [0, 25, 50, 75, 100] as tick}
+									{@const ty = yPos(tick)}
+									<line
+										x1={PAD_L}
+										y1={ty}
+										x2={W - PAD_R}
+										y2={ty}
+										stroke={isDark ? "#32394D" : "#E5E7EB"}
+										stroke-width="1"
+									/>
+									<text
+										x={PAD_L - 8}
+										y={ty + 3.5}
+										text-anchor="end"
+										class="fill-gray-500 text-[10px] font-mono-num"
+									>
+										{tick}%
+									</text>
+								{/each}
 
-					{#if combinedPoints.length === 0}
-						<div
-							class="h-44 flex items-center justify-center text-xs text-gray-500 border border-dashed border-gray-300 rounded-xl bg-[#FAF6EE]"
-						>
-							Mark classes or toggle Forecast Mode to plot your
-							attendance trajectory.
-						</div>
-					{:else}
-						<svg
-							viewBox="0 0 {W} {H}"
-							class="w-full h-auto overflow-visible"
-						>
-							<!-- Y-Axis Gridlines -->
-							{#each [0, 25, 50, 75, 100] as tick}
-								{@const ty = yPos(tick)}
+								<!-- Threshold Dashed Line -->
 								<line
 									x1={PAD_L}
-									y1={ty}
+									y1={yPos(effectiveThreshold)}
 									x2={W - PAD_R}
-									y2={ty}
-									stroke={isDark ? "#32394D" : "#E5E7EB"}
-									stroke-width="1"
+									y2={yPos(effectiveThreshold)}
+									stroke={isDark ? "#FB7185" : "#EF4444"}
+									stroke-width="1.5"
+									stroke-dasharray="5 4"
 								/>
 								<text
-									x={PAD_L - 8}
-									y={ty + 3.5}
+									x={W - PAD_R}
+									y={yPos(effectiveThreshold) - 5}
 									text-anchor="end"
-									class="fill-gray-500 text-[10px] font-mono-num"
+									class="fill-rose-600 text-[10px] font-bold"
 								>
-									{tick}%
+									Goal {effectiveThreshold}%
 								</text>
-							{/each}
 
-							<!-- Threshold Dashed Line -->
-							<line
-								x1={PAD_L}
-								y1={yPos(course.threshold)}
-								x2={W - PAD_R}
-								y2={yPos(course.threshold)}
-								stroke={isDark ? "#FB7185" : "#EF4444"}
-								stroke-width="1.5"
-								stroke-dasharray="5 4"
-							/>
-							<text
-								x={W - PAD_R}
-								y={yPos(course.threshold) - 5}
-								text-anchor="end"
-								class="fill-rose-600 text-[10px] font-bold"
-							>
-								Goal {course.threshold}%
-							</text>
-
-							<!-- Actual Polyline -->
-							{#if actualPolyline}
-								<polyline
-									fill="none"
-									stroke={isDark ? "#E2E8F0" : "#1F2937"}
-									stroke-width="2.5"
-									stroke-linejoin="round"
-									stroke-linecap="round"
-									points={actualPolyline}
-								/>
-							{/if}
-
-							<!-- Forecast Dashed Polyline -->
-							{#if forecastPolyline}
-								<polyline
-									fill="none"
-									stroke={isDark ? "#C4B5FD" : "#7C3AED"}
-									stroke-width="2.5"
-									stroke-dasharray="6 4"
-									stroke-linejoin="round"
-									stroke-linecap="round"
-									points={forecastPolyline}
-								/>
-							{/if}
-
-							<!-- Interactive Data Points -->
-							{#each combinedPoints as pt, idx}
-								{@const cx = xPos(idx, combinedPoints.length)}
-								{@const cy = yPos(pt.percentage)}
-								<circle
-									{cx}
-									{cy}
-									r={hoveredIdx === idx ? 5.5 : 4}
-									fill={pointFill(pt)}
-									stroke={isDark ? "#1B1F2B" : "#1F2937"}
-									stroke-width="1.5"
-									role="presentation"
-									class="cursor-pointer transition-all"
-									onmouseenter={() => (hoveredIdx = idx)}
-									onmouseleave={() => (hoveredIdx = null)}
-								/>
-
-								<!-- Sparse X-Axis Labels -->
-								{#if combinedPoints.length <= 8 || idx === 0 || idx === combinedPoints.length - 1 || idx % Math.ceil(combinedPoints.length / 6) === 0}
-									<text
-										x={cx}
-										y={H - 8}
-										text-anchor="middle"
-										class="fill-gray-600 text-[9px] font-mono-num"
-									>
-										{pt.label}
-									</text>
+								<!-- Actual Polyline -->
+								{#if actualPolyline}
+									<polyline
+										fill="none"
+										stroke={isDark ? "#E2E8F0" : "#1F2937"}
+										stroke-width="2.5"
+										stroke-linejoin="round"
+										stroke-linecap="round"
+										points={actualPolyline}
+									/>
 								{/if}
-							{/each}
-						</svg>
-					{/if}
+
+								<!-- Forecast Dashed Polyline -->
+								{#if forecastPolyline}
+									<polyline
+										fill="none"
+										stroke={isDark ? "#C4B5FD" : "#7C3AED"}
+										stroke-width="2.5"
+										stroke-dasharray="6 4"
+										stroke-linejoin="round"
+										stroke-linecap="round"
+										points={forecastPolyline}
+									/>
+								{/if}
+
+								<!-- Interactive Data Points -->
+								{#each combinedPoints as pt, idx}
+									{@const cx = xPos(
+										idx,
+										combinedPoints.length,
+									)}
+									{@const cy = yPos(pt.percentage)}
+									<circle
+										{cx}
+										{cy}
+										r={hoveredIdx === idx ? 5.5 : 4}
+										fill={pointFill(pt)}
+										stroke={isDark ? "#1B1F2B" : "#1F2937"}
+										stroke-width="1.5"
+										role="presentation"
+										class="cursor-pointer transition-all"
+										onmouseenter={() => (hoveredIdx = idx)}
+										onmouseleave={() => (hoveredIdx = null)}
+									/>
+
+									<!-- Sparse X-Axis Labels -->
+									{#if combinedPoints.length <= 8 || idx === 0 || idx === combinedPoints.length - 1 || idx % Math.ceil(combinedPoints.length / 6) === 0}
+										<text
+											x={cx}
+											y={H - 8}
+											text-anchor="middle"
+											class="fill-gray-600 text-[9px] font-mono-num"
+										>
+											{pt.label}
+										</text>
+									{/if}
+								{/each}
+							</svg>
+						{/if}
 					</div>
 				</div>
 			</div>
@@ -487,8 +561,15 @@
 							type="button"
 							onclick={() => {
 								includeOd = course.odIsPresent;
-								simTotal = baseStats.totalConducted;
-								simAttended = baseStats.totalPresent;
+								simThreshold = course.threshold;
+								simTotal = course.stats.totalConducted;
+								simTotalText = String(
+									course.stats.totalConducted,
+								);
+								simAttended = course.stats.totalPresent;
+								simAttendedText = String(
+									course.stats.totalPresent,
+								);
 							}}
 							class="text-[11px] font-bold text-gray-600 hover:text-gray-900 inline-flex items-center gap-1"
 						>
@@ -497,160 +578,299 @@
 					</div>
 
 					<div
-						class="paper-card-sm p-4 bg-[#F5F3FF] space-y-4 flex-1 flex flex-col justify-between"
+						class="paper-card-sm p-4 bg-[#FAF6EE] space-y-4 flex-1 flex flex-col justify-between"
 					>
 						<div class="space-y-4">
-
-						<!-- Attended Classes Control -->
-						<div class="space-y-1.5">
-							<label
-								for="forecast-attended"
-								class="block text-xs font-bold text-gray-900"
-								>Attended Classes</label
-							>
-							<div class="flex items-center justify-center gap-2">
-								<button
-									type="button"
-									onclick={() => simAttended--}
-									disabled={simAttended <=
-										baseStats.totalPresent}
-									class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
-									aria-label="Decrease attended classes"
+							<!-- Attended Classes Control -->
+							<div class="space-y-1.5">
+								<label
+									for="forecast-attended"
+									class="block text-xs font-bold text-gray-900"
+									>Attended Classes</label
 								>
-									<ChevronDown
-										class="w-4 h-4 text-gray-900"
+								<div
+									class="flex items-center justify-center gap-2"
+								>
+									<button
+										type="button"
+										onclick={() => {
+											simAttended = stepNumericValue(
+												String(simAttended),
+												-1,
+												attendedGuardOptions,
+											);
+											simAttendedText =
+												String(simAttended);
+										}}
+										disabled={simAttended <= 0}
+										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										aria-label="Decrease attended classes"
+									>
+										<ChevronDown
+											class="w-4 h-4 text-gray-900"
+										/>
+									</button>
+									<input
+										id="forecast-attended"
+										type="text"
+										inputmode="numeric"
+										value={simAttendedText}
+										onkeydown={(e) =>
+											handleGuardedNumericKeyDown(
+												e,
+												attendedGuardOptions,
+												(next) => {
+													simAttended = next;
+													simAttendedText =
+														String(next);
+												},
+											)}
+										oninput={(e) => {
+											const next =
+												applyGuardedNumericInput(
+													e.currentTarget,
+													simAttendedText,
+													attendedGuardOptions,
+												);
+											simAttendedText = next;
+											if (next !== "") {
+												simAttended = Number(next);
+											}
+										}}
+										onblur={() => {
+											const next = commitNumericDraft(
+												simAttendedText,
+												attendedGuardOptions,
+											);
+											simAttended = next;
+											simAttendedText = String(next);
+										}}
+										class="w-16 px-2 py-1 text-center rounded-lg border border-gray-800 bg-white font-mono-num text-sm font-extrabold"
 									/>
-								</button>
-								<input
-									id="forecast-attended"
-									type="number"
-									min={baseStats.totalPresent}
-									max={baseStats.totalPresent + upcomingTotal}
-									bind:value={simAttended}
-									class="w-16 px-2 py-1 text-center rounded-lg border border-gray-800 bg-white font-mono-num text-sm font-extrabold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-								/>
-								<button
-									type="button"
-									onclick={() => simAttended++}
-									disabled={simAttended >=
-										baseStats.totalPresent + upcomingTotal}
-									class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
-									aria-label="Increase attended classes"
-								>
-									<ChevronUp class="w-4 h-4 text-gray-900" />
-								</button>
+									<button
+										type="button"
+										onclick={() => {
+											simAttended = stepNumericValue(
+												String(simAttended),
+												1,
+												attendedGuardOptions,
+											);
+											simAttendedText =
+												String(simAttended);
+										}}
+										disabled={simAttended >=
+											maxForecastAttended}
+										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										aria-label="Increase attended classes"
+									>
+										<ChevronUp
+											class="w-4 h-4 text-gray-900"
+										/>
+									</button>
+								</div>
 							</div>
-						</div>
-						<!-- Total Classes Control -->
-						<div class="space-y-1.5">
-							<label
-								for="forecast-total"
-								class="block text-xs font-bold text-gray-900"
-								>Total Classes</label
-							>
-							<div class="flex items-center justify-center gap-2">
-								<button
-									type="button"
-									onclick={() => simTotal--}
-									disabled={simTotal <=
-										baseStats.totalConducted}
-									class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
-									aria-label="Decrease total classes"
+							<!-- Total Classes Control -->
+							<div class="space-y-1.5">
+								<label
+									for="forecast-total"
+									class="block text-xs font-bold text-gray-900"
+									>Total Classes</label
 								>
-									<ChevronDown
-										class="w-4 h-4 text-gray-900"
+								<div
+									class="flex items-center justify-center gap-2"
+								>
+									<button
+										type="button"
+										onclick={() => {
+											const next = stepNumericValue(
+												String(simTotal),
+												-1,
+												totalGuardOptions,
+											);
+											simTotal = next;
+											simTotalText = String(next);
+											syncAttendedToBounds(next);
+										}}
+										disabled={simTotal <= 0}
+										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										aria-label="Decrease total classes"
+									>
+										<ChevronDown
+											class="w-4 h-4 text-gray-900"
+										/>
+									</button>
+									<input
+										id="forecast-total"
+										type="text"
+										inputmode="numeric"
+										value={simTotalText}
+										onkeydown={(e) =>
+											handleGuardedNumericKeyDown(
+												e,
+												totalGuardOptions,
+												(next) => {
+													simTotal = next;
+													simTotalText = String(next);
+													syncAttendedToBounds(next);
+												},
+											)}
+										oninput={(e) => {
+											const next =
+												applyGuardedNumericInput(
+													e.currentTarget,
+													simTotalText,
+													totalGuardOptions,
+												);
+											simTotalText = next;
+											if (next !== "") {
+												simTotal = Number(next);
+											}
+										}}
+										onblur={() => {
+											const next = commitNumericDraft(
+												simTotalText,
+												totalGuardOptions,
+											);
+											simTotal = next;
+											simTotalText = String(next);
+											syncAttendedToBounds(next);
+										}}
+										class="w-16 px-2 py-1 text-center rounded-lg border border-gray-800 bg-white font-mono-num text-sm font-extrabold"
 									/>
-								</button>
-								<input
-									id="forecast-total"
-									type="number"
-									min={baseStats.totalConducted}
-									max={baseStats.totalConducted + 60}
-									bind:value={simTotal}
-									class="w-16 px-2 py-1 text-center rounded-lg border border-gray-800 bg-white font-mono-num text-sm font-extrabold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-								/>
-								<button
-									type="button"
-									onclick={() => simTotal++}
-									disabled={simTotal >=
-										baseStats.totalConducted + 60}
-									class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
-									aria-label="Increase total classes"
-								>
-									<ChevronUp class="w-4 h-4 text-gray-900" />
-								</button>
+									<button
+										type="button"
+										onclick={() => {
+											const next = stepNumericValue(
+												String(simTotal),
+												1,
+												totalGuardOptions,
+											);
+											simTotal = next;
+											simTotalText = String(next);
+											syncAttendedToBounds(next);
+										}}
+										disabled={simTotal >= maxForecastTotal}
+										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										aria-label="Increase total classes"
+									>
+										<ChevronUp
+											class="w-4 h-4 text-gray-900"
+										/>
+									</button>
+								</div>
 							</div>
-						</div>
 
-						<!-- Include OD Classes Checkbox -->
-						<label
-							class="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-gray-800 cursor-pointer select-none"
-						>
-							<input
-								type="checkbox"
-								bind:checked={includeOd}
-								class="w-4 h-4 accent-violet-600 rounded"
-							/>
-							<span class="text-xs font-bold text-gray-900">
-								Include OD Classes as Present
-							</span>
-						</label>
+							<!-- Target Threshold Slider -->
+							<div class="space-y-1">
+								<div
+									class="flex items-center justify-between gap-2"
+								>
+									<label
+										for="forecast-threshold"
+										class="text-xs font-bold text-gray-900"
+									>
+										Target Threshold
+									</label>
+									<span
+										class="text-xs font-extrabold font-mono-num text-gray-900"
+									>
+										{simThreshold}%
+									</span>
+								</div>
+								<input
+									id="forecast-threshold"
+									type="range"
+									min="1"
+									max="100"
+									step={Number.isInteger(course.threshold)
+										? 1
+										: 0.5}
+									bind:value={simThreshold}
+									class="w-full accent-violet-600 cursor-pointer"
+								/>
+								<div
+									class="flex items-center justify-between text-[10px] font-mono-num text-gray-500"
+								>
+									<span>1%</span>
+									<span>100%</span>
+								</div>
+							</div>
 
-						<!-- Outcome Card -->
-						<div
-							class="p-3 rounded-xl bg-white border-[1.5px] border-gray-800 space-y-1"
-						>
-							<p
-								class="text-[11px] font-bold uppercase text-gray-500"
+							<!-- Include OD Classes Checkbox -->
+							<label
+								class="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-gray-800 cursor-pointer select-none"
 							>
-								Projected Result
-							</p>
-							<p
-								class="text-base font-extrabold text-gray-900 font-mono-num"
-							>
-								{projectedStats.percentage.toFixed(2)}%
-								<span class="text-xs font-normal text-gray-600">
-									({projectedStats.totalPresent} / {projectedStats.totalConducted})
+								<input
+									type="checkbox"
+									bind:checked={includeOd}
+									onchange={() =>
+										syncAttendedToBounds(
+											simTotal,
+											(includeOd ? 1 : -1) *
+												course.stats.od,
+										)}
+									class="w-4 h-4 accent-violet-600 rounded"
+								/>
+								<span class="text-xs font-bold text-gray-900">
+									Include OD Classes as Present
 								</span>
-							</p>
-							<p
-								class="text-xs font-bold {projectedStats.bunks
-									.type === 'bunks_left'
-									? 'text-emerald-700'
-									: 'text-rose-700'}"
+							</label>
+
+							<!-- Outcome Card -->
+							<div
+								class="p-3 rounded-xl bg-white border-[1.5px] border-gray-800 space-y-1"
 							>
-								{#if projectedStats.totalConducted === 0}
-									Add upcoming classes to simulate.
-								{:else if projectedStats.bunks.type === "bunks_left"}
-									{projectedStats.bunks.count} bunk{projectedStats
-										.bunks.count === 1
-										? ""
-										: "s"} left.
-								{:else if projectedStats.bunks.impossible}
-									Cannot reach {course.threshold}% at 100%
-									target.
-								{:else}
-									{projectedStats.bunks.count} class{projectedStats
-										.bunks.count === 1
-										? ""
-										: "es"} to recover.
-								{/if}
+								<p
+									class="text-[11px] font-bold uppercase text-gray-500"
+								>
+									Projected Result
+								</p>
+								<p
+									class="text-base font-extrabold text-gray-900 font-mono-num"
+								>
+									{projectedStats.percentage.toFixed(2)}%
+									<span
+										class="text-xs font-normal text-gray-600"
+									>
+										({projectedStats.totalPresent} / {projectedStats.totalConducted})
+									</span>
+								</p>
+								<p
+									class="text-xs font-bold {projectedStats
+										.bunks.type === 'bunks_left'
+										? 'text-emerald-700'
+										: 'text-rose-700'}"
+								>
+									{#if projectedStats.bunks.type === "bunks_left"}
+										{projectedStats.bunks.count} bunk{projectedStats
+											.bunks.count === 1
+											? ""
+											: "s"} left.
+									{:else if projectedStats.bunks.impossible}
+										Cannot reach {effectiveThreshold}% at 100%
+										target.
+									{:else}
+										{projectedStats.bunks.count} class{projectedStats
+											.bunks.count === 1
+											? ""
+											: "es"} to recover.
+									{/if}
+								</p>
+							</div>
+						</div>
+
+						<!-- Disclaimer -->
+						<div
+							class="flex items-start gap-2 text-[11px] text-gray-700 bg-white border border-gray-300 rounded-xl p-2.5"
+						>
+							<AlertCircle
+								class="w-4 h-4 shrink-0 mt-0.5 text-gray-500"
+							/>
+							<p>
+								Forecast simulation only — doesn't modify actual
+								records
 							</p>
 						</div>
-					</div>
-
-					<!-- Disclaimer -->
-					<div
-						class="flex items-start gap-2 text-[11px] text-violet-950 bg-violet-100 border border-violet-300 rounded-xl p-2.5"
-					>
-						<AlertCircle
-							class="w-4 h-4 shrink-0 mt-0.5 text-violet-700"
-						/>
-						<p>
-							Forecast simulation only — doesn't modify actual
-							records
-						</p>
-					</div>
 					</div>
 				</div>
 			{/if}
@@ -670,7 +890,7 @@
 				onclick={() => (forecastMode = !forecastMode)}
 				class="paper-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold {forecastMode
 					? 'bg-[#E5E7EB] text-gray-900'
-					: 'bg-[#C4B5FD] hover:bg-[#a78bfa] text-gray-900'}"
+					: 'bg-white hover:bg-gray-100 text-gray-900'}"
 			>
 				<TrendingUp class="w-4 h-4" />
 				{forecastMode ? "Close Forecast" : "Forecast"}

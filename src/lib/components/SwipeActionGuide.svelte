@@ -17,7 +17,7 @@
 		activeGestureGuide,
 		dismissGestureGuide,
 	} from "$lib/stores/gestureGuide";
-	import { themeMode } from "$lib/stores/preferences";
+	import { resolvedTheme } from "$lib/stores/preferences";
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import { formatTimeShort } from "$lib/utils/dates";
 	import { portal } from "$lib/utils/portal";
@@ -306,7 +306,7 @@
 											class="w-6 h-6 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
 											style="background-color: {getThemedCourseColor(
 												activeGuide.slot.courseColor,
-												$themeMode === 'dark',
+												$resolvedTheme === 'dark',
 											)};"
 										>
 											<CourseIcon
@@ -340,7 +340,7 @@
 										class="flex items-center justify-between gap-2 relative h-5"
 									>
 										<span
-											class="guide-pill-default inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-gray-800 bg-white text-gray-600 {currentStep ===
+											class="guide-pill-default inline-block text-[11px] font-extrabold text-gray-500 {currentStep ===
 												'up' || currentStep === 'down'
 												? 'guide-pill-fadeout'
 												: ''}"
@@ -349,13 +349,13 @@
 										</span>
 										{#if currentStep === "up"}
 											<span
-												class="guide-pill-result absolute left-0 inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-gray-800 bg-[#86EFAC] text-emerald-950"
+												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-emerald-700"
 											>
 												Present
 											</span>
 										{:else if currentStep === "down"}
 											<span
-												class="guide-pill-result absolute left-0 inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-gray-800 bg-[#FDA4AF] text-rose-950"
+												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-rose-700"
 											>
 												Absent
 											</span>
@@ -430,7 +430,7 @@
 									class="w-4 h-4 rounded border border-gray-800 inline-flex items-center justify-center"
 									style="background-color: {getThemedCourseColor(
 										activeGuide.slot.courseColor,
-										$themeMode === 'dark',
+										$resolvedTheme === 'dark',
 									)};"
 								>
 									<CourseIcon

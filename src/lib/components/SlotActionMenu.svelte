@@ -11,6 +11,7 @@
 	} from "lucide-svelte";
 	import type { CalendarSlotItem } from "$lib/types";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
+	import { isValidIsoDate } from "$lib/utils/dates";
 	import { computeAnchoredPosition, portal } from "$lib/utils/portal";
 
 	let {
@@ -100,7 +101,13 @@
 
 	function submitReschedule(e: SubmitEvent) {
 		e.preventDefault();
-		if (!onReschedule || !rescheduleDate) return;
+		if (
+			!onReschedule ||
+			!isValidIsoDate(rescheduleDate) ||
+			rescheduleDate === slot.date
+		) {
+			return;
+		}
 		const targetSlot = slot;
 		const targetDate = rescheduleDate;
 		onClose();
@@ -234,12 +241,16 @@
 					<input
 						type="date"
 						bind:value={rescheduleDate}
+						min="1970-01-01"
+						max="2100-12-31"
 						required
 						class="w-full px-2 py-1 text-[11px] rounded-lg border border-gray-800 bg-white font-mono-num"
 					/>
 					<button
 						type="submit"
-						class="paper-btn w-full py-1 rounded-lg bg-[#93C5FD] text-[11px] font-extrabold text-gray-900"
+						disabled={!isValidIsoDate(rescheduleDate) ||
+							rescheduleDate === slot.date}
+						class="paper-btn w-full py-1 rounded-lg bg-[#93C5FD] text-[11px] font-extrabold text-gray-900 disabled:opacity-40"
 					>
 						Cancel &amp; Move
 					</button>

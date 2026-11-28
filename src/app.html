@@ -18,19 +18,29 @@
 			var t, bg;
 			if (raw) {
 				var p = JSON.parse(raw);
-				t = p.themeMode === 'dark' ? 'dark' : 'light';
-				bg = p.backgroundStyle === 'plain' ? 'plain' : 'gradient';
+				t =
+					p.themeMode === 'dark' || p.themeMode === 'light' || p.themeMode === 'system'
+						? p.themeMode
+						: 'system';
+				bg = p.backgroundStyle === 'gradient' ? 'gradient' : 'plain';
 				var ov = p.launchOverviewView === 'detailed' ? 'detailed' : 'donut';
 				localStorage.setItem('monittor.theme', t);
 				localStorage.setItem('monittor.bgStyle', bg);
 				localStorage.setItem('monittor.defaultOverviewView', ov);
 			} else {
-				t = localStorage.getItem('monittor.theme');
-				bg = localStorage.getItem('monittor.bgStyle');
+				t = localStorage.getItem('monittor.theme') || 'system';
+				bg = localStorage.getItem('monittor.bgStyle') || 'plain';
 			}
-			if (t === 'dark') {
+			var isDark =
+				t === 'dark' ||
+				(t !== 'light' &&
+					typeof window.matchMedia === 'function' &&
+					window.matchMedia('(prefers-color-scheme: dark)').matches);
+			if (isDark) {
 				document.documentElement.classList.add('dark');
 				document.documentElement.style.colorScheme = 'dark';
+			} else {
+				document.documentElement.style.colorScheme = 'light';
 			}
 			if (bg === 'plain') {
 				document.documentElement.classList.add('plain-bg');

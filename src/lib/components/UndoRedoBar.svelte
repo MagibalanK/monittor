@@ -1,7 +1,8 @@
 <script lang="ts">
 	import {
-		AlertTriangle,
+		ChevronRight,
 		ChevronUp,
+		History,
 		MoreVertical,
 		Redo2,
 		RotateCcw,
@@ -20,6 +21,7 @@
 		onUndo,
 		onRedo,
 		onUndoToday,
+		onOpenHistory,
 	}: {
 		canUndo: boolean;
 		canRedo: boolean;
@@ -28,6 +30,7 @@
 		onUndo: () => void;
 		onRedo: () => void;
 		onUndoToday: () => void;
+		onOpenHistory?: () => void;
 	} = $props();
 
 	let expanded = $state(true);
@@ -44,6 +47,8 @@
 			}
 		}
 	}
+	const menuItemClass =
+		"w-full px-3 py-1.5 rounded-lg text-xs font-extrabold text-gray-800 hover:bg-gray-100 flex items-center gap-2 transition-colors text-left disabled:opacity-50";
 </script>
 
 <svelte:window
@@ -92,35 +97,53 @@
 	}}
 />
 
+{#snippet optionsMenu(positionClass: string)}
+	<div
+		transition:scale={{
+			start: 0.94,
+			duration: 150,
+			opacity: 0,
+			easing: cubicOut,
+		}}
+		class="paper-card-sm absolute {positionClass} left-1/2 -translate-x-1/2 bg-[#FFFDF8] p-1.5 whitespace-nowrap z-50 min-w-44 flex flex-col gap-1"
+		role="menu"
+	>
+		{#if onOpenHistory}
+			<button
+				type="button"
+				onclick={() => {
+					menuOpen = false;
+					onOpenHistory();
+				}}
+				class={menuItemClass}
+				role="menuitem"
+			>
+				<History class="w-3.5 h-3.5 shrink-0" />
+				<span>History</span>
+				<ChevronRight
+					class="w-3.5 h-3.5 shrink-0 text-gray-500 ml-auto"
+				/>
+			</button>
+		{/if}
+		<button
+			type="button"
+			disabled={undoingToday}
+			onclick={() => {
+				menuOpen = false;
+				confirmTodayOpen = true;
+			}}
+			class="paper-btn w-full px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 flex items-center justify-center gap-1.5 disabled:opacity-50"
+			role="menuitem"
+		>
+			<span>Undo today's changes</span>
+		</button>
+	</div>
+{/snippet}
+
 {#if inline}
 	<div bind:this={containerEl} class="relative inline-flex items-center">
 		{#if menuOpen}
-			<div
-				transition:scale={{
-					start: 0.94,
-					duration: 150,
-					opacity: 0,
-					easing: cubicOut,
-				}}
-				class="paper-card-sm absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-[#FFFDF8] p-1 whitespace-nowrap z-50"
-				role="menu"
-			>
-				<button
-					type="button"
-					disabled={undoingToday}
-					onclick={() => {
-						menuOpen = false;
-						confirmTodayOpen = true;
-					}}
-					class="w-full px-3 py-1.5 rounded-lg text-xs font-extrabold text-rose-800 hover:bg-[#FFE4E6] inline-flex items-center gap-2 transition-colors disabled:opacity-50"
-					role="menuitem"
-				>
-					<RotateCcw
-						class="w-3.5 h-3.5 {undoingToday ? 'animate-spin' : ''}"
-					/>
-					<span>Undo today's changes</span>
-				</button>
-			</div>
+			{@render optionsMenu("top-full mt-2")}
 		{/if}
 
 		<div
@@ -169,32 +192,7 @@
 			: 'calc(100% - 24px)'});"
 	>
 		{#if expanded && menuOpen}
-			<div
-				transition:scale={{
-					start: 0.94,
-					duration: 150,
-					opacity: 0,
-					easing: cubicOut,
-				}}
-				class="paper-card-sm absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-[#FFFDF8] p-1 whitespace-nowrap"
-				role="menu"
-			>
-				<button
-					type="button"
-					disabled={undoingToday}
-					onclick={() => {
-						menuOpen = false;
-						confirmTodayOpen = true;
-					}}
-					class="w-full px-3 py-1.5 rounded-lg text-xs font-extrabold text-rose-800 hover:bg-[#FFE4E6] inline-flex items-center gap-2 transition-colors disabled:opacity-50"
-					role="menuitem"
-				>
-					<RotateCcw
-						class="w-3.5 h-3.5 {undoingToday ? 'animate-spin' : ''}"
-					/>
-					<span>Undo today's changes</span>
-				</button>
-			</div>
+			{@render optionsMenu("bottom-full mb-2")}
 		{/if}
 
 		<!-- Peeking toggle arrow tab -->
@@ -282,11 +280,6 @@
 		>
 			<div class="flex items-start justify-between gap-3">
 				<div class="flex items-start gap-3">
-					<span
-						class="w-9 h-9 rounded-xl bg-[#FFE4E6] border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
-					>
-						<AlertTriangle class="w-4 h-4 text-rose-800" />
-					</span>
 					<div>
 						<h3
 							id="undo-today-title"
@@ -295,7 +288,10 @@
 							Undo all of today's changes?
 						</h3>
 						<p class="text-xs text-gray-600 mt-1.5 leading-relaxed">
-							This will revert every change made since 12:00 AM today and clear your undo/redo history. <strong>This cannot be undone.</strong>
+							This will revert every change made since 12:00 AM
+							today and clear your undo/redo history. <strong
+								>This cannot be undone.</strong
+							>
 						</p>
 					</div>
 				</div>

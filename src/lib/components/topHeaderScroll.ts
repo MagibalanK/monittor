@@ -1,29 +1,19 @@
-/** Scroll distance over which the header shrinks from expanded to compact. */
-const PROGRESS_SCROLL_RANGE = 24;
+/** Scroll offset (px) to switch from expanded to compact header. */
+export const COMPACT_ENTER_Y = 36;
 
-/** Threshold at which the header is considered compact (fully scrolled). */
-export const COMPACT_THRESHOLD = PROGRESS_SCROLL_RANGE;
-
-/**
- * Continuous header shrink progress: 0 at the top, 1 once scrolled past the
- * range, and a proportional value in between. Reversible by construction —
- * scrolling back up yields the same progress for the same scroll position.
- * Non-finite input is treated as being at the top.
- */
-export function headerProgress(scrollY: number): number {
-	if (Number.isNaN(scrollY)) return 0;
-	return Math.min(1, Math.max(0, scrollY / PROGRESS_SCROLL_RANGE));
-}
+/** Scroll offset (px) to return from compact to expanded header near top. */
+export const COMPACT_EXIT_Y = 10;
 
 /**
- * Where a stopped scroll should settle: the top for the lower half of the
- * range, the fully compact position for the upper half. Returns null when the
- * scroll is already at either stable end (or outside the range), so no snap
- * is needed. Pure — depends only on scrollY.
+ * Pure scroll-state transition with hysteresis: enters compact mode once
+ * scrolled to or past COMPACT_ENTER_Y and only expands again once scrolled
+ * back above COMPACT_EXIT_Y, preventing slow-scroll flicker around a single
+ * pixel boundary.
  */
-export function snapTarget(scrollY: number): number | null {
-	if (Number.isNaN(scrollY) || scrollY <= 0 || scrollY >= PROGRESS_SCROLL_RANGE) {
-		return null;
+export function nextCompactState(currentlyCompact: boolean, scrollY: number): boolean {
+	if (!Number.isFinite(scrollY) || scrollY < 0) return false;
+	if (currentlyCompact) {
+		return scrollY >= COMPACT_EXIT_Y;
 	}
-	return scrollY < PROGRESS_SCROLL_RANGE / 2 ? 0 : PROGRESS_SCROLL_RANGE;
+	return scrollY >= COMPACT_ENTER_Y;
 }

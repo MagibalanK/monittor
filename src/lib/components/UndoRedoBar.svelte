@@ -5,7 +5,6 @@
 		History,
 		MoreVertical,
 		Redo2,
-		RotateCcw,
 		Undo2,
 		X,
 	} from "lucide-svelte";
@@ -37,6 +36,15 @@
 	let menuOpen = $state(false);
 	let confirmTodayOpen = $state(false);
 	let containerEl = $state<HTMLDivElement | null>(null);
+
+	const hasHistory = $derived(canUndo || canRedo);
+
+	$effect(() => {
+		if (!hasHistory) {
+			menuOpen = false;
+			expanded = true;
+		}
+	});
 
 	function handleWindowClick(e: MouseEvent) {
 		if (!containerEl) return;
@@ -140,7 +148,8 @@
 	</div>
 {/snippet}
 
-{#if inline}
+{#if hasHistory}
+	{#if inline}
 	<div bind:this={containerEl} class="relative inline-flex items-center">
 		{#if menuOpen}
 			{@render optionsMenu("top-full mt-2")}
@@ -251,6 +260,7 @@
 			</button>
 		</div>
 	</div>
+	{/if}
 {/if}
 
 {#if confirmTodayOpen}

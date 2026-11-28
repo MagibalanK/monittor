@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
+	import { cubicOut } from "svelte/easing";
+	import { scale } from "svelte/transition";
 	import {
 		BookPlus,
 		CalendarCheck2,
@@ -169,7 +171,13 @@
 
 			{#if menuOpen}
 				<div
-					class="paper-card absolute right-0 top-[calc(100%+8px)] w-64 p-2 z-50 bg-[#FFFDF8]"
+					transition:scale={{
+						start: 0.94,
+						duration: 150,
+						opacity: 0,
+						easing: cubicOut,
+					}}
+					class="paper-card origin-top-right absolute right-0 top-[calc(100%+8px)] w-64 p-2 z-50 bg-[#FFFDF8]"
 				>
 					<div class="py-1.5 space-y-1">
 						{#if activeSemester}
@@ -279,17 +287,15 @@
 		inset: 0;
 		z-index: -1;
 		pointer-events: none;
-		background-color: rgba(251, 251, 253, 0.88);
-		border-bottom: 1px solid rgba(209, 213, 219, 0.65);
-		backdrop-filter: blur(10px);
-		-webkit-backdrop-filter: blur(10px);
+		background-color: #fbfbfd;
+		border-bottom: 1px solid #d1d5db;
 		opacity: 0;
 		transition: opacity 200ms ease;
 	}
 
 	:global(html.dark) .top-header::before {
-		background-color: rgba(19, 22, 31, 0.88);
-		border-bottom-color: rgba(54, 62, 84, 0.75);
+		background-color: #13161f;
+		border-bottom-color: #363e54;
 	}
 
 	.header-inner {

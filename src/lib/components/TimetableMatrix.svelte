@@ -391,7 +391,7 @@
 		<button
 			type="button"
 			onclick={() => onMark(targetSlot, "ATTENDED")}
-			class="flex items-center justify-center bg-[#86EFAC]/95 hover:bg-[#4ade80] text-emerald-950 font-extrabold leading-none {isCompact
+			class="flex items-center justify-center bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950 font-extrabold leading-none {isCompact
 				? 'text-xs'
 				: 'text-sm'} cursor-pointer"
 			title="Mark Present"
@@ -402,7 +402,7 @@
 		<button
 			type="button"
 			onclick={() => onMark(targetSlot, "ABSENT")}
-			class="flex items-center justify-center bg-[#FDA4AF]/95 hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold leading-none {isCompact
+			class="flex items-center justify-center bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold leading-none {isCompact
 				? 'text-xs'
 				: 'text-sm'} cursor-pointer"
 			title="Mark Absent"
@@ -418,7 +418,7 @@
 						?.parentElement ?? (e.currentTarget as HTMLElement);
 				openCellInteraction(targetKey, [targetSlot], cellWrapper);
 			}}
-			class="flex items-center justify-center bg-[#FFFDF8]/95 hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
+			class="flex items-center justify-center bg-[#FFFDF8] hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
 			title="Other options"
 			aria-label="More options for {courseName}"
 		>
@@ -658,14 +658,14 @@
 									: null}
 								class={compact
 									? `relative rounded-none ${slots.length > 0 ? "bg-white" : "bg-[#FAF8F5]"} min-h-9.5 overflow-hidden flex flex-col`
-									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]/60"} min-h-14.5 overflow-hidden flex flex-col`}
+									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]"} min-h-14.5 overflow-hidden flex flex-col`}
 							>
 								{#if addCompMode}
 									<button
 										type="button"
 										onclick={() =>
 											openCompPrompt(course, col.date)}
-										class="w-full h-full flex-1 flex flex-col items-center justify-center gap-0.5 bg-[#FEFCE8]/90 hover:bg-[#FEF08A] transition-colors p-0.5 cursor-pointer"
+										class="w-full h-full flex-1 flex flex-col items-center justify-center gap-0.5 bg-[#FEFCE8] hover:bg-[#FEF08A] transition-colors p-0.5 cursor-pointer"
 										title="Add compensation class for {course.name} on {formatShortDate(
 											col.date,
 										)}"
@@ -821,8 +821,8 @@
 												: swipeDy < 0}
 											<div
 												class="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold pointer-events-none {isUp
-													? 'bg-[#86EFAC]/95 text-emerald-950'
-													: 'bg-[#FDA4AF]/95 text-rose-950'}"
+													? 'bg-[#86EFAC] text-emerald-950'
+													: 'bg-[#FDA4AF] text-rose-950'}"
 												style="transform: translateY({isUp
 													? (1 - swipeProgress) * 100
 													: -(1 - swipeProgress) *
@@ -998,8 +998,8 @@
 									: swipeDy < 0}
 								<div
 									class="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold pointer-events-none {isUp
-										? 'bg-[#86EFAC]/95 text-emerald-950'
-										: 'bg-[#FDA4AF]/95 text-rose-950'}"
+										? 'bg-[#86EFAC] text-emerald-950'
+										: 'bg-[#FDA4AF] text-rose-950'}"
 									style="transform: translateY({isUp
 										? (1 - swipeProgress) * 100
 										: -(1 - swipeProgress) *

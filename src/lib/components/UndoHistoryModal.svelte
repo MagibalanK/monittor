@@ -110,10 +110,10 @@
 							aria-current={isCurrent ? "step" : undefined}
 							onclick={() => onJumpTo(entry.index)}
 							class="flex-1 min-w-0 text-left px-3 py-2 rounded-xl border transition-colors disabled:cursor-default {isRedoable
-								? 'bg-[#FAF6EE]/60 hover:bg-[#FAF6EE] border-dashed border-gray-300 text-gray-500 opacity-50'
+								? 'bg-[#FAF6EE] hover:bg-white border-dashed border-gray-300 text-gray-500'
 								: 'bg-[#FAF6EE] enabled:hover:bg-white border-gray-300 text-gray-900'}"
 						>
-							<span class="block text-xs font-bold leading-snug break-words">
+							<span class="block text-xs font-bold leading-snug break-words {isRedoable ? 'opacity-55' : ''}">
 								{entry.label}
 							</span>
 						</button>

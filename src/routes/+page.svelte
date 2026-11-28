@@ -191,7 +191,10 @@
 
 	function handleJumpToHistory(targetIndex: number) {
 		if (undoingToday) return;
-		const jump = getJumpSteps($activityHistory.undoStack.length, targetIndex);
+		const jump = getJumpSteps(
+			$activityHistory.undoStack.length,
+			targetIndex,
+		);
 		if (!jump) return;
 		for (let i = 0; i < jump.count; i++) {
 			activities.stepFromStack(jump.direction);
@@ -947,7 +950,13 @@
 				>
 					<defs>
 						<clipPath id="empty-course-clip">
-							<rect x="24" y="16" width="72" height="72" rx="10" />
+							<rect
+								x="24"
+								y="16"
+								width="72"
+								height="72"
+								rx="10"
+							/>
 						</clipPath>
 					</defs>
 
@@ -1024,7 +1033,7 @@
 				</svg>
 
 				<p class="text-sm font-medium text-gray-600">
-					Start by adding your courses
+					Now lets add your courses
 				</p>
 
 				<div

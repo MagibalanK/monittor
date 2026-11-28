@@ -172,7 +172,7 @@
 
 		{#if !data.googleConfigured || !data.dauthConfigured}
 			<div
-				class="paper-card-sm bg-[#FFFDF8]/90 p-4 text-[11px] text-gray-600 space-y-1.5"
+				class="paper-card-sm bg-[#FFFDF8] p-4 text-[11px] text-gray-600 space-y-1.5"
 			>
 				<p class="font-bold text-gray-800">
 					OAuth Callback URLs for Setup:

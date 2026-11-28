@@ -285,7 +285,7 @@
 									aria-invalid={isBlank}
 									class="w-full pl-2 pr-7 py-1 rounded-lg border text-xs font-extrabold text-gray-900 focus:outline-none focus:ring-2 transition-colors {isBlank
 										? 'border-rose-700 bg-white focus:ring-rose-500/20'
-										: 'border-gray-300 bg-[#FAF6EE]/70 hover:border-gray-800 focus:ring-gray-800/20'}"
+										: 'border-gray-300 bg-[#FAF6EE] hover:border-gray-800 focus:ring-gray-800/20'}"
 								/>
 								<Pencil
 									class="w-3 h-3 text-gray-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"

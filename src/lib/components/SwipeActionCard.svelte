@@ -240,7 +240,7 @@
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ATTENDED')}
-					class="flex items-center justify-center bg-[#86EFAC]/95 hover:bg-[#4ade80] text-emerald-950 font-extrabold text-sm leading-none cursor-pointer"
+					class="flex items-center justify-center bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950 font-extrabold text-sm leading-none cursor-pointer"
 					title="Mark Present"
 					aria-label="Mark {slot.courseName} Present"
 				>
@@ -249,7 +249,7 @@
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ABSENT')}
-					class="flex items-center justify-center bg-[#FDA4AF]/95 hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold text-sm leading-none cursor-pointer"
+					class="flex items-center justify-center bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold text-sm leading-none cursor-pointer"
 					title="Mark Absent"
 					aria-label="Mark {slot.courseName} Absent"
 				>
@@ -258,7 +258,7 @@
 				<button
 					type="button"
 					onclick={() => (menuOpen = true)}
-					class="flex items-center justify-center bg-[#FFFDF8]/95 hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
+					class="flex items-center justify-center bg-[#FFFDF8] hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
 					title="Other options"
 					aria-label="More options for {slot.courseName}"
 				>

@@ -33,27 +33,43 @@
 	}
 }
 
-.paper-card {
-	background-color: rgba(255, 255, 255, 0.94);
-	border: 1.5px solid #1f2937;
-	border-radius: 1rem;
-}
+@layer components {
+	.paper-card {
+		background-color: #ffffff;
+		border: 1.5px solid #1f2937;
+		border-radius: 1rem;
+	}
 
-.paper-card-sm {
-	background-color: rgba(255, 255, 255, 0.96);
-	border: 1.5px solid #1f2937;
-	border-radius: 0.75rem;
-}
+	.paper-card-sm {
+		background-color: #ffffff;
+		border: 1.5px solid #1f2937;
+		border-radius: 0.75rem;
+	}
 
-.paper-btn {
-	border: 1.5px solid #1f2937;
-	transition:
-		background-color 120ms ease,
-		opacity 120ms ease;
-}
+	.paper-btn {
+		border: 1.5px solid #1f2937;
+		transition:
+			background-color 120ms ease,
+			opacity 120ms ease;
+	}
 
-.paper-btn:active:not(:disabled) {
-	opacity: 0.85;
+	.paper-btn:active:not(:disabled) {
+		opacity: 0.85;
+	}
+
+	html.dark .paper-card {
+		background-color: #1b1f2b;
+		border-color: #464f69;
+	}
+
+	html.dark .paper-card-sm {
+		background-color: #202533;
+		border-color: #464f69;
+	}
+
+	html.dark .paper-btn {
+		border-color: #4a5470;
+	}
 }
 
 /* Subtle pastel paper gradient matching reference UI */
@@ -111,20 +127,6 @@ html.plain-bg .paper-grid-bg {
 html.dark.plain-bg .paper-grid-bg {
 	background-color: #13161f;
 	background-image: none;
-}
-
-html.dark .paper-card {
-	background-color: rgba(27, 31, 43, 0.95);
-	border-color: #464f69;
-}
-
-html.dark .paper-card-sm {
-	background-color: rgba(32, 37, 51, 0.96);
-	border-color: #464f69;
-}
-
-html.dark .paper-btn {
-	border-color: #4a5470;
 }
 
 html.dark .striped-cancelled {
@@ -258,11 +260,9 @@ html.dark .ring-offset-1 {
 }
 
 /* Neutral surfaces & backdrops */
-html.dark .bg-white {
-	background-color: #212636;
-}
+html.dark .bg-white,
 html.dark .bg-white\/80 {
-	background-color: rgba(33, 38, 54, 0.85);
+	background-color: #212636;
 }
 html.dark .hover\:bg-white:hover {
 	background-color: #293044;
@@ -297,23 +297,15 @@ html.dark .bg-gray-900\/70 {
 }
 
 /* Cream / Paper neutral surfaces */
-html.dark .bg-\[\#FFFDF8\] {
+html.dark .bg-\[\#FFFDF8\],
+html.dark .bg-\[\#FFFDF8\]\/90,
+html.dark .bg-\[\#FFFDF8\]\/95 {
 	background-color: #1d2230;
 }
-html.dark .bg-\[\#FFFDF8\]\/90 {
-	background-color: rgba(29, 34, 48, 0.92);
-}
-html.dark .bg-\[\#FFFDF8\]\/95 {
-	background-color: rgba(35, 41, 58, 0.96);
-}
-html.dark .bg-\[\#FAF6EE\] {
-	background-color: #242a3b;
-}
-html.dark .bg-\[\#FAF6EE\]\/70 {
-	background-color: rgba(36, 42, 59, 0.78);
-}
+html.dark .bg-\[\#FAF6EE\],
+html.dark .bg-\[\#FAF6EE\]\/70,
 html.dark .bg-\[\#FAF6EE\]\/60 {
-	background-color: rgba(36, 42, 59, 0.62);
+	background-color: #242a3b;
 }
 html.dark .bg-\[\#FAF8F5\] {
 	background-color: #1a1f2c;
@@ -330,11 +322,9 @@ html.dark .hover\:bg-\[\#FFFBEB\]:hover {
 
 /* Dark Pastel Accent & Status Colors */
 /* Mint / Present */
-html.dark .bg-\[\#86EFAC\] {
-	background-color: #2b5e47;
-}
+html.dark .bg-\[\#86EFAC\],
 html.dark .bg-\[\#86EFAC\]\/95 {
-	background-color: rgba(43, 94, 71, 0.95);
+	background-color: #2b5e47;
 }
 html.dark .hover\:bg-\[\#4ade80\]:hover {
 	background-color: #367358;
@@ -351,11 +341,9 @@ html.dark .hover\:bg-\[\#d9ffe8\]:hover {
 }
 
 /* Peach Coral / Absent */
-html.dark .bg-\[\#FDA4AF\] {
-	background-color: #6d3342;
-}
+html.dark .bg-\[\#FDA4AF\],
 html.dark .bg-\[\#FDA4AF\]\/95 {
-	background-color: rgba(109, 51, 66, 0.95);
+	background-color: #6d3342;
 }
 html.dark .hover\:bg-\[\#fb7185\]:hover {
 	background-color: #823d4f;
@@ -394,7 +382,7 @@ html.dark .bg-\[\#FEF3C7\] {
 	background-color: #3c3319;
 }
 html.dark .bg-\[\#FEFCE8\]\/90 {
-	background-color: rgba(54, 46, 25, 0.9);
+	background-color: #362e19;
 }
 html.dark .hover\:bg-\[\#FEFCE8\]:hover {
 	background-color: #38301a;

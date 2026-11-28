@@ -109,7 +109,7 @@
 						</button>
 					{:else}
 						<div
-							class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 border border-gray-800 text-[11px] font-semibold text-gray-700"
+							class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-gray-800 text-[11px] font-semibold text-gray-700"
 						>
 							<Hand class="w-3 h-3" />
 							<span>Swipe • ↑ Present ↓ Absent •</span>

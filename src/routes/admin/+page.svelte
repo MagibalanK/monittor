@@ -119,7 +119,7 @@
 </svelte:head>
 
 <div class="min-h-screen paper-grid-bg text-gray-900 flex flex-col">
-	<header class="border-b border-gray-300 bg-[#FFFDF8]/90 backdrop-blur-sm sticky top-0 z-30">
+	<header class="border-b border-gray-300 bg-[#FFFDF8] sticky top-0 z-30">
 		<div class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
 			<div class="flex items-center gap-3 min-w-0">
 				<a
@@ -462,11 +462,11 @@
 						<div class="space-y-1.5 max-h-[30rem] overflow-y-auto pr-1">
 							{#each filteredActivities as entry (entry.id)}
 								<div
-									class="p-2.5 rounded-xl border text-xs space-y-1 {entry.undone
-										? 'bg-[#FAF6EE]/60 border-dashed border-gray-300 text-gray-500 opacity-55'
-										: 'bg-[#FAF6EE] border-gray-300 text-gray-900'}"
+									class="p-2.5 rounded-xl border text-xs space-y-1 bg-[#FAF6EE] {entry.undone
+										? 'border-dashed border-gray-300 text-gray-500'
+										: 'border-gray-300 text-gray-900'}"
 								>
-									<div class="flex items-start justify-between gap-2">
+									<div class="flex items-start justify-between gap-2 {entry.undone ? 'opacity-60' : ''}">
 										<p class="font-bold leading-snug break-words">
 											{entry.description}
 										</p>

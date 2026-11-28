@@ -134,12 +134,12 @@ export function buildOfflineHtml(): string {
 <body>
 	<main class="card">
 		<div class="badge" aria-hidden="true">
-			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 				<path d="M8 2v4" />
 				<path d="M16 2v4" />
-				<rect width="18" height="18" x="3" y="4" rx="2" />
+				<path d="M21 14V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8" />
 				<path d="M3 10h18" />
-				<path d="m9 16 2 2 4-4" />
+				<path d="m16 20 2 2 4-4" />
 			</svg>
 		</div>
 		<h1>You're offline</h1>

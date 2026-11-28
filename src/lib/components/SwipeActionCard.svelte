@@ -186,7 +186,7 @@
 		style={$isDesktopHover
 			? undefined
 			: `transform: translate3d(0, ${dragY}px, 0); touch-action: pan-x; will-change: transform; transition: ${isDragging ? 'background-color 150ms ease' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease'};`}
-		class="paper-card-sm relative overflow-hidden group {compact ? 'px-2.5 py-2' : 'p-3'} {slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-white'} {$isDesktopHover ? 'transition-colors' : 'cursor-pointer hover:bg-[#FFFBEB]'}"
+		class="paper-card-sm relative overflow-hidden group {compact ? 'px-2.5 py-2' : 'p-3'} {slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-white'} {$isDesktopHover ? 'transition-colors' : 'cursor-pointer hover:bg-[#FFFBEB]'} {menuOpen ? 'ring-2 ring-gray-900 ring-offset-1' : ''}"
 	>
 		<div class="space-y-1.5 min-w-0">
 			<!-- Row 1: Course Icon + Course Name + Start Time (or inline (comp) if no time) -->

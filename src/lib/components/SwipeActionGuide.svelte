@@ -393,12 +393,12 @@
 											<X class="w-2.5 h-2.5" /> Absent
 										</span>
 										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#FEF08A] border border-gray-800 text-[9px] font-extrabold text-amber-950"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
 										>
 											<ShieldCheck class="w-2.5 h-2.5" /> OD
 										</span>
 										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#DBEAFE] border border-gray-800 text-[9px] font-extrabold text-blue-950"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
 										>
 											<CalendarClock
 												class="w-2.5 h-2.5"
@@ -489,21 +489,21 @@
 											class="guide-menu-pop paper-card-sm bg-[#FFFDF8] px-2.5 py-2 flex items-center gap-1.5 shadow-sm whitespace-nowrap"
 										>
 											<span
-												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#FEF08A] border border-gray-800 text-[9px] font-extrabold text-amber-950"
+												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
 											>
 												<ShieldCheck
 													class="w-2.5 h-2.5"
 												/> On Duty
 											</span>
 											<span
-												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#DBEAFE] border border-gray-800 text-[9px] font-extrabold text-blue-950"
+												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
 											>
 												<CalendarClock
 													class="w-2.5 h-2.5"
 												/> Reschedule
 											</span>
 											<span
-												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-700"
+												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
 											>
 												<Eraser class="w-2.5 h-2.5" /> Clear
 											</span>

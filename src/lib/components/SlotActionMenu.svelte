@@ -6,6 +6,7 @@
 		Check,
 		Eraser,
 		Sparkles,
+		Sprout,
 		Trash2,
 		X,
 	} from "lucide-svelte";
@@ -185,9 +186,9 @@
 			style="--stagger: {staggerOf(2)};"
 			class="{pos.placedAbove
 				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-[#FDE047] hover:bg-[#facc15] text-xs font-extrabold text-amber-950"
+				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
 		>
-			<Sparkles class="w-3.5 h-3.5 shrink-0" />
+			<Sprout class="w-3.5 h-3.5 shrink-0" />
 			<span>OD</span>
 		</button>
 
@@ -197,7 +198,7 @@
 			style="--stagger: {staggerOf(3)};"
 			class="{pos.placedAbove
 				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-gray-200 hover:bg-gray-300 text-xs font-extrabold text-gray-800"
+				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
 		>
 			<Ban class="w-3.5 h-3.5 shrink-0" />
 			<span>Cancelled</span>
@@ -210,7 +211,7 @@
 				style="--stagger: {staggerOf(unmarkIdx)};"
 				class="{pos.placedAbove
 					? 'menu-item-anim-up'
-					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-800"
+					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
 			>
 				<Eraser class="w-3.5 h-3.5 shrink-0" />
 				<span>Unmark</span>
@@ -227,7 +228,7 @@
 				style="--stagger: {staggerOf(extraIdx)};"
 				class="{pos.placedAbove
 					? 'menu-item-anim-up'
-					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-[#DBEAFE] hover:bg-[#bfdbfe] text-xs font-extrabold text-blue-950"
+					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
 			>
 				<CalendarArrowUp class="w-3.5 h-3.5 shrink-0" />
 				<span>Reschedule</span>
@@ -250,7 +251,7 @@
 						type="submit"
 						disabled={!isValidIsoDate(rescheduleDate) ||
 							rescheduleDate === slot.date}
-						class="paper-btn w-full py-1 rounded-lg bg-[#93C5FD] text-[11px] font-extrabold text-gray-900 disabled:opacity-40"
+						class="paper-btn w-full py-1 rounded-lg bg-white hover:bg-gray-100 text-[11px] font-extrabold text-gray-900 disabled:opacity-40"
 					>
 						Cancel &amp; Move
 					</button>
@@ -265,7 +266,7 @@
 				style="--stagger: {staggerOf(extraIdx)};"
 				class="{pos.placedAbove
 					? 'menu-item-anim-up'
-					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-[#FFE4E6] hover:bg-[#fecdd3] text-xs font-extrabold text-rose-900"
+					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
 			>
 				<Trash2 class="w-3.5 h-3.5 shrink-0" />
 				<span>Delete</span>

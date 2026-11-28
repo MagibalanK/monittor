@@ -87,6 +87,7 @@
 	let multiCellWidth = $state(96);
 	let multiArmed = $state(false);
 	let singleSlotPopup = $state<{
+		key: string;
 		slot: CalendarSlotItem;
 		anchorEl: HTMLElement;
 	} | null>(null);
@@ -232,7 +233,7 @@
 			if (!key.startsWith("multi:")) {
 				multiCellState = null;
 			}
-			singleSlotPopup = { slot: slots[0], anchorEl };
+			singleSlotPopup = { key, slot: slots[0], anchorEl };
 		} else if (slots.length > 1) {
 			singleSlotPopup = null;
 			multiCellState =
@@ -642,6 +643,9 @@
 							{@const hasAdHoc = slots.some(
 								(s) => s.scheduleType === "AD_HOC",
 							)}
+							{@const isCellHighlighted =
+								singleSlotPopup?.key === cellKey ||
+								multiCellState?.key === cellKey}
 							<div
 								data-guide-timetable-cell={firstGuideCell?.key ===
 								cellKey
@@ -656,9 +660,11 @@
 												firstGuideCell.isMultiCell,
 										}
 									: null}
-								class={compact
+								class="{compact
 									? `relative rounded-none ${slots.length > 0 ? "bg-white" : "bg-[#FAF8F5]"} min-h-9.5 overflow-hidden flex flex-col`
-									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]"} min-h-14.5 overflow-hidden flex flex-col`}
+									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]"} min-h-14.5 overflow-hidden flex flex-col`} {isCellHighlighted
+									? 'ring-2 ring-gray-900 ring-offset-1 z-10'
+									: ''}"
 							>
 								{#if addCompMode}
 									<button
@@ -927,7 +933,10 @@
 			{#each multiCellSlots as slot (`${slot.scheduleId}:${slot.date}`)}
 				{@const mKey = `multi:${slot.scheduleId}:${slot.date}`}
 				<div
-					class="relative h-12 rounded-xl border-[1.5px] border-gray-800 overflow-hidden flex flex-col"
+					class="relative h-12 rounded-xl border-[1.5px] border-gray-800 overflow-hidden flex flex-col {singleSlotPopup?.key ===
+					mKey
+						? 'ring-2 ring-gray-900 ring-offset-1'
+						: ''}"
 				>
 					{#if $isDesktopHover}
 						<div

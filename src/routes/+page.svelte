@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { replaceState } from "$app/navigation";
+	import { invalidateAll, replaceState } from "$app/navigation";
 	import { page } from "$app/stores";
 	import { onMount, untrack } from "svelte";
 	import { ArrowDownToLine, ArrowLeftRight, PlusCircle } from "lucide-svelte";
@@ -34,8 +34,10 @@
 	import AttendanceDonut from "$lib/components/AttendanceDonut.svelte";
 	import CourseDetailModal from "$lib/components/CourseDetailModal.svelte";
 	import CourseFormModal from "$lib/components/CourseFormModal.svelte";
+	import DashboardSkeleton from "$lib/components/DashboardSkeleton.svelte";
 	import ImportCoursesModal from "$lib/components/ImportCoursesModal.svelte";
 	import PreferencesModal from "$lib/components/PreferencesModal.svelte";
+	import PwaInstallBanner from "$lib/components/PwaInstallBanner.svelte";
 	import SaveStatusPopup from "$lib/components/SaveStatusPopup.svelte";
 	import SemesterModal from "$lib/components/SemesterModal.svelte";
 	import SwipeActionGuide from "$lib/components/SwipeActionGuide.svelte";
@@ -53,12 +55,14 @@
 	} from "$lib/stores/gestureGuide";
 	import { isTouchScreen } from "$lib/stores/inputMode";
 	import { clientPreferences } from "$lib/preferences/client";
+	import { syncDashboardPwaState } from "$lib/pwa/installPromptStore";
 	import { resolvedTheme, userPreferences } from "$lib/stores/preferences";
 	import { enqueueDbSave } from "$lib/stores/saveStatus";
 	import type {
 		AttendanceRecordDTO,
 		CalendarSlotItem,
 		CourseDTO,
+		DashboardPayload,
 		RawCourseDTO,
 		ScheduleSlotDTO,
 		SemesterDTO,
@@ -71,21 +75,19 @@
 	let { data }: { data: PageData } = $props();
 
 	const userId = untrack(() => data.user.id);
-	const initialSemId = untrack(() => data.dashboard.activeSemesterId);
-	const initialRawCourses = untrack(() => data.dashboard.rawCourses);
-	const initialRecords = untrack(() => data.dashboard.records);
 
-	// Instant local state initialized from SSR PageData; the client adapter owns the canonical copy.
-	let semesters = $state<SemesterDTO[]>(
-		untrack(() => data.dashboard.semesters),
-	);
-	let activeSemesterId = $state<string | null>(initialSemId);
-	let rawCourses = $state<RawCourseDTO[]>(initialRawCourses);
-	let records = $state<AttendanceRecordDTO[]>(initialRecords);
+	// Local state initialized immediately with date defaults, then hydrated as the streamed dashboard settles.
+	let dashboardReady = $state(false);
+	let dashboardError = $state<string | null>(null);
+	let semesters = $state<SemesterDTO[]>([]);
+	let activeSemesterId = $state<string | null>(null);
+	let rawCourses = $state<RawCourseDTO[]>([]);
+	let records = $state<AttendanceRecordDTO[]>([]);
+	let todayIso = $state<string>(untrack(() => data.initialTodayIso));
 	let weekAnchorIso = $state<string>(
-		untrack(() => data.dashboard.weekMondayIso),
+		untrack(() => data.initialWeekMondayIso),
 	);
-	const todayIso = $derived(data.dashboard.todayIso);
+	let appliedDashboardPromise: Promise<DashboardPayload> | null = null;
 
 	let showPreferencesModal = $state(false);
 	let showSemesterModal = $state(false);
@@ -100,10 +102,10 @@
 	const activities = createClientActivitiesAdapter({
 		userId,
 		initialState: {
-			semesters: untrack(() => data.dashboard.semesters),
-			activeSemesterId: initialSemId,
-			courses: initialRawCourses,
-			records: initialRecords,
+			semesters: [],
+			activeSemesterId: null,
+			courses: [],
+			records: [],
 		},
 		onCommit: (next) => {
 			const semesterChanged = activeSemesterId !== next.activeSemesterId;
@@ -112,12 +114,61 @@
 			activeSemesterId = next.activeSemesterId;
 			rawCourses = next.courses;
 			records = next.records;
-			if (semesterChanged)
+			if (semesterChanged && dashboardReady)
 				void prepareSemesterData(next.activeSemesterId);
 		},
 	});
 
-	onMount(() => activities.initSession());
+	function applyDashboardPayload(payload: DashboardPayload) {
+		todayIso = payload.todayIso;
+		weekAnchorIso = payload.weekMondayIso;
+		activities.hydrate({
+			semesters: payload.semesters,
+			activeSemesterId: payload.activeSemesterId,
+			courses: payload.rawCourses,
+			records: payload.records,
+		});
+		dashboardReady = true;
+	}
+
+	async function handleRetryDashboard() {
+		dashboardError = null;
+		dashboardReady = false;
+		appliedDashboardPromise = null;
+		await invalidateAll();
+	}
+
+	$effect(() => {
+		const pending = Promise.resolve(data.dashboard);
+		if (appliedDashboardPromise === data.dashboard) return;
+
+		let cancelled = false;
+		dashboardError = null;
+
+		pending.then(
+			(payload) => {
+				if (cancelled) return;
+				appliedDashboardPromise = data.dashboard;
+				applyDashboardPayload(payload);
+			},
+			(err) => {
+				if (cancelled) return;
+				dashboardError =
+					err instanceof Error
+						? err.message
+						: "Failed to load your dashboard.";
+			},
+		);
+
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	onMount(() => {
+		activities.initSession();
+		void syncDashboardPwaState();
+	});
 
 	const activeSemester = $derived(
 		semesters.find((s) => s.id === activeSemesterId) ?? null,
@@ -767,8 +818,8 @@
 	<TopHeader
 		user={data.user}
 		{activeSemester}
-		canUndo={$activityHistory.undoStack.length > 0}
-		canRedo={$activityHistory.redoStack.length > 0}
+		canUndo={dashboardReady && $activityHistory.undoStack.length > 0}
+		canRedo={dashboardReady && $activityHistory.redoStack.length > 0}
 		{undoingToday}
 		isAdmin={data.isAdmin}
 		onUndo={handleUndo}
@@ -777,23 +828,48 @@
 		onOpenHistory={() => (showUndoHistoryModal = true)}
 		onOpenPreferences={() => (showPreferencesModal = true)}
 		onOpenSemesters={() => {
+			if (!dashboardReady) return;
 			semesterModalInitialCreate = false;
 			showSemesterModal = true;
 		}}
 		onOpenNewCourse={() => {
+			if (!dashboardReady) return;
 			editingCourse = null;
 			showCourseFormModal = true;
 		}}
-		onOpenImportCourses={() => (showImportCoursesModal = true)}
+		onOpenImportCourses={() => {
+			if (!dashboardReady) return;
+			showImportCoursesModal = true;
+		}}
 	/>
 
 	<main
-		class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex-1 {!activeSemester ||
-		view.courses.length === 0
+		class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex-1 {dashboardReady &&
+		(!activeSemester || view.courses.length === 0)
 			? 'flex flex-col'
 			: 'space-y-5 pb-6'}"
 	>
-		{#if !activeSemester}
+		<PwaInstallBanner />
+
+		{#if dashboardError}
+			<div class="paper-card p-6 text-center space-y-3 my-4">
+				<p class="text-sm font-extrabold text-gray-900">
+					Couldn't load your dashboard
+				</p>
+				<p class="text-xs text-gray-600">
+					{dashboardError}
+				</p>
+				<button
+					type="button"
+					onclick={handleRetryDashboard}
+					class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+				>
+					Try again
+				</button>
+			</div>
+		{:else if !dashboardReady}
+			<DashboardSkeleton />
+		{:else if !activeSemester}
 			{@const isDark = $resolvedTheme === "dark"}
 			<div
 				class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
@@ -1114,44 +1190,36 @@
 		{/if}
 	</main>
 
-	<footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-3 mt-auto">
+	<footer
+		class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] min-[720px]:pb-3 mt-auto"
+	>
 		<div
-			class="border-t border-dashed border-gray-300 pt-4 flex flex-col items-center justify-center gap-1.5 text-center text-xs text-gray-500"
+			class="border-t border-dashed border-gray-300 pt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center text-xs text-gray-500"
 		>
-			<p class="font-medium">Found bugs or have feedback? Let me know</p>
-			<div class="flex items-center justify-center gap-2">
-				<a
-					href="https://github.com/MagibalanK"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="font-semibold text-gray-600 opacity-90 hover:opacity-100 hover:text-gray-900 transition-all underline-offset-4 hover:underline"
-					>GitHub</a
-				>
-				<span
-					>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;</span
-				>
-				<a
-					href="https://www.linkedin.com/in/magibalan/"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="font-semibold text-gray-600 opacity-90 hover:opacity-100 hover:text-gray-900 transition-all underline-offset-4 hover:underline"
-					>LinkedIn</a
-				>
-			</div>
+			<p class="font-medium">Found bugs or have feedback?</p>
+			<a
+				href="https://github.com/MagibalanK"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="font-semibold text-gray-600 opacity-90 hover:opacity-100 hover:text-gray-900 transition-all underline-offset-4 hover:underline"
+				>GitHub</a
+			>
 		</div>
 	</footer>
 </div>
 
 <!-- Floating Bottom-Center Undo / Redo Pill -->
-<UndoRedoBar
-	canUndo={$activityHistory.undoStack.length > 0}
-	canRedo={$activityHistory.redoStack.length > 0}
-	{undoingToday}
-	onUndo={handleUndo}
-	onRedo={handleRedo}
-	onUndoToday={handleUndoToday}
-	onOpenHistory={() => (showUndoHistoryModal = true)}
-/>
+{#if dashboardReady}
+	<UndoRedoBar
+		canUndo={$activityHistory.undoStack.length > 0}
+		canRedo={$activityHistory.redoStack.length > 0}
+		{undoingToday}
+		onUndo={handleUndo}
+		onRedo={handleRedo}
+		onUndoToday={handleUndoToday}
+		onOpenHistory={() => (showUndoHistoryModal = true)}
+	/>
+{/if}
 
 {#if showUndoHistoryModal}
 	<UndoHistoryModal

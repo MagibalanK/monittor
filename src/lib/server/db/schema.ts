@@ -68,6 +68,11 @@ export const users = pgTable('users', {
 		onDelete: 'set null'
 	}),
 
+	// Client surface telemetry (Browser vs installed PWA)
+	lastClientSurface: text('last_client_surface'),
+	pwaInstalledAt: timestamp('pwa_installed_at', { withTimezone: true }),
+	lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+
 	createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 });
 
@@ -78,6 +83,8 @@ export const sessions = pgTable(
 		userId: uuid('user_id')
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
+		clientSurface: text('client_surface'),
+		lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
 		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},

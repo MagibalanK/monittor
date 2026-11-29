@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -58,6 +59,8 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { upsertOAuthUser, validateSessionToken } from '$lib/server/auth';
+import * as dbSchema from '$lib/server/db/schema';
+import { POST as reportClientSurface } from '../../routes/api/client-surface/+server';
 import { PATCH } from '../../routes/api/preferences/+server';
 
 beforeEach(() => {
@@ -88,6 +91,21 @@ describe('server modules do not mutate the schema at runtime', () => {
 				method: 'PATCH',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ themeMode: 'dark' })
+			})
+		} as any);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ ok: true });
+		expect(execute).not.toHaveBeenCalled();
+	});
+
+	it('records client surface telemetry without issuing DDL', async () => {
+		const response = await reportClientSurface({
+			locals: { user: { id: 'user-1' }, sessionToken: 'session-token' },
+			request: new Request('http://localhost/api/client-surface', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ surface: 'standalone', installed: true })
 			})
 		} as any);
 
@@ -129,5 +147,44 @@ describe('generated migration', () => {
 		expect(sql).toContain(
 			`ALTER TABLE "users" ALTER COLUMN "background_style" SET DEFAULT 'plain';`
 		);
+	});
+
+	it('declares client surface telemetry columns on sessions and users', () => {
+		expect(sql).toContain(`ALTER TABLE "sessions" ADD COLUMN "client_surface" text;`);
+		expect(sql).toContain(`ALTER TABLE "sessions" ADD COLUMN "last_seen_at" timestamp with time zone;`);
+		expect(sql).toContain(`ALTER TABLE "users" ADD COLUMN "last_client_surface" text;`);
+		expect(sql).toContain(`ALTER TABLE "users" ADD COLUMN "pwa_installed_at" timestamp with time zone;`);
+		expect(sql).toContain(`ALTER TABLE "users" ADD COLUMN "last_seen_at" timestamp with time zone;`);
+	});
+
+	it('keeps schema.ts tables and columns in sync with the latest migration snapshot', () => {
+		const latestEntry = journal.entries.at(-1);
+		expect(latestEntry).toBeDefined();
+		const prefix = latestEntry!.tag.split('_')[0];
+		const snapshot = JSON.parse(
+			readFileSync(path.join(root, `drizzle/meta/${prefix}_snapshot.json`), 'utf8')
+		) as { tables: Record<string, { columns: Record<string, unknown> }> };
+
+		const schemaTables = [
+			dbSchema.users,
+			dbSchema.sessions,
+			dbSchema.semesters,
+			dbSchema.courses,
+			dbSchema.classSchedules,
+			dbSchema.attendanceRecords,
+			dbSchema.activityLogs
+		];
+
+		for (const table of schemaTables) {
+			const config = getTableConfig(table);
+			const snapshotTable = snapshot.tables[`public.${config.name}`];
+			expect(snapshotTable, `missing table public.${config.name} in ${prefix}_snapshot.json`).toBeDefined();
+			for (const column of config.columns) {
+				expect(
+					snapshotTable.columns[column.name],
+					`missing column ${config.name}.${column.name} in ${prefix}_snapshot.json`
+				).toBeDefined();
+			}
+		}
 	});
 });

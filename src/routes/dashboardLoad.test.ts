@@ -26,11 +26,14 @@ function loadWith(query: string) {
 }
 
 describe('dashboard load seam', () => {
-	it('returns only raw Dashboard state and rejects calendar-invalid date parameters', async () => {
+	it('streams raw Dashboard state and rejects calendar-invalid date parameters', async () => {
 		const loaded = await loadWith('?week=2026-11-25&today=2026-11-26');
 		if (!loaded) throw new Error('load returned no data');
 
-		expect(loaded.dashboard).toEqual({
+		expect(loaded.initialTodayIso).toBe('2026-11-26');
+		expect(loaded.initialWeekMondayIso).toBe('2026-11-23');
+		expect(loaded.dashboard).toBeInstanceOf(Promise);
+		expect(await loaded.dashboard).toEqual({
 			todayIso: '2026-11-26',
 			weekMondayIso: '2026-11-23',
 			semesters: [],

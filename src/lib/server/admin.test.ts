@@ -111,10 +111,13 @@ describe('/admin route access & aggregation', () => {
 					themeMode: 'system',
 					backgroundStyle: 'plain',
 					activeSemesterId: semId,
+					lastClientSurface: 'standalone',
+					pwaInstalledAt: now,
+					lastSeenAt: now,
 					createdAt: now
 				}
 			],
-			[{ userId, activeCount: 2, latestExpiry: now }],
+			[{ userId, activeCount: 2, browserCount: 1, standaloneCount: 1, latestExpiry: now }],
 			[{ id: semId, userId, name: 'Odd Sem', startDate: '2026-08-01', endDate: '2026-12-15' }],
 			[
 				{
@@ -210,6 +213,10 @@ describe('/admin route access & aggregation', () => {
 			activeLast24h: 1,
 			activeLast7d: 1,
 			activeSessions: 2,
+			pwaUsers: 1,
+			browserOnlyUsers: 0,
+			pwaSessions: 1,
+			browserSessions: 1,
 			totalSemesters: 1,
 			totalCourses: 1,
 			totalAttendanceRecords: 5,
@@ -223,7 +230,10 @@ describe('/admin route access & aggregation', () => {
 			activeSemesterName: 'Odd Sem',
 			courseCount: 1,
 			attendanceCount: 5,
-			activityCount: 1
+			activityCount: 1,
+			lastClientSurface: 'standalone',
+			browserSessionCount: 1,
+			standaloneSessionCount: 1
 		});
 		expect(payload.admin.recentActivities[0].description).toBe(
 			'Attendance marked for OS on 28-11-2026'
@@ -236,5 +246,84 @@ describe('/admin route access & aggregation', () => {
 		const data = await getAdminDashboardData('not-a-uuid');
 		expect(data.selectedUser).toBeNull();
 		expect(data.users).toEqual([]);
+	});
+
+	it('distinguishes browser-only users from PWA users and summarizes active sessions', async () => {
+		const now = new Date();
+		selectResults.push(
+			[
+				{
+					id: '11111111-1111-4111-8111-111111111111',
+					email: 'pwa@nitt.edu',
+					name: 'PWA User',
+					avatarUrl: null,
+					rollNumber: null,
+					department: null,
+					googleId: 'g-1',
+					dauthId: null,
+					excludeWeekends: true,
+					defaultThreshold: '75.00',
+					defaultOdIsPresent: false,
+					compactMode: true,
+					launchOverviewView: 'donut',
+					themeMode: 'system',
+					backgroundStyle: 'plain',
+					activeSemesterId: null,
+					lastClientSurface: 'standalone',
+					pwaInstalledAt: now,
+					lastSeenAt: now,
+					createdAt: now
+				},
+				{
+					id: '22222222-2222-4222-8222-222222222222',
+					email: 'web@nitt.edu',
+					name: 'Web User',
+					avatarUrl: null,
+					rollNumber: null,
+					department: null,
+					googleId: 'g-2',
+					dauthId: null,
+					excludeWeekends: true,
+					defaultThreshold: '75.00',
+					defaultOdIsPresent: false,
+					compactMode: true,
+					launchOverviewView: 'donut',
+					themeMode: 'system',
+					backgroundStyle: 'plain',
+					activeSemesterId: null,
+					lastClientSurface: 'browser',
+					pwaInstalledAt: null,
+					lastSeenAt: now,
+					createdAt: now
+				}
+			],
+			[
+				{
+					userId: '11111111-1111-4111-8111-111111111111',
+					activeCount: 1,
+					browserCount: 0,
+					standaloneCount: 1,
+					latestExpiry: now
+				},
+				{
+					userId: '22222222-2222-4222-8222-222222222222',
+					activeCount: 1,
+					browserCount: 1,
+					standaloneCount: 0,
+					latestExpiry: now
+				}
+			],
+			[],
+			[],
+			[],
+			[],
+			[]
+		);
+
+		const data = await getAdminDashboardData();
+		expect(data.stats.pwaUsers).toBe(1);
+		expect(data.stats.browserOnlyUsers).toBe(1);
+		expect(data.stats.pwaSessions).toBe(1);
+		expect(data.stats.browserSessions).toBe(1);
 	});
 });

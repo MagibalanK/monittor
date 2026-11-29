@@ -51,6 +51,7 @@ export interface ClientActivitiesOptions {
 
 export interface ClientActivitiesAdapter {
 	load(): ActivitiesState;
+	hydrate(nextState: ActivitiesState): void;
 	commit(nextState: ActivitiesState): void;
 	ensureSemesterVisible(semesterId: string): Promise<void>;
 	/** Seeds an empty cache entry for a Semester that has just been created. */
@@ -308,6 +309,13 @@ export function createClientActivitiesAdapter({
 
 	return {
 		load,
+		hydrate(nextState) {
+			generation++;
+			cache.clear();
+			inFlightFetches.clear();
+			failedFetches.clear();
+			applyState(nextState);
+		},
 		commit,
 		ensureSemesterVisible,
 		seedSemester,

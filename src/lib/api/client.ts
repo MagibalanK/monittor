@@ -1,4 +1,5 @@
 import type { PreferencePatch } from '$lib/preferences';
+import type { ClientSurfacePayload } from '$lib/pwa/clientSurface';
 import type { AttendanceRecordDTO, RawCourseDTO } from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
 import type { AttendanceStatus, DayOfWeek } from '$lib/utils/calculations';
@@ -247,5 +248,12 @@ export async function deleteAccountApi(confirmation: string) {
 	return apiRequest<{ ok: boolean }>('/api/account', {
 		method: 'DELETE',
 		body: JSON.stringify({ confirmation })
+	});
+}
+
+export async function reportClientSurfaceApi(payload: ClientSurfacePayload) {
+	return apiRequest<{ ok: boolean }>('/api/client-surface', {
+		method: 'POST',
+		body: JSON.stringify(payload)
 	});
 }

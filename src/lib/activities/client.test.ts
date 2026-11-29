@@ -657,4 +657,20 @@ describe('client Activities adapter', () => {
 
 		expect(adapter.history()).toEqual({ undoStack: [], redoStack: [activity] });
 	});
+
+	it('hydrates streamed dashboard state and seeds the active semester cache without fetching', async () => {
+		const fetchSemesterData = vi.fn(async () => ({ courses: [], records: [] }));
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: { semesters: [], activeSemesterId: null, courses: [], records: [] },
+			fetchSemesterData
+		});
+		const streamed = initialState();
+
+		adapter.hydrate(streamed);
+		await adapter.ensureSemesterVisible(SEM_1);
+
+		expect(adapter.load()).toEqual(streamed);
+		expect(fetchSemesterData).not.toHaveBeenCalled();
+	});
 });

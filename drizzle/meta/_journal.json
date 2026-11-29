@@ -29,6 +29,13 @@
       "when": 1795805448815,
       "tag": "0003_plain_background_default",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795925180986,
+      "tag": "0004_client_surface_tracking",
+      "breakpoints": true
     }
   ]
 }

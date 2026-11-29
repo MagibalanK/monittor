@@ -8,6 +8,7 @@
 		RefreshCw,
 		Search,
 		Shield,
+		Smartphone,
 		Users,
 		X,
 	} from "lucide-svelte";
@@ -17,9 +18,11 @@
 	let { data }: { data: PageData } = $props();
 
 	type UserSortKey = "activity" | "joined" | "courses" | "attendance";
+	type UserSurfaceFilter = "ALL" | "PWA" | "BROWSER" | "UNKNOWN";
 
 	let userSearch = $state("");
 	let userSort = $state<UserSortKey>("activity");
+	let userSurfaceFilter = $state<UserSurfaceFilter>("ALL");
 	let activitySearch = $state("");
 	let actionTypeFilter = $state("ALL");
 	let showUndone = $state(true);
@@ -33,9 +36,26 @@
 			: null,
 	);
 
+	function isUserPwa(u: PageData["admin"]["users"][number]): boolean {
+		return Boolean(
+			u.pwaInstalledAt ||
+				u.lastClientSurface === "standalone" ||
+				u.standaloneSessionCount > 0,
+		);
+	}
+
+	function isUserBrowserOnly(u: PageData["admin"]["users"][number]): boolean {
+		return !isUserPwa(u) && (u.lastClientSurface === "browser" || u.browserSessionCount > 0);
+	}
+
 	const filteredUsers = $derived.by(() => {
 		const q = userSearch.trim().toLowerCase();
 		const list = data.admin.users.filter((u) => {
+			if (userSurfaceFilter === "PWA" && !isUserPwa(u)) return false;
+			if (userSurfaceFilter === "BROWSER" && !isUserBrowserOnly(u)) return false;
+			if (userSurfaceFilter === "UNKNOWN" && (isUserPwa(u) || isUserBrowserOnly(u))) {
+				return false;
+			}
 			if (!q) return true;
 			return (
 				u.email.toLowerCase().includes(q) ||
@@ -157,7 +177,7 @@
 
 	<main class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5 flex-1">
 		<!-- Overview KPIs -->
-		<section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+		<section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
 			<div class="paper-card-sm p-3.5 bg-[#FFFDF8]">
 				<div class="flex items-center justify-between text-gray-500">
 					<span class="text-[11px] font-bold uppercase tracking-wider">Users</span>
@@ -168,6 +188,20 @@
 				</p>
 				<p class="text-[11px] text-gray-600 mt-0.5">
 					{data.admin.stats.activeSessions} active session{data.admin.stats.activeSessions === 1 ? "" : "s"}
+				</p>
+			</div>
+
+			<div class="paper-card-sm p-3.5 bg-[#FFFDF8]">
+				<div class="flex items-center justify-between text-gray-500">
+					<span class="text-[11px] font-bold uppercase tracking-wider">Web App</span>
+					<Smartphone class="w-4 h-4" />
+				</div>
+				<p class="text-2xl font-extrabold font-mono-num text-gray-900 mt-1">
+					{data.admin.stats.pwaUsers}
+					<span class="text-xs font-semibold text-gray-500">app</span>
+				</p>
+				<p class="text-[11px] text-gray-600 mt-0.5">
+					{data.admin.stats.browserOnlyUsers} browser • {data.admin.stats.pwaSessions}/{data.admin.stats.browserSessions} sess
 				</p>
 			</div>
 
@@ -220,16 +254,28 @@
 					<h2 class="text-sm font-extrabold text-gray-900">
 						All Users ({filteredUsers.length})
 					</h2>
-					<select
-						bind:value={userSort}
-						aria-label="Sort users"
-						class="px-2.5 py-1 rounded-lg border border-gray-800 bg-white text-xs font-bold text-gray-900"
-					>
-						<option value="activity">Recent activity</option>
-						<option value="joined">Newest joined</option>
-						<option value="courses">Most courses</option>
-						<option value="attendance">Most marks</option>
-					</select>
+					<div class="flex items-center gap-1.5">
+						<select
+							bind:value={userSurfaceFilter}
+							aria-label="Filter by app surface"
+							class="px-2.5 py-1 rounded-lg border border-gray-800 bg-white text-xs font-bold text-gray-900"
+						>
+							<option value="ALL">All surfaces</option>
+							<option value="PWA">Web App</option>
+							<option value="BROWSER">Browser only</option>
+							<option value="UNKNOWN">Not recorded</option>
+						</select>
+						<select
+							bind:value={userSort}
+							aria-label="Sort users"
+							class="px-2.5 py-1 rounded-lg border border-gray-800 bg-white text-xs font-bold text-gray-900"
+						>
+							<option value="activity">Recent activity</option>
+							<option value="joined">Newest joined</option>
+							<option value="courses">Most courses</option>
+							<option value="attendance">Most marks</option>
+						</select>
+					</div>
 				</div>
 
 				<div class="relative">
@@ -279,6 +325,15 @@
 												{u.name?.trim() || u.email}
 											</p>
 											<div class="flex items-center gap-1 shrink-0">
+												{#if isUserPwa(u)}
+													<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#DCFCE7] border border-emerald-700 text-emerald-950">
+														{u.browserSessionCount > 0 || u.lastClientSurface === "browser" ? "App + Web" : "Web App"}
+													</span>
+												{:else if isUserBrowserOnly(u)}
+													<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white border border-gray-300 text-gray-700">
+														Browser
+													</span>
+												{/if}
 												{#if u.hasGoogle}
 													<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white border border-gray-300 text-gray-700">
 														Google
@@ -381,6 +436,22 @@
 								<p class="text-gray-500 font-bold">Defaults</p>
 								<p class="font-mono-num font-extrabold text-gray-900 mt-0.5">
 									{selectedUserSummary.defaultThreshold}% {selectedUserSummary.compactMode ? "• Compact" : ""}
+								</p>
+							</div>
+							<div class="p-2 rounded-lg bg-[#FAF6EE] border border-gray-300 col-span-2 sm:col-span-4">
+								<p class="text-gray-500 font-bold">Client Surface (Web App vs Browser)</p>
+								<p class="font-extrabold text-gray-900 mt-0.5">
+									{#if isUserPwa(selectedUserSummary)}
+										Web App installed{selectedUserSummary.pwaInstalledAt ? ` (${formatTimestampDDMMYYYY(selectedUserSummary.pwaInstalledAt)})` : ""}
+									{:else if isUserBrowserOnly(selectedUserSummary)}
+										Browser only
+									{:else}
+										Not recorded yet
+									{/if}
+									<span class="font-mono-num font-semibold text-gray-600 ml-2">
+										• Latest: {selectedUserSummary.lastClientSurface === "standalone" ? "Web App" : selectedUserSummary.lastClientSurface === "browser" ? "Browser" : "—"}
+										• Active sess: {selectedUserSummary.standaloneSessionCount} app / {selectedUserSummary.browserSessionCount} browser
+									</span>
 								</p>
 							</div>
 						</div>

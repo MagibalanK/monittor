@@ -3,6 +3,7 @@ import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { ActivitiesState } from '$lib/activities';
 import { describeActivity } from '$lib/activities/describe';
 import { enrichStateFromHistory } from '$lib/activities/timeline';
+import type { ClientSurface } from '$lib/pwa/clientSurface';
 import type { RawCourseDTO, SemesterDTO } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import { isValidUuid } from '$lib/utils/ids';
@@ -43,6 +44,11 @@ export interface AdminUserSummary {
 	excludeWeekends: boolean;
 	defaultThreshold: number;
 	defaultOdIsPresent: boolean;
+	lastClientSurface: ClientSurface | null;
+	pwaInstalledAt: string | null;
+	lastSeenAt: string | null;
+	browserSessionCount: number;
+	standaloneSessionCount: number;
 	createdAt: string;
 	lastActivityAt: string | null;
 	lastAttendanceAt: string | null;
@@ -82,6 +88,10 @@ export interface AdminDashboardPayload {
 		activeLast24h: number;
 		activeLast7d: number;
 		activeSessions: number;
+		pwaUsers: number;
+		browserOnlyUsers: number;
+		pwaSessions: number;
+		browserSessions: number;
 		totalSemesters: number;
 		totalCourses: number;
 		totalAttendanceRecords: number;
@@ -128,6 +138,10 @@ function toIsoTimestamp(value: Date | string | null | undefined): string | null 
 	}
 	const parsed = new Date(value);
 	return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+function normalizeClientSurface(value: string | null | undefined): ClientSurface | null {
+	return value === 'browser' || value === 'standalone' ? value : null;
 }
 
 function capitalize(value: string): string {
@@ -245,6 +259,9 @@ export async function getAdminDashboardData(
 				themeMode: users.themeMode,
 				backgroundStyle: users.backgroundStyle,
 				activeSemesterId: users.activeSemesterId,
+				lastClientSurface: users.lastClientSurface,
+				pwaInstalledAt: users.pwaInstalledAt,
+				lastSeenAt: users.lastSeenAt,
 				createdAt: users.createdAt
 			})
 			.from(users)
@@ -253,6 +270,8 @@ export async function getAdminDashboardData(
 			.select({
 				userId: sessions.userId,
 				activeCount: sql<number>`count(*)::int`,
+				browserCount: sql<number>`count(*) filter (where ${sessions.clientSurface} = 'browser')::int`,
+				standaloneCount: sql<number>`count(*) filter (where ${sessions.clientSurface} = 'standalone')::int`,
 				latestExpiry: sql<Date | string | null>`max(${sessions.expiresAt})`
 			})
 			.from(sessions)
@@ -376,6 +395,10 @@ export async function getAdminDashboardData(
 	let activeLast24h = 0;
 	let activeLast7d = 0;
 	let activeSessions = 0;
+	let pwaUsers = 0;
+	let browserOnlyUsers = 0;
+	let pwaSessions = 0;
+	let browserSessions = 0;
 	let totalAttendanceRecords = 0;
 	let totalActivityLogs = 0;
 	let totalUndoneLogs = 0;
@@ -395,11 +418,26 @@ export async function getAdminDashboardData(
 		}
 
 		const activeSessionCount = sessionStats?.activeCount ?? 0;
+		const browserSessionCount = sessionStats?.browserCount ?? 0;
+		const standaloneSessionCount = sessionStats?.standaloneCount ?? 0;
+		const lastClientSurface = normalizeClientSurface(row.lastClientSurface);
+		const pwaInstalledAt = toIsoTimestamp(row.pwaInstalledAt);
+		const lastSeenAt = toIsoTimestamp(row.lastSeenAt);
+		const isPwaUser = Boolean(
+			pwaInstalledAt || lastClientSurface === 'standalone' || standaloneSessionCount > 0
+		);
+		const isBrowserOnly =
+			!isPwaUser && (lastClientSurface === 'browser' || browserSessionCount > 0);
+		if (isPwaUser) pwaUsers += 1;
+		else if (isBrowserOnly) browserOnlyUsers += 1;
+
 		const attendanceCount = attendanceStats?.totalCount ?? 0;
 		const activityCount = activityStats?.totalCount ?? 0;
 		const undoneActivityCount = activityStats?.undoneCount ?? 0;
 
 		activeSessions += activeSessionCount;
+		pwaSessions += standaloneSessionCount;
+		browserSessions += browserSessionCount;
 		totalAttendanceRecords += attendanceCount;
 		totalActivityLogs += activityCount;
 		totalUndoneLogs += undoneActivityCount;
@@ -441,6 +479,11 @@ export async function getAdminDashboardData(
 			excludeWeekends: row.excludeWeekends,
 			defaultThreshold: Number(row.defaultThreshold),
 			defaultOdIsPresent: row.defaultOdIsPresent,
+			lastClientSurface,
+			pwaInstalledAt,
+			lastSeenAt,
+			browserSessionCount,
+			standaloneSessionCount,
 			createdAt: toIsoTimestamp(row.createdAt) ?? now.toISOString(),
 			lastActivityAt,
 			lastAttendanceAt: toIsoTimestamp(attendanceStats?.lastUpdatedAt),
@@ -478,6 +521,10 @@ export async function getAdminDashboardData(
 			activeLast24h,
 			activeLast7d,
 			activeSessions,
+			pwaUsers,
+			browserOnlyUsers,
+			pwaSessions,
+			browserSessions,
 			totalSemesters: semesterRows.length,
 			totalCourses: courseRows.length,
 			totalAttendanceRecords,

@@ -9,6 +9,7 @@ import {
 	fetchSemesterDataApi,
 	importCoursesApi,
 	markAttendanceApi,
+	reportClientSurfaceApi,
 	rescheduleClassApi,
 	unmarkAttendanceApi,
 	updateCourseApi,
@@ -194,5 +195,15 @@ describe('apiRequest transport hints', () => {
 			});
 			expect(JSON.parse(init.body as string).activity, testCase.name).toEqual(activity);
 		}
+	});
+
+	it('posts client surface telemetry via reportClientSurfaceApi', async () => {
+		await reportClientSurfaceApi({ surface: 'standalone', installed: true });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe('/api/client-surface');
+		expect(init.method).toBe('POST');
+		expect(init.keepalive).toBe(true);
+		expect(JSON.parse(init.body as string)).toEqual({ surface: 'standalone', installed: true });
 	});
 });

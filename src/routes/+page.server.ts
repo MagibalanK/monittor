@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { isAdminUser } from '$lib/server/admin';
 import { getDashboardData } from '$lib/server/attendance';
-import { isValidIsoDate } from '$lib/utils/dates';
+import { getTodayIso, getWeekStartMonday, isValidIsoDate } from '$lib/utils/dates';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) {
@@ -18,11 +18,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		throw error(400, 'Invalid today date. Expected a calendar-valid YYYY-MM-DD.');
 	}
 
-	const dashboard = await getDashboardData(locals.user, weekParam, todayParam);
+	const initialTodayIso = todayParam ?? getTodayIso();
+	const initialWeekAnchorIso = weekParam ?? initialTodayIso;
 
 	return {
 		user: locals.user,
 		isAdmin: isAdminUser(locals.user),
-		dashboard
+		initialTodayIso,
+		initialWeekMondayIso: getWeekStartMonday(initialWeekAnchorIso),
+		dashboard: getDashboardData(locals.user, weekParam, todayParam)
 	};
 };

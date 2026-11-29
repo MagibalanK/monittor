@@ -96,6 +96,7 @@
 			<div class="space-y-3">
 				<a
 					href="/auth/google"
+					rel="external"
 					class="paper-btn w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-white hover:bg-[#EFF6FF] text-gray-900 font-bold text-sm"
 				>
 					<span class="flex items-center gap-3">
@@ -143,6 +144,7 @@
 				</div>
 				<a
 					href="/auth/dauth"
+					rel="external"
 					class="paper-btn w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-white hover:bg-[#d9ffe8] text-gray-900 font-bold text-sm"
 				>
 					<span class="flex items-center gap-3">

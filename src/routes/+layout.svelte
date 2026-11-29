@@ -1,7 +1,9 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
 	import { fromUserRow } from '$lib/preferences';
 	import { clientPreferences } from '$lib/preferences/client';
+	import { initPwaListeners } from '$lib/pwa/installPromptStore';
 	import type { AuthUser } from '$lib/types';
 	import type { Snippet } from 'svelte';
 
@@ -12,6 +14,10 @@
 		children: Snippet;
 		data: { user: AuthUser | null };
 	} = $props();
+
+	onMount(() => {
+		initPwaListeners();
+	});
 
 	$effect(() => {
 		clientPreferences.hydrate(data.user);

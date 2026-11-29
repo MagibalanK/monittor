@@ -9,6 +9,17 @@
 	"orientation": "any",
 	"background_color": "#fbfbfd",
 	"theme_color": "#fbfbfd",
+	"prefer_related_applications": false,
+	"related_applications": [
+		{
+			"platform": "webapp",
+			"url": "https://monittor.vercel.app/manifest.webmanifest"
+		},
+		{
+			"platform": "webapp",
+			"url": "https://monittor-beta.vercel.app/manifest.webmanifest"
+		}
+	],
 	"icons": [
 		{
 			"src": "/icons/icon-192.png",

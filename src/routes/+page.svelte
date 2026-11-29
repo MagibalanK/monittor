@@ -45,7 +45,7 @@
 	import TodayClasses from "$lib/components/TodayClasses.svelte";
 	import TopHeader from "$lib/components/TopHeader.svelte";
 	import UndoHistoryModal from "$lib/components/UndoHistoryModal.svelte";
-	import UndoRedoBar from "$lib/components/UndoRedoBar.svelte";
+	import UndoTodayConfirmModal from "$lib/components/UndoTodayConfirmModal.svelte";
 	import { activityHistory, getLocalDayStartIso } from "$lib/stores/history";
 	import { showActivityToast } from "$lib/stores/activityToast";
 	import {
@@ -95,6 +95,7 @@
 	let showCourseFormModal = $state(false);
 	let showImportCoursesModal = $state(false);
 	let showUndoHistoryModal = $state(false);
+	let showUndoTodayConfirm = $state(false);
 	let editingCourse = $state<CourseDTO | null>(null);
 	let selectedDetailCourseId = $state<string | null>(null);
 	let undoingToday = $state(false);
@@ -204,6 +205,7 @@
 				showCourseFormModal ||
 				showImportCoursesModal ||
 				showUndoHistoryModal ||
+				showUndoTodayConfirm ||
 				selectedDetailCourse !== null,
 		);
 	});
@@ -252,6 +254,11 @@
 		}
 	}
 
+	function requestUndoToday() {
+		if (!dashboardReady || undoingToday) return;
+		showUndoTodayConfirm = true;
+	}
+
 	function handleUndoToday() {
 		if (undoingToday) return;
 		undoingToday = true;
@@ -265,6 +272,11 @@
 					} = await undoTodayApi(dayStartIso);
 					await activities.undoToday(todaysActivities);
 					await prepareSemesterData(resolvedActive);
+					showActivityToast(
+						todaysActivities.length > 0
+							? `Undid ${todaysActivities.length} change${todaysActivities.length === 1 ? "" : "s"} from today`
+							: "No changes from today to undo",
+					);
 				} finally {
 					undoingToday = false;
 				}
@@ -824,7 +836,7 @@
 		isAdmin={data.isAdmin}
 		onUndo={handleUndo}
 		onRedo={handleRedo}
-		onUndoToday={handleUndoToday}
+		onUndoToday={requestUndoToday}
 		onOpenHistory={() => (showUndoHistoryModal = true)}
 		onOpenPreferences={() => (showPreferencesModal = true)}
 		onOpenSemesters={() => {
@@ -1190,9 +1202,7 @@
 		{/if}
 	</main>
 
-	<footer
-		class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] min-[720px]:pb-3 mt-auto"
-	>
+	<footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-3 mt-auto">
 		<div
 			class="border-t border-dashed border-gray-300 pt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center text-xs text-gray-500"
 		>
@@ -1208,16 +1218,11 @@
 	</footer>
 </div>
 
-<!-- Floating Bottom-Center Undo / Redo Pill -->
-{#if dashboardReady}
-	<UndoRedoBar
-		canUndo={$activityHistory.undoStack.length > 0}
-		canRedo={$activityHistory.redoStack.length > 0}
+{#if showUndoTodayConfirm}
+	<UndoTodayConfirmModal
 		{undoingToday}
-		onUndo={handleUndo}
-		onRedo={handleRedo}
-		onUndoToday={handleUndoToday}
-		onOpenHistory={() => (showUndoHistoryModal = true)}
+		onConfirm={handleUndoToday}
+		onClose={() => (showUndoTodayConfirm = false)}
 	/>
 {/if}
 

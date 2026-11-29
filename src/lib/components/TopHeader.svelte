@@ -95,7 +95,7 @@
 
 <header class="top-header fixed top-0 inset-x-0 z-40" class:compact>
 	<div
-		class="header-inner w-full max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3"
+		class="header-inner w-full max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
 	>
 		<!-- Left: Brand -->
 		<a href="/" class="brand-link flex items-center shrink-0 group">
@@ -118,15 +118,14 @@
 			</div>
 		</a>
 
-		<!-- Right: Undo/Redo (≥720px) + Profile Dropdown -->
+		<!-- Right: Undo/Redo + Profile Dropdown -->
 		<div
-			class="relative flex items-center gap-2 shrink-0"
+			class="relative flex items-center gap-1.5 sm:gap-2 shrink-0"
 			data-profile-menu
 		>
 			{#if onUndo && onRedo && onUndoToday}
-				<div class="hidden min-[720px]:inline-flex shrink-0">
+				<div class="inline-flex shrink-0">
 					<UndoRedoBar
-						inline={true}
 						{canUndo}
 						{canRedo}
 						{undoingToday}

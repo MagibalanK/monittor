@@ -55,6 +55,11 @@ function handleTouchMove(event: TouchEvent) {
 		return;
 	}
 
+	if (topModal.dataset?.swipeClosing === 'true') {
+		if (event.cancelable) event.preventDefault();
+		return;
+	}
+
 	let cur: Element | null =
 		typeof Element !== 'undefined' && target instanceof Element
 			? target

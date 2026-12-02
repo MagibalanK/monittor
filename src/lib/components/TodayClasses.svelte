@@ -105,7 +105,7 @@
 									el,
 								);
 							}}
-							class="paper-btn inline-flex items-center justify-center p-1.5 rounded-xl bg-white hover:bg-[#FAF6EE] text-gray-700"
+							class="inline-flex items-center justify-center p-1.5 text-gray-700 hover:text-gray-900 transition-colors"
 							aria-label="View Today's Classes touch guide"
 							title="Touch Gesture Guide"
 						>

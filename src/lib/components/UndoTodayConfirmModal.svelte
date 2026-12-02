@@ -3,6 +3,7 @@
 	import { fade, scale } from "svelte/transition";
 	import { X } from "lucide-svelte";
 	import { portal } from "$lib/utils/portal";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
 	let {
@@ -33,6 +34,7 @@
 	role="presentation"
 >
 	<div
+		use:modalSwipeClose={{ onClose }}
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
@@ -45,7 +47,10 @@
 		tabindex="-1"
 		aria-labelledby="undo-today-title"
 	>
-		<div class="flex items-start justify-between gap-3">
+		<div
+			data-modal-titlebar
+			class="flex items-start justify-between gap-3"
+		>
 			<div class="flex items-start gap-3">
 				<div>
 					<h3

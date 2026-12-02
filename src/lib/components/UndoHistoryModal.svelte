@@ -7,6 +7,7 @@
 	import { buildHistoryTimeline } from "$lib/activities/timeline";
 	import type { HistoryState } from "$lib/stores/history";
 	import { portal } from "$lib/utils/portal";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
 	let {
@@ -55,6 +56,7 @@
 	role="presentation"
 >
 	<div
+		use:modalSwipeClose={{ onClose }}
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
@@ -67,6 +69,7 @@
 		aria-labelledby="undo-history-title"
 	>
 		<div
+			data-modal-titlebar
 			class="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
 		>
 			<div class="flex items-center gap-2">

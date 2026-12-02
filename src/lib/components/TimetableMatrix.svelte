@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from "svelte";
 	import { fade, scale } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import {
@@ -37,12 +38,14 @@
 		formatWeekRange,
 		getWeekDays,
 	} from "$lib/utils/dates";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import {
 		computeAnchoredPosition,
 		dismissOnOutside,
 		portal,
 	} from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
+	import { createPopupClickGuard } from "./timetablePopupDismiss";
 	import CourseIcon from "./CourseIcon.svelte";
 	import DayActionMenu from "./DayActionMenu.svelte";
 	import SlotActionMenu from "./SlotActionMenu.svelte";
@@ -108,7 +111,8 @@
 	let multiCellWidth = $state(96);
 	let multiLeftOffset = 0;
 	let multiPopupEl = $state<HTMLDivElement | null>(null);
-	let dismissKeyOnDown: string | null = null;
+	const popupClickGuard = createPopupClickGuard();
+	onDestroy(() => popupClickGuard.clear());
 	let singleSlotPopup = $state<{
 		key: string;
 		slot: CalendarSlotItem;
@@ -301,16 +305,30 @@
 		return `${presentCount} / ${active.length}`;
 	}
 
+	function hasAnyOpenActionMenu(insideMultiChooser = false): boolean {
+		if (singleSlotPopup || dayPopup) return true;
+		if (!insideMultiChooser && multiCellState) return true;
+		if (
+			typeof document !== "undefined" &&
+			document.querySelector("[data-slot-action-menu], [data-day-action-menu]")
+		) {
+			return true;
+		}
+		return false;
+	}
+
+	function handleCellPointerDown(insideMultiChooser = false) {
+		popupClickGuard.onPointerDown(
+			hasAnyOpenActionMenu(insideMultiChooser),
+		);
+	}
+
 	function openCellInteraction(
 		key: string,
 		slots: CalendarSlotItem[],
 		anchorEl: HTMLElement,
 	) {
-		if (dismissKeyOnDown === key) {
-			dismissKeyOnDown = null;
-			return;
-		}
-		dismissKeyOnDown = null;
+		if (popupClickGuard.consumeSuppressedClick()) return;
 		dayPopup = null;
 		if (slots.length === 1) {
 			if (!key.startsWith("multi:")) {
@@ -369,7 +387,10 @@
 
 <svelte:window
 	onresize={refreshMultiPos}
+	onpointerup={() => popupClickGuard.onPointerEnd()}
+	onpointercancel={() => popupClickGuard.onPointerEnd()}
 	onkeydown={(e) => {
+		popupClickGuard.onKeyDown(e.key);
 		if (e.key === "Escape") {
 			if (compTarget) compTarget = null;
 			else if (singleSlotPopup) singleSlotPopup = null;
@@ -429,7 +450,12 @@
 	>
 		<button
 			type="button"
-			onclick={() => trackedMark(targetSlot, "ATTENDED")}
+			onpointerdown={() =>
+				handleCellPointerDown(targetKey.startsWith("multi:"))}
+			onclick={() => {
+				if (popupClickGuard.consumeSuppressedClick()) return;
+				trackedMark(targetSlot, "ATTENDED");
+			}}
 			class="flex items-center justify-center bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950 font-extrabold leading-none {isCompact
 				? 'text-xs'
 				: 'text-sm'} cursor-pointer"
@@ -440,7 +466,12 @@
 		</button>
 		<button
 			type="button"
-			onclick={() => trackedMark(targetSlot, "ABSENT")}
+			onpointerdown={() =>
+				handleCellPointerDown(targetKey.startsWith("multi:"))}
+			onclick={() => {
+				if (popupClickGuard.consumeSuppressedClick()) return;
+				trackedMark(targetSlot, "ABSENT");
+			}}
 			class="flex items-center justify-center bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold leading-none {isCompact
 				? 'text-xs'
 				: 'text-sm'} cursor-pointer"
@@ -451,10 +482,8 @@
 		</button>
 		<button
 			type="button"
-			onpointerdown={() => {
-				dismissKeyOnDown =
-					singleSlotPopup?.key === targetKey ? targetKey : null;
-			}}
+			onpointerdown={() =>
+				handleCellPointerDown(targetKey.startsWith("multi:"))}
 			onclick={(e) => {
 				const cellWrapper =
 					(e.currentTarget as HTMLElement).parentElement
@@ -590,20 +619,10 @@
 						<button
 							type="button"
 							disabled={addCompMode || !activeSemester}
-							onpointerdown={() => {
-								dismissKeyOnDown =
-									dayPopup?.date === col.date
-										? `day:${col.date}`
-										: null;
-							}}
+							onpointerdown={() => handleCellPointerDown(false)}
 							onclick={(e) => {
 								if (addCompMode || !activeSemester) return;
-								const dKey = `day:${col.date}`;
-								if (dismissKeyOnDown === dKey) {
-									dismissKeyOnDown = null;
-									return;
-								}
-								dismissKeyOnDown = null;
+								if (popupClickGuard.consumeSuppressedClick()) return;
 								singleSlotPopup = null;
 								multiCellState = null;
 								dayPopup =
@@ -811,14 +830,8 @@
 								{:else}
 									<button
 										type="button"
-										onpointerdown={() => {
-											dismissKeyOnDown =
-												singleSlotPopup?.key ===
-													cellKey ||
-												multiCellState?.key === cellKey
-													? cellKey
-													: null;
-										}}
+										onpointerdown={() =>
+											handleCellPointerDown(false)}
 										onclick={(e) => {
 											if (slots.length > 0) {
 												openCellInteraction(
@@ -976,9 +989,17 @@
 			12}px;"
 		onclick={(e) => e.stopPropagation()}
 		onkeydown={(e) => {
+			popupClickGuard.onKeyDown(e.key);
 			if (e.key === "Escape") multiCellState = null;
 		}}
-		onpointerup={(e) => e.stopPropagation()}
+		onpointerup={(e) => {
+			e.stopPropagation();
+			popupClickGuard.onPointerEnd();
+		}}
+		onpointercancel={(e) => {
+			e.stopPropagation();
+			popupClickGuard.onPointerEnd();
+		}}
 		role="dialog"
 		aria-label="Select class slot"
 		tabindex="-1"
@@ -1028,10 +1049,7 @@
 					{:else}
 						<button
 							type="button"
-							onpointerdown={() => {
-								dismissKeyOnDown =
-									singleSlotPopup?.key === mKey ? mKey : null;
-							}}
+							onpointerdown={() => handleCellPointerDown(true)}
 							onclick={(e) => {
 								e.stopPropagation();
 								openCellInteraction(
@@ -1089,6 +1107,7 @@
 	>
 		<form
 			onsubmit={submitComp}
+			use:modalSwipeClose={{ onClose: () => (compTarget = null) }}
 			transition:scale={{
 				start: 0.94,
 				duration: 200,
@@ -1097,7 +1116,7 @@
 			}}
 			class="paper-card w-full max-w-sm p-5 space-y-4 bg-[#FFFDF8]"
 		>
-			<div class="flex items-start justify-between gap-2">
+			<div data-modal-titlebar class="flex items-start justify-between gap-2">
 				<div>
 					<h3 class="text-base font-extrabold text-gray-900 mt-1.5">
 						{compTarget.course.name}

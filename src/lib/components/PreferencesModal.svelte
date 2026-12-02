@@ -19,6 +19,7 @@
 		handleGuardedNumericKeyDown,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
@@ -127,6 +128,7 @@
 	tabindex="-1"
 >
 	<div
+		use:modalSwipeClose={{ onClose, enabled: !showDeleteConfirmModal }}
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
@@ -136,6 +138,7 @@
 		class="prefs-modal-card paper-card w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col bg-[#FFFDF8] p-5 sm:p-6 overflow-hidden"
 	>
 		<div
+			data-modal-titlebar
 			class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
 		>
 			<div class="flex items-center gap-2">

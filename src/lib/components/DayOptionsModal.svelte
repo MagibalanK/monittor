@@ -26,6 +26,7 @@
 		formatShortDate,
 		getDayOfWeekFromIso,
 	} from "$lib/utils/dates";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
@@ -153,6 +154,7 @@
 	role="presentation"
 >
 	<div
+		use:modalSwipeClose={{ onClose }}
 		transition:scale={{
 			start: 0.94,
 			duration: 180,
@@ -166,7 +168,7 @@
 		aria-labelledby="day-options-title"
 	>
 		<!-- Header -->
-		<div class="flex items-start justify-between gap-3 pb-3">
+		<div data-modal-titlebar class="flex items-start justify-between gap-3 pb-3">
 			<div class="flex items-start gap-2.5 min-w-0">
 				<span
 					class="w-8 h-8 rounded-xl border-[1.5px] border-gray-800 bg-[#F3EDE0] flex items-center justify-center shrink-0 mt-0.5"

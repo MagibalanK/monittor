@@ -18,6 +18,7 @@ class FakeElement extends FakeNode {
 	scrollWidth = 100;
 	clientWidth = 100;
 	scrollLeft = 0;
+	dataset: Record<string, string> = {};
 	style: Record<string, string> = { paddingRight: '' };
 
 	constructor(props: Partial<FakeElement> = {}, children: FakeElement[] = []) {
@@ -144,6 +145,31 @@ describe('lockScroll', () => {
 
 		const prevent = swipe(fakeDocument, header, { x: 100, y: 200 }, { x: 100, y: 150 });
 		expect(prevent).toHaveBeenCalledTimes(1);
+
+		lock.destroy();
+	});
+
+	it('prevents inner container scrolling while backdrop marks swipeClosing as active', () => {
+		const { fakeDocument } = setupFakeDom();
+		const item = new FakeElement();
+		const list = new FakeElement(
+			{
+				overflowY: 'auto',
+				scrollHeight: 600,
+				clientHeight: 300,
+				scrollTop: 50
+			},
+			[item]
+		);
+		const modal = new FakeElement({ dataset: { swipeClosing: 'true' } }, [list]);
+		const lock = lockScroll(modal as unknown as HTMLElement);
+
+		const prevent = swipe(fakeDocument, item, { x: 100, y: 200 }, { x: 100, y: 160 });
+		expect(prevent).toHaveBeenCalledTimes(1);
+
+		delete modal.dataset.swipeClosing;
+		const preventAfter = swipe(fakeDocument, item, { x: 100, y: 200 }, { x: 100, y: 160 });
+		expect(preventAfter).not.toHaveBeenCalled();
 
 		lock.destroy();
 	});

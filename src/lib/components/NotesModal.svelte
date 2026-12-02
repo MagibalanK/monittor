@@ -59,6 +59,7 @@
 		type DayNoteEntry,
 		type NoteListItem,
 	} from "$lib/utils/notesView";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
@@ -641,6 +642,7 @@
 	role="presentation"
 >
 	<div
+		use:modalSwipeClose={{ onClose, enabled: !hasChildModal }}
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
@@ -655,6 +657,7 @@
 	>
 		<!-- Header -->
 		<div
+			data-modal-titlebar
 			class="shrink-0 flex items-center justify-between gap-3 pb-3 border-b border-dashed border-gray-300"
 		>
 			<div class="min-w-0">

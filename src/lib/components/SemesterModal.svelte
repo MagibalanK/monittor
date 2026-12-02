@@ -7,6 +7,7 @@
 	import { addDaysIso, formatDateDDMMYYYY, getTodayIso, isValidIsoDate } from "$lib/utils/dates";
 	import { focusOnMount } from "$lib/utils/focus";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
 	const DEFAULT_SEMESTER_DURATION_DAYS = 180;
@@ -160,6 +161,7 @@
 	tabindex="-1"
 >
 	<div
+		use:modalSwipeClose={{ onClose }}
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
@@ -169,6 +171,7 @@
 		class="paper-card w-full max-w-xl bg-[#FFFDF8] p-5 sm:p-6 space-y-5"
 	>
 		<div
+			data-modal-titlebar
 			class="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
 		>
 			<div class="flex items-center gap-2">

@@ -28,7 +28,8 @@
 		stepNumericValue,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
-	import { lockScroll } from "$lib/utils/scrollLock";
+	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	const FORECAST_MAX_CLASSES = 500;
@@ -263,6 +264,7 @@
 >
 	<div
 		bind:this={modalEl}
+		use:modalSwipeClose={{ onClose }}
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
@@ -275,6 +277,7 @@
 	>
 		<!-- Modal Header -->
 		<div
+			data-modal-titlebar
 			class="flex items-start justify-between gap-3 pb-4 border-b border-dashed border-gray-300"
 		>
 			<div class="flex items-start gap-3 min-w-0 flex-1">

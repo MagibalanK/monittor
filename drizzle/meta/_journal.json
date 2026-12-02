@@ -36,6 +36,20 @@
       "when": 1795925180986,
       "tag": "0004_client_surface_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796107005397,
+      "tag": "0005_class_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796219418168,
+      "tag": "0006_day_notes",
+      "breakpoints": true
     }
   ]
 }

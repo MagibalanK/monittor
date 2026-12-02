@@ -3,6 +3,8 @@ import { Activities } from '$lib/activities';
 import { getDb } from '$lib/server/db';
 import type {
 	AttendanceRecordDTO,
+	ClassNoteDTO,
+	DayNoteDTO,
 	RawCourseDTO,
 	ScheduleSlotDTO,
 	SemesterDTO
@@ -20,6 +22,14 @@ export interface StepPlan {
 		upserts: AttendanceRecordDTO[];
 		softDeletes: { scheduleId: string; date: string }[];
 	};
+	notes?: {
+		upserts: ClassNoteDTO[];
+		softDeletes: { scheduleId: string; date: string }[];
+	};
+	dayNotes?: {
+		upserts: DayNoteDTO[];
+		softDeletes: { semesterId: string; date: string }[];
+	};
 	/** Undefined means the active Semester must not be written. */
 	activeSemesterId: string | null | undefined;
 }
@@ -30,8 +40,12 @@ export interface IdScope {
 	scheduleIds: Set<string>;
 }
 
-function recordKey(entry: AttendanceRecordDTO): string {
+function recordKey(entry: { scheduleId: string; date: string }): string {
 	return `${entry.scheduleId}|${entry.date}`;
+}
+
+function dayNoteKey(entry: { semesterId: string; date: string }): string {
+	return `${entry.semesterId}|${entry.date}`;
 }
 
 const sameSemester = (a: SemesterDTO, b: SemesterDTO) =>
@@ -56,13 +70,24 @@ const sameSchedule = (a: ScheduleSlotDTO, b: ScheduleSlotDTO) =>
 const sameRecord = (a: AttendanceRecordDTO, b: AttendanceRecordDTO) =>
 	a.courseId === b.courseId && a.status === b.status && a.updatedAt === b.updatedAt;
 
+const sameNote = (a: ClassNoteDTO, b: ClassNoteDTO) =>
+	a.courseId === b.courseId && a.note === b.note && a.updatedAt === b.updatedAt;
+
+const sameDayNote = (a: DayNoteDTO, b: DayNoteDTO) =>
+	a.note === b.note && a.updatedAt === b.updatedAt;
+
 /**
  * Validation and the union semantics stay in the canonical module. Running it
  * against an empty state is pure: it asserts every payload id and direction,
  * then the plan below writes only the rows this single Activity touches.
  */
 function validate(activity: UndoableActivity, direction: ActivityDirection, userId: string): void {
-	Activities.apply({ semesters: [], activeSemesterId: null, courses: [], records: [] }, activity, direction, userId);
+	Activities.apply(
+		{ semesters: [], activeSemesterId: null, courses: [], records: [], notes: [], dayNotes: [] },
+		activity,
+		direction,
+		userId
+	);
 }
 
 export function buildStepPlan(
@@ -70,11 +95,24 @@ export function buildStepPlan(
 	direction: ActivityDirection,
 	scope: IdScope
 ): StepPlan {
+	const notesPlan: { upserts: ClassNoteDTO[]; softDeletes: { scheduleId: string; date: string }[] } = {
+		upserts: [],
+		softDeletes: []
+	};
+	const dayNotesPlan: {
+		upserts: DayNoteDTO[];
+		softDeletes: { semesterId: string; date: string }[];
+	} = {
+		upserts: [],
+		softDeletes: []
+	};
 	const plan: StepPlan = {
 		semesters: { upserts: [], softDeletes: [] },
 		courses: { upserts: [], softDeletes: [] },
 		schedules: { upserts: [], softDeletes: [] },
 		records: { upserts: [], softDeletes: [] },
+		notes: notesPlan,
+		dayNotes: dayNotesPlan,
 		activeSemesterId: undefined
 	};
 	const isUndo = direction === 'undo';
@@ -91,20 +129,38 @@ export function buildStepPlan(
 			scope.scheduleIds.add(slot.id);
 		}
 	};
-	const addRecord = (entry: AttendanceRecordDTO | null) => {
+	const addDated = (entry: { courseId: string; scheduleId: string } | null) => {
 		if (!entry) return;
 		scope.courseIds.add(entry.courseId);
 		scope.scheduleIds.add(entry.scheduleId);
 	};
 
 	const changeRecord = (from: AttendanceRecordDTO | null, to: AttendanceRecordDTO | null) => {
-		addRecord(from);
-		addRecord(to);
+		addDated(from);
+		addDated(to);
 		const sameKey = from && to && recordKey(from) === recordKey(to);
 		if (from && !sameKey) {
 			plan.records.softDeletes.push({ scheduleId: from.scheduleId, date: from.date });
 		}
 		if (to && (!sameKey || !sameRecord(from!, to))) plan.records.upserts.push(to);
+	};
+	const changeNote = (from: ClassNoteDTO | null, to: ClassNoteDTO | null) => {
+		addDated(from);
+		addDated(to);
+		const sameKey = from && to && recordKey(from) === recordKey(to);
+		if (from && !sameKey) {
+			notesPlan.softDeletes.push({ scheduleId: from.scheduleId, date: from.date });
+		}
+		if (to && (!sameKey || !sameNote(from!, to))) notesPlan.upserts.push(to);
+	};
+	const changeDayNote = (from: DayNoteDTO | null, to: DayNoteDTO | null) => {
+		if (from) scope.semesterIds.add(from.semesterId);
+		if (to) scope.semesterIds.add(to.semesterId);
+		const sameKey = from && to && dayNoteKey(from) === dayNoteKey(to);
+		if (from && !sameKey) {
+			dayNotesPlan.softDeletes.push({ semesterId: from.semesterId, date: from.date });
+		}
+		if (to && (!sameKey || !sameDayNote(from!, to))) dayNotesPlan.upserts.push(to);
 	};
 	const changeSchedule = (from: ScheduleSlotDTO | null, to: ScheduleSlotDTO | null) => {
 		if (to) {
@@ -155,6 +211,27 @@ export function buildStepPlan(
 			changeRecord(isUndo ? activity.after : activity.before, isUndo ? activity.before : activity.after);
 			break;
 		}
+		case 'DAY_BULK_ATTENDANCE': {
+			scope.semesterIds.add(activity.semesterId);
+			for (const change of activity.changes) {
+				scope.courseIds.add(change.courseId);
+				scope.scheduleIds.add(change.scheduleId);
+				changeRecord(isUndo ? change.after : change.before, isUndo ? change.before : change.after);
+			}
+			break;
+		}
+		case 'CLASS_NOTE': {
+			scope.semesterIds.add(activity.semesterId);
+			scope.courseIds.add(activity.courseId);
+			scope.scheduleIds.add(activity.scheduleId);
+			changeNote(isUndo ? activity.after : activity.before, isUndo ? activity.before : activity.after);
+			break;
+		}
+		case 'DAY_NOTE': {
+			scope.semesterIds.add(activity.semesterId);
+			changeDayNote(isUndo ? activity.after : activity.before, isUndo ? activity.before : activity.after);
+			break;
+		}
 		case 'RESCHEDULE': {
 			scope.semesterIds.add(activity.semesterId);
 			changeRecord(
@@ -172,6 +249,9 @@ export function buildStepPlan(
 			for (const entry of activity.records) {
 				changeRecord(shouldExist ? null : entry, shouldExist ? entry : null);
 			}
+			for (const entry of activity.notes ?? []) {
+				changeNote(shouldExist ? null : entry, shouldExist ? entry : null);
+			}
 			break;
 		}
 		case 'COURSE_CREATE':
@@ -185,6 +265,11 @@ export function buildStepPlan(
 				if (from && !to) changeRecord(entry, null);
 				else if (!from && to) changeRecord(null, entry);
 				else changeRecord(isUndo ? null : entry, isUndo ? entry : null);
+			}
+			for (const entry of activity.droppedNotes ?? []) {
+				if (from && !to) changeNote(entry, null);
+				else if (!from && to) changeNote(null, entry);
+				else changeNote(isUndo ? null : entry, isUndo ? entry : null);
 			}
 			break;
 		}
@@ -220,8 +305,23 @@ function buildForeignChecksSql(userId: string, plan: StepPlan, scope: IdScope): 
 	const semIds = [...scope.semesterIds];
 	const courseIds = [...scope.courseIds];
 	const schedIds = [...scope.scheduleIds];
+	const noteUpserts = plan.notes?.upserts ?? [];
+	const noteSoftDeletes = plan.notes?.softDeletes ?? [];
+	const dayNoteUpserts = plan.dayNotes?.upserts ?? [];
+	const dayNoteSoftDeletes = plan.dayNotes?.softDeletes ?? [];
+	const hasRecordOrNoteOps =
+		plan.records.upserts.length > 0 ||
+		plan.records.softDeletes.length > 0 ||
+		noteUpserts.length > 0 ||
+		noteSoftDeletes.length > 0;
 
-	if ((plan.semesters.upserts.length > 0 || plan.courses.upserts.length > 0) && semIds.length > 0) {
+	if (
+		(plan.semesters.upserts.length > 0 ||
+			plan.courses.upserts.length > 0 ||
+			dayNoteUpserts.length > 0 ||
+			dayNoteSoftDeletes.length > 0) &&
+		semIds.length > 0
+	) {
 		checks.push(sql`
 			SELECT 'Semester'::text AS kind, id::text AS id
 			FROM semesters
@@ -232,8 +332,7 @@ function buildForeignChecksSql(userId: string, plan: StepPlan, scope: IdScope): 
 		(plan.courses.upserts.length > 0 ||
 			plan.schedules.upserts.length > 0 ||
 			plan.schedules.softDeletes.length > 0 ||
-			plan.records.upserts.length > 0 ||
-			plan.records.softDeletes.length > 0) &&
+			hasRecordOrNoteOps) &&
 		courseIds.length > 0
 	) {
 		checks.push(sql`
@@ -246,8 +345,7 @@ function buildForeignChecksSql(userId: string, plan: StepPlan, scope: IdScope): 
 	if (
 		(plan.schedules.upserts.length > 0 ||
 			plan.schedules.softDeletes.length > 0 ||
-			plan.records.upserts.length > 0 ||
-			plan.records.softDeletes.length > 0) &&
+			hasRecordOrNoteOps) &&
 		schedIds.length > 0
 	) {
 		checks.push(sql`
@@ -269,6 +367,33 @@ function buildForeignChecksSql(userId: string, plan: StepPlan, scope: IdScope): 
 			INNER JOIN semesters s ON c.semester_id = s.id
 			INNER JOIN jsonb_to_recordset(${targetJson}::jsonb) AS t(schedule_id uuid, date date)
 				ON ar.schedule_id = t.schedule_id AND ar.date = t.date
+			WHERE s.user_id <> ${userId}::uuid
+		`);
+	}
+	if (noteUpserts.length > 0) {
+		const targetJson = JSON.stringify(
+			noteUpserts.map((n) => ({ schedule_id: n.scheduleId, date: n.date }))
+		);
+		checks.push(sql`
+			SELECT 'Note'::text AS kind, (cn.schedule_id::text || '|' || cn.date::text) AS id
+			FROM class_notes cn
+			INNER JOIN courses c ON cn.course_id = c.id
+			INNER JOIN semesters s ON c.semester_id = s.id
+			INNER JOIN jsonb_to_recordset(${targetJson}::jsonb) AS t(schedule_id uuid, date date)
+				ON cn.schedule_id = t.schedule_id AND cn.date = t.date
+			WHERE s.user_id <> ${userId}::uuid
+		`);
+	}
+	if (dayNoteUpserts.length > 0) {
+		const targetJson = JSON.stringify(
+			dayNoteUpserts.map((n) => ({ semester_id: n.semesterId, date: n.date }))
+		);
+		checks.push(sql`
+			SELECT 'DayNote'::text AS kind, (dn.semester_id::text || '|' || dn.date::text) AS id
+			FROM day_notes dn
+			INNER JOIN semesters s ON dn.semester_id = s.id
+			INNER JOIN jsonb_to_recordset(${targetJson}::jsonb) AS t(semester_id uuid, date date)
+				ON dn.semester_id = t.semester_id AND dn.date = t.date
 			WHERE s.user_id <> ${userId}::uuid
 		`);
 	}
@@ -504,6 +629,139 @@ export function buildActivityStepSql(
 					AND attendance_records.schedule_id = t.schedule_id
 					AND attendance_records.date = t.date
 				RETURNING attendance_records.schedule_id
+			)
+		`);
+	}
+
+	const noteUpserts = plan.notes?.upserts ?? [];
+	const noteSoftDeletes = plan.notes?.softDeletes ?? [];
+	if (noteUpserts.length > 0) {
+		const noteJson = JSON.stringify(
+			noteUpserts.map((n) => ({
+				course_id: n.courseId,
+				schedule_id: n.scheduleId,
+				date: n.date,
+				note: n.note
+			}))
+		);
+		ctes.push(sql`
+			note_upserts AS (
+				INSERT INTO class_notes (course_id, schedule_id, date, note, deleted_at, updated_at)
+				SELECT
+					r.course_id,
+					r.schedule_id,
+					r.date,
+					r.note,
+					NULL,
+					${nowIso}::timestamptz
+				FROM jsonb_to_recordset(${noteJson}::jsonb) AS r(
+					course_id uuid, schedule_id uuid, date date, note text
+				)
+				CROSS JOIN ok
+				WHERE r.course_id = ANY(${courseScopeSql})
+				ON CONFLICT (schedule_id, date) DO UPDATE
+					SET course_id = EXCLUDED.course_id,
+						note = EXCLUDED.note,
+						deleted_at = NULL,
+						updated_at = EXCLUDED.updated_at
+					WHERE class_notes.course_id = ANY(${courseScopeSql})
+				RETURNING schedule_id
+			)
+		`);
+	}
+
+	if (activity.type === 'COURSES_IMPORT' && direction === 'undo' && courseIds.length > 0) {
+		ctes.push(sql`
+			note_import_deletes AS (
+				UPDATE class_notes
+				SET deleted_at = ${nowIso}::timestamptz,
+					updated_at = ${nowIso}::timestamptz
+				FROM ok
+				WHERE class_notes.course_id = ANY(${courseScopeSql})
+					AND class_notes.deleted_at IS NULL
+				RETURNING class_notes.schedule_id
+			)
+		`);
+	} else if (noteSoftDeletes.length > 0) {
+		const noteDelJson = JSON.stringify(
+			noteSoftDeletes.map((n) => ({ schedule_id: n.scheduleId, date: n.date }))
+		);
+		ctes.push(sql`
+			note_deletes AS (
+				UPDATE class_notes
+				SET deleted_at = ${nowIso}::timestamptz,
+					updated_at = ${nowIso}::timestamptz
+				FROM jsonb_to_recordset(${noteDelJson}::jsonb) AS t(schedule_id uuid, date date)
+				CROSS JOIN ok
+				WHERE class_notes.course_id = ANY(${courseScopeSql})
+					AND class_notes.schedule_id = t.schedule_id
+					AND class_notes.date = t.date
+				RETURNING class_notes.schedule_id
+			)
+		`);
+	}
+
+	const dayNoteUpserts = plan.dayNotes?.upserts ?? [];
+	const dayNoteSoftDeletes = plan.dayNotes?.softDeletes ?? [];
+	if (dayNoteUpserts.length > 0) {
+		const dayNoteJson = JSON.stringify(
+			dayNoteUpserts.map((n) => ({
+				semester_id: n.semesterId,
+				date: n.date,
+				note: n.note
+			}))
+		);
+		ctes.push(sql`
+			day_note_upserts AS (
+				INSERT INTO day_notes (semester_id, date, note, deleted_at, updated_at)
+				SELECT
+					r.semester_id,
+					r.date,
+					r.note,
+					NULL,
+					${nowIso}::timestamptz
+				FROM jsonb_to_recordset(${dayNoteJson}::jsonb) AS r(
+					semester_id uuid, date date, note text
+				)
+				CROSS JOIN ok
+				WHERE r.semester_id = ANY(${semScopeSql})
+					AND EXISTS (
+						SELECT 1 FROM semesters s
+						WHERE s.id = r.semester_id AND s.user_id = ${userId}::uuid
+					)
+				ON CONFLICT (semester_id, date) DO UPDATE
+					SET note = EXCLUDED.note,
+						deleted_at = NULL,
+						updated_at = EXCLUDED.updated_at
+					WHERE day_notes.semester_id = ANY(${semScopeSql})
+						AND EXISTS (
+							SELECT 1 FROM semesters s
+							WHERE s.id = day_notes.semester_id AND s.user_id = ${userId}::uuid
+						)
+				RETURNING semester_id
+			)
+		`);
+	}
+
+	if (dayNoteSoftDeletes.length > 0) {
+		const dayNoteDelJson = JSON.stringify(
+			dayNoteSoftDeletes.map((n) => ({ semester_id: n.semesterId, date: n.date }))
+		);
+		ctes.push(sql`
+			day_note_deletes AS (
+				UPDATE day_notes
+				SET deleted_at = ${nowIso}::timestamptz,
+					updated_at = ${nowIso}::timestamptz
+				FROM jsonb_to_recordset(${dayNoteDelJson}::jsonb) AS t(semester_id uuid, date date)
+				CROSS JOIN ok
+				WHERE day_notes.semester_id = ANY(${semScopeSql})
+					AND day_notes.semester_id = t.semester_id
+					AND day_notes.date = t.date
+					AND EXISTS (
+						SELECT 1 FROM semesters s
+						WHERE s.id = day_notes.semester_id AND s.user_id = ${userId}::uuid
+					)
+				RETURNING day_notes.semester_id
 			)
 		`);
 	}

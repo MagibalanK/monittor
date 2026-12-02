@@ -158,10 +158,13 @@ export function removeRememberedActivity(id: string): void {
 export function restoreSteppedActivity(
 	id: string,
 	direction: ActivityDirection,
-	sourceIndex: number
+	sourceIndex: number,
+	fallbackEntry?: UndoableActivity
 ): void {
 	const cur = get(activityHistory);
-	const entry = [...cur.undoStack, ...cur.redoStack].find((candidate) => candidate.id === id);
+	const entry =
+		[...cur.undoStack, ...cur.redoStack].find((candidate) => candidate.id === id) ??
+		fallbackEntry;
 	if (!entry) return;
 
 	const undoStack = cur.undoStack.filter((candidate) => candidate.id !== id);
@@ -195,4 +198,12 @@ export function getLocalDayStartIso(): string {
 	const d = new Date();
 	d.setHours(0, 0, 0, 0);
 	return d.toISOString();
+}
+
+/** Runs `work` and returns the id of the Activity synchronously pushed to `undoStack`, if any. */
+export function capturePushedActivityId(work: () => void): string | null {
+	const beforeLastId = get(activityHistory).undoStack.at(-1)?.id ?? null;
+	work();
+	const afterLastId = get(activityHistory).undoStack.at(-1)?.id ?? null;
+	return afterLastId && afterLastId !== beforeLastId ? afterLastId : null;
 }

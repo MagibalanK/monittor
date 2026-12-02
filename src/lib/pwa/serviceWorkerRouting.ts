@@ -143,7 +143,7 @@ export function buildOfflineHtml(): string {
 			</svg>
 		</div>
 		<h1>You're offline</h1>
-		<p>Monittor needs an internet connection to sync your attendance. Check your connection and try again.</p>
+		<p>Check your connection and try again.</p>
 		<button type="button" onclick="window.location.reload()">Try again</button>
 	</main>
 </body>

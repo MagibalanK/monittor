@@ -23,15 +23,19 @@ import {
 import { enqueueDbSave } from '$lib/stores/saveStatus';
 import type {
 	AttendanceRecordDTO,
+	ClassNoteDTO,
+	DayNoteDTO,
 	RawCourseDTO
 } from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
-import { activityReadKeys, activitySaveKeys } from './key';
+import { activityReadKeys, activitySaveKeys, canUndoActivityInStack } from './key';
 import { Activities, type ActivitiesState } from './index';
 
 export interface SemesterData {
 	courses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	notes?: ClassNoteDTO[];
+	dayNotes?: DayNoteDTO[];
 }
 
 export interface ClientActivitiesOptions {
@@ -56,12 +60,15 @@ export interface ClientActivitiesAdapter {
 	ensureSemesterVisible(semesterId: string): Promise<void>;
 	/** Seeds an empty cache entry for a Semester that has just been created. */
 	seedSemester(semesterId: string): void;
+	/** Drops cached data for an inactive Semester so the next visit refetches it. */
+	invalidateSemester(semesterId: string): void;
 	applyForward(
 		activity: UndoableActivity,
 		persist: () => Promise<unknown>,
 		options?: { recordedByPersist?: boolean }
 	): void;
 	stepFromStack(direction: ActivityDirection): void;
+	undoActivity(id: string): UndoableActivity | null;
 	undoToday(activities: UndoableActivity[]): Promise<void>;
 	remember(activity: UndoableActivity): void;
 	takeUndo(): UndoableActivity | null;
@@ -81,12 +88,22 @@ function copyRecords(records: AttendanceRecordDTO[]): AttendanceRecordDTO[] {
 	return records.map((r) => ({ ...r }));
 }
 
+function copyNotes(notes: ClassNoteDTO[]): ClassNoteDTO[] {
+	return notes.map((n) => ({ ...n }));
+}
+
+function copyDayNotes(dayNotes: DayNoteDTO[]): DayNoteDTO[] {
+	return dayNotes.map((n) => ({ ...n }));
+}
+
 function copyState(state: ActivitiesState): ActivitiesState {
 	return {
 		semesters: state.semesters.map((s) => ({ ...s })),
 		activeSemesterId: state.activeSemesterId,
 		courses: copyCourses(state.courses),
-		records: copyRecords(state.records)
+		records: copyRecords(state.records),
+		...(state.notes !== undefined ? { notes: copyNotes(state.notes) } : {}),
+		...(state.dayNotes !== undefined ? { dayNotes: copyDayNotes(state.dayNotes) } : {})
 	};
 }
 
@@ -113,8 +130,8 @@ export function createClientActivitiesAdapter({
 	initialState,
 	onCommit,
 	fetchSemesterData = async (semesterId) => {
-		const { rawCourses, records } = await fetchSemesterDataApi(semesterId);
-		return { courses: rawCourses, records };
+		const { rawCourses, records, notes, dayNotes } = await fetchSemesterDataApi(semesterId);
+		return { courses: rawCourses, records, notes: notes ?? [], dayNotes: dayNotes ?? [] };
 	},
 	applyStep = applyHistoryStepApi,
 	recordActivity = recordActivityApi,
@@ -129,10 +146,17 @@ export function createClientActivitiesAdapter({
 	function cacheSemester(
 		semesterId: string | null | undefined,
 		courses: RawCourseDTO[],
-		records: AttendanceRecordDTO[]
+		records: AttendanceRecordDTO[],
+		notes?: ClassNoteDTO[],
+		dayNotes?: DayNoteDTO[]
 	) {
 		if (!semesterId) return;
-		cache.set(semesterId, { courses: copyCourses(courses), records: copyRecords(records) });
+		cache.set(semesterId, {
+			courses: copyCourses(courses),
+			records: copyRecords(records),
+			...(notes !== undefined ? { notes: copyNotes(notes) } : {}),
+			...(dayNotes !== undefined ? { dayNotes: copyDayNotes(dayNotes) } : {})
+		});
 	}
 
 	function cacheSwitchAway(semesterId: string | null | undefined) {
@@ -149,15 +173,27 @@ export function createClientActivitiesAdapter({
 			cache.delete(semesterId);
 			return;
 		}
-		cacheSemester(semesterId, state.courses, state.records);
+		cacheSemester(semesterId, state.courses, state.records, state.notes, state.dayNotes);
 	}
 
-	cacheSemester(initialState.activeSemesterId, initialState.courses, initialState.records);
+	cacheSemester(
+		initialState.activeSemesterId,
+		initialState.courses,
+		initialState.records,
+		initialState.notes,
+		initialState.dayNotes
+	);
 
 	function applyState(nextState: ActivitiesState, options: { cache?: boolean } = {}) {
 		state = copyState(nextState);
 		if (options.cache !== false) {
-			cacheSemester(state.activeSemesterId, state.courses, state.records);
+			cacheSemester(
+				state.activeSemesterId,
+				state.courses,
+				state.records,
+				state.notes,
+				state.dayNotes
+			);
 		}
 		onCommit?.(copyState(state));
 	}
@@ -170,10 +206,24 @@ export function createClientActivitiesAdapter({
 		if (semesterChanged) {
 			cacheSwitchAway(previousSemesterId);
 			const cached = nextState.activeSemesterId ? cache.get(nextState.activeSemesterId) : undefined;
+			const notesPatch =
+				cached?.notes !== undefined
+					? { notes: copyNotes(cached.notes) }
+					: state.notes !== undefined
+						? { notes: [] }
+						: {};
+			const dayNotesPatch =
+				cached?.dayNotes !== undefined
+					? { dayNotes: copyDayNotes(cached.dayNotes) }
+					: state.dayNotes !== undefined
+						? { dayNotes: [] }
+						: {};
 			resolved = {
 				...nextState,
 				courses: cached ? copyCourses(cached.courses) : [],
-				records: cached ? copyRecords(cached.records) : []
+				records: cached ? copyRecords(cached.records) : [],
+				...notesPatch,
+				...dayNotesPatch
 			};
 		}
 		applyState(resolved, { cache: !semesterChanged });
@@ -212,12 +262,26 @@ export function createClientActivitiesAdapter({
 			if (state.activeSemesterId !== semesterId) {
 				cacheSwitchAway(state.activeSemesterId);
 				const pendingCached = cache.get(semesterId);
+				const pendingNotesPatch =
+					pendingCached?.notes !== undefined
+						? { notes: copyNotes(pendingCached.notes) }
+						: state.notes !== undefined
+							? { notes: [] }
+							: {};
+				const pendingDayNotesPatch =
+					pendingCached?.dayNotes !== undefined
+						? { dayNotes: copyDayNotes(pendingCached.dayNotes) }
+						: state.dayNotes !== undefined
+							? { dayNotes: [] }
+							: {};
 				applyState(
 					{
 						...state,
 						activeSemesterId: semesterId,
 						courses: pendingCached ? copyCourses(pendingCached.courses) : [],
-						records: pendingCached ? copyRecords(pendingCached.records) : []
+						records: pendingCached ? copyRecords(pendingCached.records) : [],
+						...pendingNotesPatch,
+						...pendingDayNotesPatch
 					},
 					{ cache: false }
 				);
@@ -238,12 +302,26 @@ export function createClientActivitiesAdapter({
 
 		if (state.activeSemesterId !== semesterId) {
 			cacheSwitchAway(state.activeSemesterId);
+			const notesPatch =
+				cached?.notes !== undefined
+					? { notes: copyNotes(cached.notes) }
+					: state.notes !== undefined
+						? { notes: [] }
+						: {};
+			const dayNotesPatch =
+				cached?.dayNotes !== undefined
+					? { dayNotes: copyDayNotes(cached.dayNotes) }
+					: state.dayNotes !== undefined
+						? { dayNotes: [] }
+						: {};
 			applyState(
 				{
 					...state,
 					activeSemesterId: semesterId,
 					courses: cached ? copyCourses(cached.courses) : [],
-					records: cached ? copyRecords(cached.records) : []
+					records: cached ? copyRecords(cached.records) : [],
+					...notesPatch,
+					...dayNotesPatch
 				},
 				{ cache: false }
 			);
@@ -264,12 +342,24 @@ export function createClientActivitiesAdapter({
 				if (generation === startedAtGeneration) {
 					// Cache the real data even when the user switched away while
 					// the fetch was pending, so returning does not refetch.
-					cacheSemester(semesterId, fetched.courses, fetched.records);
+					cacheSemester(
+						semesterId,
+						fetched.courses,
+						fetched.records,
+						fetched.notes,
+						fetched.dayNotes
+					);
 				}
 				if (generation === startedAtGeneration && state.activeSemesterId === semesterId) {
 					generation++;
 					applyState(
-						{ ...state, courses: fetched.courses, records: fetched.records },
+						{
+							...state,
+							courses: fetched.courses,
+							records: fetched.records,
+							...(fetched.notes !== undefined ? { notes: fetched.notes } : {}),
+							...(fetched.dayNotes !== undefined ? { dayNotes: fetched.dayNotes } : {})
+						},
 						{ cache: false }
 					);
 				}
@@ -286,7 +376,19 @@ export function createClientActivitiesAdapter({
 	}
 
 	function seedSemester(semesterId: string) {
-		cacheSemester(semesterId, [], []);
+		cacheSemester(
+			semesterId,
+			[],
+			[],
+			state.notes !== undefined ? [] : undefined,
+			state.dayNotes !== undefined ? [] : undefined
+		);
+	}
+
+	function invalidateSemester(semesterId: string) {
+		if (state.activeSemesterId === semesterId) return;
+		cache.delete(semesterId);
+		failedFetches.delete(semesterId);
 	}
 
 	function applyStepWithRevert(
@@ -301,7 +403,7 @@ export function createClientActivitiesAdapter({
 			} catch (error) {
 				const inverse = direction === 'undo' ? 'redo' : 'undo';
 				commit(Activities.apply(load(), activity, inverse, userId));
-				restoreSteppedActivity(activity.id, direction, sourceIndex);
+				restoreSteppedActivity(activity.id, direction, sourceIndex, activity);
 				throw error;
 			}
 		}, activitySaveKeys(activity), undefined, activityReadKeys(activity));
@@ -319,6 +421,7 @@ export function createClientActivitiesAdapter({
 		commit,
 		ensureSemesterVisible,
 		seedSemester,
+		invalidateSemester,
 
 		applyForward(activity, persist, options = {}) {
 			commit(Activities.apply(load(), activity, 'redo', userId));
@@ -368,6 +471,24 @@ export function createClientActivitiesAdapter({
 			const activity = direction === 'undo' ? takeUndo() : takeRedo();
 			if (!activity) return;
 			applyStepWithRevert(activity, direction, sourceIndex);
+		},
+
+		undoActivity(id) {
+			const { undoStack } = history();
+			const idx = undoStack.findIndex((entry) => entry.id === id);
+			if (idx === -1 || !canUndoActivityInStack(id, undoStack)) return null;
+			const target = undoStack[idx];
+
+			if (idx === undoStack.length - 1) {
+				const popped = takeUndo();
+				if (!popped) return null;
+				applyStepWithRevert(popped, 'undo', idx);
+				return popped;
+			}
+
+			removeRememberedActivity(target.id);
+			applyStepWithRevert(target, 'undo', idx);
+			return target;
 		},
 
 		async undoToday(activities) {

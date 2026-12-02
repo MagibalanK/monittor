@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import TopLoadingBar from '$lib/components/TopLoadingBar.svelte';
 	import { fromUserRow } from '$lib/preferences';
 	import { clientPreferences } from '$lib/preferences/client';
 	import { initPwaListeners } from '$lib/pwa/installPromptStore';
@@ -29,5 +30,7 @@
 		<meta name="monittor-prefs" content={JSON.stringify(fromUserRow(data.user))} />
 	{/if}
 </svelte:head>
+
+<TopLoadingBar />
 
 {@render children()}

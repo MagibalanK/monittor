@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { getDb } from './db';
-import { attendanceRecords, classSchedules, courses, semesters } from './db/schema';
+import { attendanceRecords, classNotes, classSchedules, courses, dayNotes, semesters } from './db/schema';
 import { getTodayIso } from '$lib/utils/dates';
 
 /**
@@ -33,6 +33,15 @@ export async function purgeExpiredSoftDeletes(userId: string, dayStart: Date) {
 					)
 				);
 			await db
+				.delete(classNotes)
+				.where(
+					and(
+						inArray(classNotes.courseId, courseIds),
+						isNotNull(classNotes.deletedAt),
+						lt(classNotes.deletedAt, dayStart)
+					)
+				);
+			await db
 				.delete(classSchedules)
 				.where(
 					and(
@@ -52,6 +61,15 @@ export async function purgeExpiredSoftDeletes(userId: string, dayStart: Date) {
 				);
 		}
 
+		await db
+			.delete(dayNotes)
+			.where(
+				and(
+					inArray(dayNotes.semesterId, semIds),
+					isNotNull(dayNotes.deletedAt),
+					lt(dayNotes.deletedAt, dayStart)
+				)
+			);
 		await db
 			.delete(semesters)
 			.where(

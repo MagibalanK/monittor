@@ -11,10 +11,13 @@ export type ActivityType = UndoableActivity['type'];
 /** The only Activity types each write route may fold into its transaction. */
 export const ATTENDANCE_ACTIVITY_TYPES: readonly ActivityType[] = [
 	'ATTENDANCE',
+	'DAY_BULK_ATTENDANCE',
 	'RESCHEDULE',
 	'COMP_ADD',
 	'COMP_DELETE'
 ];
+export const NOTE_ACTIVITY_TYPES: readonly ActivityType[] = ['CLASS_NOTE'];
+export const DAY_NOTE_ACTIVITY_TYPES: readonly ActivityType[] = ['DAY_NOTE'];
 export const COURSE_ACTIVITY_TYPES: readonly ActivityType[] = [
 	'COURSE_CREATE',
 	'COURSE_UPDATE',

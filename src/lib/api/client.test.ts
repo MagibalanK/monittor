@@ -3,6 +3,7 @@ import {
 	addCompScheduleApi,
 	createCourseApi,
 	createSemesterApi,
+	deleteClassNoteApi,
 	deleteCompScheduleApi,
 	deleteCourseApi,
 	deleteSemesterApi,
@@ -11,6 +12,7 @@ import {
 	markAttendanceApi,
 	reportClientSurfaceApi,
 	rescheduleClassApi,
+	saveClassNoteApi,
 	unmarkAttendanceApi,
 	updateCourseApi,
 	updatePreferencesApi,
@@ -180,6 +182,18 @@ describe('apiRequest transport hints', () => {
 				url: '/api/attendance',
 				method: 'POST',
 				call: () => rescheduleClassApi({ scheduleId, sourceDate: '2026-11-26', targetDate: '2026-11-28', activity })
+			},
+			{
+				name: 'saveClassNoteApi',
+				url: '/api/notes',
+				method: 'PUT',
+				call: () => saveClassNoteApi({ scheduleId, date: '2026-11-26', note: 'Quiz prep', activity })
+			},
+			{
+				name: 'deleteClassNoteApi',
+				url: '/api/notes',
+				method: 'DELETE',
+				call: () => deleteClassNoteApi({ scheduleId, date: '2026-11-26', activity })
 			}
 		];
 

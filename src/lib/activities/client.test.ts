@@ -673,4 +673,112 @@ describe('client Activities adapter', () => {
 		expect(adapter.load()).toEqual(streamed);
 		expect(fetchSemesterData).not.toHaveBeenCalled();
 	});
+
+	it('undoes a tip Activity onto redoStack and safely reverts non-conflicting non-tip Activities', async () => {
+		const { tasks, enqueueSave } = collectingEnqueue();
+		const applyStep = vi.fn(async () => ({ ok: true }));
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave,
+			applyStep
+		});
+		adapter.clearHistory();
+
+		const tipOnly = attendanceActivity(appliedRecord);
+		adapter.applyForward(tipOnly, async () => ({ ok: true }), { recordedByPersist: true });
+		await tasks[0]();
+
+		const undoneTip = adapter.undoActivity(tipOnly.id);
+		expect(undoneTip?.id).toBe(tipOnly.id);
+		expect(adapter.load().records).toEqual([]);
+		expect(adapter.history()).toEqual({ undoStack: [], redoStack: [tipOnly] });
+		await tasks[1]();
+		expect(applyStep).toHaveBeenCalledWith(tipOnly, 'undo');
+
+		// Re-apply an earlier timetable action followed by an unrelated non-overlapping action
+		adapter.clearHistory();
+		const earlier = attendanceActivity(appliedRecord);
+		const unrelatedOther: UndoableActivity = {
+			id: 'a0000000-0000-4000-8000-000000000099',
+			type: 'ATTENDANCE',
+			semesterId: SEM_1,
+			courseId: COURSE_2,
+			scheduleId: '77777777-7777-4777-8777-777777777777',
+			date: '2026-11-27',
+			before: null,
+			after: {
+				courseId: COURSE_2,
+				scheduleId: '77777777-7777-4777-8777-777777777777',
+				date: '2026-11-27',
+				status: 'ABSENT',
+				updatedAt: '2026-11-27T09:00:00.000Z'
+			}
+		};
+		adapter.applyForward(earlier, async () => ({ ok: true }), { recordedByPersist: true });
+		adapter.applyForward(unrelatedOther, async () => ({ ok: true }), {
+			recordedByPersist: true
+		});
+
+		const undoneEarlier = adapter.undoActivity(earlier.id);
+		expect(undoneEarlier?.id).toBe(earlier.id);
+		expect(adapter.load().records).toEqual([unrelatedOther.after]);
+		expect(adapter.history()).toEqual({ undoStack: [unrelatedOther], redoStack: [] });
+
+		// Simulate server step failure on non-tip undo: restores Activity at original index 0
+		applyStep.mockRejectedValueOnce(new Error('DB offline'));
+		await expect(tasks[4]()).rejects.toThrow('DB offline');
+		expect(adapter.load().records).toEqual([unrelatedOther.after, appliedRecord]);
+		expect(adapter.history()).toEqual({ undoStack: [earlier, unrelatedOther], redoStack: [] });
+	});
+
+	it('refuses undoActivity when a later Activity touches the same resource', () => {
+		const { enqueueSave } = collectingEnqueue();
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			enqueueSave
+		});
+		adapter.clearHistory();
+
+		const first = attendanceActivity(appliedRecord);
+		const overwrite: UndoableActivity = {
+			id: 'a0000000-0000-4000-8000-000000000088',
+			type: 'ATTENDANCE',
+			semesterId: SEM_1,
+			courseId: COURSE_1,
+			scheduleId: SCHED_1,
+			date: DATE,
+			before: appliedRecord,
+			after: { ...appliedRecord, status: 'ABSENT' }
+		};
+		adapter.applyForward(first, async () => ({ ok: true }), { recordedByPersist: true });
+		adapter.applyForward(overwrite, async () => ({ ok: true }), { recordedByPersist: true });
+
+		expect(adapter.undoActivity(first.id)).toBeNull();
+		expect(adapter.history().undoStack).toEqual([first, overwrite]);
+	});
+
+	it('invalidates cached data only for inactive Semesters so later switches refetch', async () => {
+		const fetchSemesterData = vi.fn(async () => ({
+			courses: [course(COURSE_2, SEM_2)],
+			records: []
+		}));
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			fetchSemesterData
+		});
+		adapter.clearHistory();
+
+		await adapter.ensureSemesterVisible(SEM_2);
+		expect(fetchSemesterData).toHaveBeenCalledTimes(1);
+
+		await adapter.ensureSemesterVisible(SEM_1);
+		adapter.invalidateSemester(SEM_1); // active semester: no-op
+		adapter.invalidateSemester(SEM_2); // inactive semester: dropped from cache
+
+		await adapter.ensureSemesterVisible(SEM_2);
+		expect(fetchSemesterData).toHaveBeenCalledTimes(2);
+	});
 });

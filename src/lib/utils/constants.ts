@@ -41,3 +41,5 @@ export const COURSE_ICON_KEYS = [
 ] as const;
 
 export type CourseIconKey = (typeof COURSE_ICON_KEYS)[number];
+
+export const MAX_CLASS_NOTE_LENGTH = 100;

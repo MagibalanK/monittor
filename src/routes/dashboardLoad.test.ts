@@ -39,7 +39,9 @@ describe('dashboard load seam', () => {
 			semesters: [],
 			activeSemesterId: null,
 			rawCourses: [],
-			records: []
+			records: [],
+			notes: [],
+			dayNotes: []
 		});
 
 		await expect(loadWith('?week=2026-02-30')).rejects.toMatchObject({ status: 400 });

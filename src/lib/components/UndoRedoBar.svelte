@@ -8,6 +8,7 @@
 	} from "lucide-svelte";
 	import { scale } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
+	import { dismissOnOutside } from "$lib/utils/portal";
 
 	let {
 		canUndo,
@@ -30,19 +31,11 @@
 	let menuOpen = $state(false);
 	let containerEl = $state<HTMLDivElement | null>(null);
 
-	function handleWindowClick(e: MouseEvent) {
-		if (!containerEl) return;
-		if (!containerEl.contains(e.target as Node)) {
-			menuOpen = false;
-		}
-	}
-
 	const menuItemClass =
 		"w-full px-3 py-1.5 rounded-lg text-xs font-extrabold text-gray-800 hover:bg-gray-100 flex items-center gap-2 transition-colors text-left disabled:opacity-50";
 </script>
 
 <svelte:window
-	onclick={handleWindowClick}
 	onkeydown={(e) => {
 		if (e.key === "Escape" && menuOpen) {
 			menuOpen = false;
@@ -79,6 +72,10 @@
 <div bind:this={containerEl} class="relative inline-flex items-center">
 	{#if menuOpen}
 		<div
+			use:dismissOnOutside={{
+				allowInside: () => containerEl,
+				onDismiss: () => (menuOpen = false),
+			}}
 			transition:scale={{
 				start: 0.94,
 				duration: 150,

@@ -20,6 +20,7 @@
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
 	import { portal } from "$lib/utils/portal";
+	import { lockScroll } from "$lib/utils/scrollLock";
 
 	const DELETE_CONFIRM_PHRASE = "Confirm delete account";
 
@@ -112,8 +113,9 @@
 />
 
 <div
+	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4"
+	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4 overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget && !showDeleteConfirmModal) onClose();
 	}}
@@ -453,8 +455,9 @@
 {#if showDeleteConfirmModal}
 	<div
 		use:portal
+		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-10000 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+		class="fixed inset-0 z-10000 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget && !deletingAccount) {
 				showDeleteConfirmModal = false;

@@ -7,6 +7,7 @@
 	import { addDaysIso, formatDateDDMMYYYY, getTodayIso, isValidIsoDate } from "$lib/utils/dates";
 	import { focusOnMount } from "$lib/utils/focus";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
+	import { lockScroll } from "$lib/utils/scrollLock";
 
 	const DEFAULT_SEMESTER_DURATION_DAYS = 180;
 
@@ -144,10 +145,12 @@
 />
 
 <div
+	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
+		else if (confirmDeleteId) confirmDeleteId = null;
 	}}
 	onkeydown={(e) => {
 		if (e.key === "Escape") onClose();
@@ -156,16 +159,12 @@
 	aria-modal="true"
 	tabindex="-1"
 >
-	<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 	<div
 		transition:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
-		}}
-		onclick={() => {
-			if (confirmDeleteId) confirmDeleteId = null;
 		}}
 		class="paper-card w-full max-w-xl bg-[#FFFDF8] p-5 sm:p-6 space-y-5"
 	>

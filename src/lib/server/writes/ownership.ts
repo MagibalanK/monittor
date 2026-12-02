@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import {
 	attendanceRecords,
+	classNotes,
 	classSchedules,
 	courses,
 	semesters
@@ -54,8 +55,9 @@ export async function requireOwnedSchedule(userId: string, id: string, executor:
 	return row;
 }
 
-/** The record ownership pre-check keyed by (schedule, date), not by a caller id. */
-export async function requireOwnedRecordTargets(
+async function requireOwnedDatedTargets(
+	table: typeof attendanceRecords | typeof classNotes,
+	label: string,
 	userId: string,
 	targets: { scheduleId: string; date: string }[],
 	executor: Executor
@@ -63,21 +65,39 @@ export async function requireOwnedRecordTargets(
 	if (targets.length === 0) return;
 	const keys = new Set(targets.map((target) => `${target.scheduleId}|${target.date}`));
 	const rows = await executor
-		.select({ scheduleId: attendanceRecords.scheduleId, date: attendanceRecords.date })
-		.from(attendanceRecords)
-		.innerJoin(courses, eq(attendanceRecords.courseId, courses.id))
+		.select({ scheduleId: table.scheduleId, date: table.date })
+		.from(table)
+		.innerJoin(courses, eq(table.courseId, courses.id))
 		.innerJoin(semesters, eq(courses.semesterId, semesters.id))
 		.where(
 			and(
 				ne(semesters.userId, userId),
 				inArray(
-					attendanceRecords.scheduleId,
+					table.scheduleId,
 					[...new Set(targets.map((target) => target.scheduleId))]
 				)
 			)
 		);
 	const foreign = rows.find((row) => keys.has(`${row.scheduleId}|${row.date}`));
 	if (foreign) {
-		throw forbidden(`Cannot write foreign Attendance: ${foreign.scheduleId}|${foreign.date}`);
+		throw forbidden(`Cannot write foreign ${label}: ${foreign.scheduleId}|${foreign.date}`);
 	}
+}
+
+/** The record ownership pre-check keyed by (schedule, date), not by a caller id. */
+export async function requireOwnedRecordTargets(
+	userId: string,
+	targets: { scheduleId: string; date: string }[],
+	executor: Executor
+) {
+	await requireOwnedDatedTargets(attendanceRecords, 'Attendance', userId, targets, executor);
+}
+
+/** The note ownership pre-check keyed by (schedule, date), not by a caller id. */
+export async function requireOwnedNoteTargets(
+	userId: string,
+	targets: { scheduleId: string; date: string }[],
+	executor: Executor
+) {
+	await requireOwnedDatedTargets(classNotes, 'Note', userId, targets, executor);
 }

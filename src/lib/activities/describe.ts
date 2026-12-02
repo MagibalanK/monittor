@@ -18,6 +18,21 @@ function shortDate(isoDate: string | null | undefined): string | null {
 	return isoDate && isValidIsoDate(isoDate) ? formatShortDate(isoDate) : null;
 }
 
+function bulkStatusLabel(status: string | undefined): string {
+	switch (status) {
+		case 'ATTENDED':
+			return 'present';
+		case 'ABSENT':
+			return 'absent';
+		case 'OD':
+			return 'OD';
+		case 'CANCELLED':
+			return 'cancelled';
+		default:
+			return 'updated';
+	}
+}
+
 function join(...parts: (string | null)[]): string {
 	return parts.filter((part): part is string => Boolean(part)).join(' ');
 }
@@ -41,6 +56,42 @@ export function describeActivity(activity: UndoableActivity, state: ActivitiesSt
 				course ? `for ${course}` : null,
 				date ? `on ${date}` : null
 			);
+		}
+		case 'DAY_BULK_ATTENDANCE': {
+			const date = shortDate(activity.date);
+			const changes = activity.changes;
+			if (changes.length > 0 && changes.every((entry) => entry.after === null)) {
+				return join('all classes unmarked', date ? `on ${date}` : null);
+			}
+			const firstStatus = changes[0]?.after?.status;
+			if (
+				firstStatus &&
+				changes.every((entry) => entry.after?.status === firstStatus)
+			) {
+				return join(
+					`all classes marked ${bulkStatusLabel(firstStatus)}`,
+					date ? `on ${date}` : null
+				);
+			}
+			return join(
+				`attendance updated (${changes.length} ${changes.length === 1 ? 'class' : 'classes'})`,
+				date ? `on ${date}` : null
+			);
+		}
+		case 'CLASS_NOTE': {
+			const course = courseName(activity.courseId, state);
+			const date = shortDate(activity.date);
+			const verb = !activity.after ? 'removed' : activity.before ? 'updated' : 'added';
+			return join(
+				`note ${verb}`,
+				course ? `for ${course}` : null,
+				date ? `on ${date}` : null
+			);
+		}
+		case 'DAY_NOTE': {
+			const date = shortDate(activity.date);
+			const verb = !activity.after ? 'removed' : activity.before ? 'updated' : 'added';
+			return join(`day note ${verb}`, date ? `on ${date}` : null);
 		}
 		case 'RESCHEDULE': {
 			const course = courseName(activity.compSchedule.courseId, state);

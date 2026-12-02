@@ -1,7 +1,7 @@
 import { get, writable, type Readable } from 'svelte/store';
 import type { CalendarSlotItem } from '$lib/types';
 
-export type GestureGuideKind = 'today' | 'timetable';
+export type GestureGuideKind = 'today';
 
 export interface GestureGuideState {
 	kind: GestureGuideKind;
@@ -17,8 +17,7 @@ export interface GuideTargetParams {
 }
 
 export const GUIDE_STORAGE_KEYS: Record<GestureGuideKind, string> = {
-	today: 'monittor.guide.todaySeen.v1',
-	timetable: 'monittor.guide.timetableSeen.v1'
+	today: 'monittor.guide.todaySeen.v1'
 };
 
 const OPEN_SETTLE_DELAY_MS = 220;
@@ -32,16 +31,15 @@ interface CandidateEntry {
 }
 
 const activeGuideStore = writable<GestureGuideState | null>(null);
-const seenStore = writable<{ today: boolean; timetable: boolean }>({
-	today: false,
-	timetable: false
+const seenStore = writable<{ today: boolean }>({
+	today: false
 });
 
 export const activeGestureGuide: Readable<GestureGuideState | null> = {
 	subscribe: activeGuideStore.subscribe
 };
 
-export const seenGestureGuides: Readable<{ today: boolean; timetable: boolean }> = {
+export const seenGestureGuides: Readable<{ today: boolean }> = {
 	subscribe: seenStore.subscribe
 };
 
@@ -75,8 +73,7 @@ function ensureHydrated() {
 	if (hydratedFromStorage || typeof window === 'undefined') return;
 	hydratedFromStorage = true;
 	seenStore.set({
-		today: readSeenFlag('today'),
-		timetable: readSeenFlag('timetable')
+		today: readSeenFlag('today')
 	});
 }
 
@@ -99,21 +96,16 @@ function pickReadyCandidate(): GestureGuideState | null {
 	ensureHydrated();
 	const seen = get(seenStore);
 
-	const order: GestureGuideKind[] = ['today', 'timetable'];
-	for (const kind of order) {
-		if (seen[kind]) continue;
-		const entry = candidates.get(kind);
-		if (!entry || !entry.visible) continue;
-		if (typeof document !== 'undefined' && !entry.element.isConnected) continue;
-		return {
-			kind,
-			slot: entry.slot,
-			anchorEl: entry.element,
-			isMultiCell: entry.isMultiCell
-		};
-	}
-
-	return null;
+	if (seen.today) return null;
+	const entry = candidates.get('today');
+	if (!entry || !entry.visible) return null;
+	if (typeof document !== 'undefined' && !entry.element.isConnected) return null;
+	return {
+		kind: 'today',
+		slot: entry.slot,
+		anchorEl: entry.element,
+		isMultiCell: entry.isMultiCell
+	};
 }
 
 function scheduleEvaluate() {
@@ -200,8 +192,7 @@ export function resetGestureGuides() {
 	activeGuideStore.set(null);
 	hydratedFromStorage = true;
 	writeSeenFlag('today', false);
-	writeSeenFlag('timetable', false);
-	seenStore.set({ today: false, timetable: false });
+	seenStore.set({ today: false });
 	scheduleEvaluate();
 }
 
@@ -213,7 +204,7 @@ export function resetGestureGuideRuntimeForTest() {
 	modalBlocked = false;
 	hydratedFromStorage = false;
 	activeGuideStore.set(null);
-	seenStore.set({ today: false, timetable: false });
+	seenStore.set({ today: false });
 }
 
 export function registerGuideCandidate(

@@ -83,6 +83,109 @@ const cases: DescriptionCase[] = [
 		unnamed: 'attendance marked on 26-11-2026'
 	},
 	{
+		variant: 'CLASS_NOTE',
+		activity: {
+			id: 'a1b',
+			type: 'CLASS_NOTE',
+			semesterId: SEMESTER_ID,
+			courseId: COURSE_ID,
+			scheduleId: SCHEDULE_ID,
+			date: DATE,
+			before: null,
+			after: {
+				courseId: COURSE_ID,
+				scheduleId: SCHEDULE_ID,
+				date: DATE,
+				note: 'Quiz',
+				updatedAt: '2026-11-26T09:00:00.000Z'
+			}
+		},
+		named: 'note added for Mathematics on 26-11-2026',
+		unnamedActivity: {
+			id: 'a1b',
+			type: 'CLASS_NOTE',
+			semesterId: SEMESTER_ID,
+			courseId: UNKNOWN_ID,
+			scheduleId: SCHEDULE_ID,
+			date: DATE,
+			before: null,
+			after: {
+				courseId: UNKNOWN_ID,
+				scheduleId: SCHEDULE_ID,
+				date: DATE,
+				note: 'Quiz',
+				updatedAt: '2026-11-26T09:00:00.000Z'
+			}
+		},
+		unnamed: 'note added on 26-11-2026'
+	},
+	{
+		variant: 'DAY_NOTE',
+		activity: {
+			id: 'a1c',
+			type: 'DAY_NOTE',
+			semesterId: SEMESTER_ID,
+			date: DATE,
+			before: null,
+			after: {
+				semesterId: SEMESTER_ID,
+				date: DATE,
+				note: 'Holiday',
+				updatedAt: UPDATED_AT
+			}
+		},
+		named: 'day note added on 26-11-2026',
+		unnamedActivity: {
+			id: 'a1c',
+			type: 'DAY_NOTE',
+			semesterId: SEMESTER_ID,
+			date: DATE,
+			before: null,
+			after: {
+				semesterId: SEMESTER_ID,
+				date: DATE,
+				note: 'Holiday',
+				updatedAt: UPDATED_AT
+			}
+		},
+		unnamed: 'day note added on 26-11-2026'
+	},
+	{
+		variant: 'DAY_BULK_ATTENDANCE',
+		activity: {
+			id: 'a1d',
+			type: 'DAY_BULK_ATTENDANCE',
+			semesterId: SEMESTER_ID,
+			date: DATE,
+			changes: [
+				{
+					courseId: COURSE_ID,
+					scheduleId: SCHEDULE_ID,
+					date: DATE,
+					before: null,
+					after: record(COURSE_ID, DATE)
+				}
+			]
+		},
+		named: 'all classes marked present on 26-11-2026',
+		unnamedActivity: {
+			id: 'a1d',
+			type: 'DAY_BULK_ATTENDANCE',
+			semesterId: SEMESTER_ID,
+			date: DATE,
+			changes: [
+				{
+					courseId: UNKNOWN_ID,
+					scheduleId: SCHEDULE_ID,
+					date: DATE,
+					before: record(UNKNOWN_ID, DATE),
+					after: null
+				}
+			]
+		},
+		unnamed: 'all classes unmarked on 26-11-2026'
+	},
+	{
 		variant: 'RESCHEDULE',
 		activity: {
 			id: 'a2', type: 'RESCHEDULE', semesterId: SEMESTER_ID,

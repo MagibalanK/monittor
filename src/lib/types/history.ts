@@ -1,5 +1,7 @@
 import type {
 	AttendanceRecordDTO,
+	ClassNoteDTO,
+	DayNoteDTO,
 	RawCourseDTO,
 	ScheduleSlotDTO,
 	SemesterDTO
@@ -20,6 +22,37 @@ export type UndoableActivity =
 	  }
 	| {
 			id: string;
+			type: 'DAY_BULK_ATTENDANCE';
+			semesterId: string;
+			date: string;
+			changes: Array<{
+				courseId: string;
+				scheduleId: string;
+				date: string;
+				before: AttendanceRecordDTO | null;
+				after: AttendanceRecordDTO | null;
+			}>;
+	  }
+	| {
+			id: string;
+			type: 'CLASS_NOTE';
+			semesterId: string;
+			courseId: string;
+			scheduleId: string;
+			date: string;
+			before: ClassNoteDTO | null;
+			after: ClassNoteDTO | null;
+	  }
+	| {
+			id: string;
+			type: 'DAY_NOTE';
+			semesterId: string;
+			date: string;
+			before: DayNoteDTO | null;
+			after: DayNoteDTO | null;
+	  }
+	| {
+			id: string;
 			type: 'RESCHEDULE';
 			semesterId: string;
 			cancelledBefore: AttendanceRecordDTO | null;
@@ -32,6 +65,7 @@ export type UndoableActivity =
 			semesterId: string;
 			schedule: ScheduleSlotDTO;
 			records: AttendanceRecordDTO[];
+			notes?: ClassNoteDTO[];
 	  }
 	| {
 			id: string;
@@ -40,6 +74,7 @@ export type UndoableActivity =
 			beforeCourse: RawCourseDTO | null;
 			afterCourse: RawCourseDTO | null;
 			droppedRecords: AttendanceRecordDTO[];
+			droppedNotes?: ClassNoteDTO[];
 	  }
 	| {
 			id: string;

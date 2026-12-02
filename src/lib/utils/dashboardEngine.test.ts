@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDashboardView } from './dashboardEngine';
+import { computeDashboardView, resolveDefaultWeekAnchorIso } from './dashboardEngine';
 
 describe('computeDashboardView', () => {
 	const semester = {
@@ -111,5 +111,230 @@ describe('computeDashboardView', () => {
 		]);
 		expect(view.todayClasses[0].status).toBe('ABSENT');
 		expect(view.globalStats.percentage).toBe(50);
+	});
+
+	it('attaches class notes to matching slots and ignores notes for missing schedules', () => {
+		const view = computeDashboardView({
+			activeSemester: semester,
+			rawCourses,
+			records: [],
+			notes: [
+				{
+					courseId: 'c-1',
+					scheduleId: 's-wed',
+					date: '2026-11-25',
+					note: 'Quiz on deadlocks',
+					updatedAt: '2026-11-25T08:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-deleted',
+					date: '2026-11-25',
+					note: 'Stale note',
+					updatedAt: '2026-11-25T08:00:00Z'
+				}
+			],
+			todayIso: '2026-11-25',
+			weekAnchorIso: '2026-11-25',
+			excludeWeekends: true
+		});
+
+		expect(view.todayClasses[0].status).toBe('NO_DATA');
+		expect(view.todayClasses[0].note).toBe('Quiz on deadlocks');
+		expect(view.timetableSlots['c-1:2026-11-25'][0].note).toBe('Quiz on deadlocks');
+		expect(view.timetableSlots['c-1:2026-11-23'][0].note).toBeNull();
+	});
+
+	it('maps day notes by date and reveals a weekend column when a weekend has a day note', () => {
+		const view = computeDashboardView({
+			activeSemester: semester,
+			rawCourses,
+			records: [],
+			dayNotes: [
+				{
+					semesterId: 'sem-1',
+					date: '2026-11-29',
+					note: 'Hackathon prep',
+					updatedAt: '2026-11-29T08:00:00Z'
+				},
+				{
+					semesterId: 'other-sem',
+					date: '2026-11-24',
+					note: 'Wrong semester note',
+					updatedAt: '2026-11-24T08:00:00Z'
+				}
+			],
+			todayIso: '2026-11-25',
+			weekAnchorIso: '2026-11-25',
+			excludeWeekends: true
+		});
+
+		expect(view.dayNotesByDate).toEqual({ '2026-11-29': 'Hackathon prep' });
+		expect(view.weekColumns.map((c) => c.day)).toEqual(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
+	});
+});
+
+describe('resolveDefaultWeekAnchorIso', () => {
+	const oldSemester = {
+		id: 'sem-old',
+		name: 'Even 2026',
+		startDate: '2026-01-05',
+		endDate: '2026-05-15'
+	};
+
+	const rawCourses = [
+		{
+			id: 'c-1',
+			semesterId: 'sem-old',
+			name: 'OS',
+			color: '#86EFAC',
+			iconSvg: 'cpu',
+			threshold: 75,
+			odIsPresent: true,
+			schedules: [
+				{
+					id: 's-mon',
+					courseId: 'c-1',
+					scheduleType: 'REPEATING' as const,
+					day: 'MON' as const,
+					specificDate: null,
+					startTime: '09:00',
+					endTime: '09:50'
+				},
+				{
+					id: 's-comp',
+					courseId: 'c-1',
+					scheduleType: 'AD_HOC' as const,
+					day: null,
+					specificDate: '2026-05-08',
+					startTime: '14:00',
+					endTime: '15:00'
+				}
+			]
+		}
+	];
+
+	it('anchors current, future, or missing semesters to todayIso week', () => {
+		expect(
+			resolveDefaultWeekAnchorIso({
+				activeSemester: null,
+				rawCourses: [],
+				records: [],
+				todayIso: '2026-12-02'
+			})
+		).toBe('2026-11-30');
+
+		expect(
+			resolveDefaultWeekAnchorIso({
+				activeSemester: {
+					id: 'sem-cur',
+					name: 'Odd 2026',
+					startDate: '2026-08-01',
+					endDate: '2026-12-15'
+				},
+				rawCourses,
+				records: [
+					{
+						courseId: 'c-1',
+						scheduleId: 's-mon',
+						date: '2026-08-10',
+						status: 'ATTENDED',
+						updatedAt: '2026-08-10T09:00:00Z'
+					}
+				],
+				todayIso: '2026-12-02'
+			})
+		).toBe('2026-11-30');
+	});
+
+	it('anchors an ended semester to the latest live entry week, ignoring orphaned or blank entries', () => {
+		expect(
+			resolveDefaultWeekAnchorIso({
+				activeSemester: oldSemester,
+				rawCourses: [
+					{
+						...rawCourses[0],
+						schedules: [rawCourses[0].schedules[0]]
+					}
+				],
+				records: [
+					{
+						courseId: 'c-1',
+						scheduleId: 's-mon',
+						date: '2026-04-20',
+						status: 'ATTENDED',
+						updatedAt: '2026-04-20T09:00:00Z'
+					},
+					{
+						courseId: 'c-1',
+						scheduleId: 's-deleted',
+						date: '2026-05-11',
+						status: 'ATTENDED',
+						updatedAt: '2026-05-11T09:00:00Z'
+					}
+				],
+				notes: [
+					{
+						courseId: 'c-1',
+						scheduleId: 's-mon',
+						date: '2026-05-04',
+						note: 'Revision class',
+						updatedAt: '2026-05-04T09:00:00Z'
+					},
+					{
+						courseId: 'c-1',
+						scheduleId: 's-mon',
+						date: '2026-05-12',
+						note: '   ',
+						updatedAt: '2026-05-12T09:00:00Z'
+					}
+				],
+				dayNotes: [
+					{
+						semesterId: 'sem-other',
+						date: '2026-05-14',
+						note: 'Wrong semester',
+						updatedAt: '2026-05-14T09:00:00Z'
+					}
+				],
+				todayIso: '2026-12-02'
+			})
+		).toBe('2026-05-04');
+
+		// An AD_HOC comp class or non-empty day note in the active old semester can advance the week further.
+		expect(
+			resolveDefaultWeekAnchorIso({
+				activeSemester: oldSemester,
+				rawCourses,
+				records: [],
+				dayNotes: [
+					{
+						semesterId: 'sem-old',
+						date: '2026-05-09',
+						note: 'Final practical',
+						updatedAt: '2026-05-09T09:00:00Z'
+					}
+				],
+				todayIso: '2026-12-02'
+			})
+		).toBe('2026-05-04');
+	});
+
+	it('falls back to the semester endDate week when an ended semester has no dated entries', () => {
+		expect(
+			resolveDefaultWeekAnchorIso({
+				activeSemester: oldSemester,
+				rawCourses: [
+					{
+						...rawCourses[0],
+						schedules: [rawCourses[0].schedules[0]]
+					}
+				],
+				records: [],
+				notes: [],
+				dayNotes: [],
+				todayIso: '2026-12-02'
+			})
+		).toBe('2026-05-11');
 	});
 });

@@ -2,18 +2,24 @@ import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { getDb } from '$lib/server/db';
 import {
 	attendanceRecords,
+	classNotes,
 	classSchedules,
 	courses,
+	dayNotes,
 	semesters,
 	users
 } from '$lib/server/db/schema';
 import { AttendanceWrites } from '$lib/server/writes/attendance';
 import { CourseWrites } from '$lib/server/writes/course';
+import { DayNoteWrites } from '$lib/server/writes/dayNote';
+import { NoteWrites } from '$lib/server/writes/note';
 import { ScheduleWrites } from '$lib/server/writes/schedule';
 import { SemesterWrites } from '$lib/server/writes/semester';
 import type { Executor } from '$lib/server/writes/shared';
 import type {
 	AttendanceRecordDTO,
+	ClassNoteDTO,
+	DayNoteDTO,
 	RawCourseDTO,
 	ScheduleSlotDTO,
 	SemesterDTO
@@ -27,6 +33,14 @@ export interface ActivitiesPlan {
 	records: {
 		upserts: AttendanceRecordDTO[];
 		softDeletes: { scheduleId: string; date: string }[];
+	};
+	notes?: {
+		upserts: ClassNoteDTO[];
+		softDeletes: { scheduleId: string; date: string }[];
+	};
+	dayNotes?: {
+		upserts: DayNoteDTO[];
+		softDeletes: { semesterId: string; date: string }[];
 	};
 	/** Undefined means the active Semester must not be written. */
 	activeSemesterId: string | null | undefined;
@@ -50,7 +64,11 @@ function copyState(state: ActivitiesState): ActivitiesState {
 		semesters: state.semesters.map((s) => ({ ...s })),
 		activeSemesterId: state.activeSemesterId,
 		courses: state.courses.map((c) => ({ ...c, schedules: c.schedules.map((s) => ({ ...s })) })),
-		records: state.records.map((r) => ({ ...r }))
+		records: state.records.map((r) => ({ ...r })),
+		...(state.notes !== undefined ? { notes: state.notes.map((n) => ({ ...n })) } : {}),
+		...(state.dayNotes !== undefined
+			? { dayNotes: state.dayNotes.map((n) => ({ ...n })) }
+			: {})
 	};
 }
 
@@ -58,15 +76,25 @@ function allSchedules(state: ActivitiesState): ScheduleSlotDTO[] {
 	return state.courses.flatMap((c) => c.schedules);
 }
 
-function recordKey(entry: AttendanceRecordDTO): string {
+function datedEntryKey(entry: { scheduleId: string; date: string }): string {
 	return `${entry.scheduleId}|${entry.date}`;
+}
+
+function dayNoteKey(entry: { semesterId: string; date: string }): string {
+	return `${entry.semesterId}|${entry.date}`;
 }
 
 export function diffStates(before: ActivitiesState, after: ActivitiesState): ActivitiesPlan {
 	const beforeSemesters = new Map(before.semesters.map((s) => [s.id, s]));
 	const beforeCourses = new Map(before.courses.map((c) => [c.id, c]));
 	const beforeSchedules = new Map(allSchedules(before).map((s) => [s.id, s]));
-	const beforeRecords = new Map(before.records.map((r) => [recordKey(r), r]));
+	const beforeRecords = new Map(before.records.map((r) => [datedEntryKey(r), r]));
+	const beforeNoteList = before.notes ?? [];
+	const afterNoteList = after.notes ?? [];
+	const beforeNotes = new Map(beforeNoteList.map((n) => [datedEntryKey(n), n]));
+	const beforeDayNoteList = before.dayNotes ?? [];
+	const afterDayNoteList = after.dayNotes ?? [];
+	const beforeDayNotes = new Map(beforeDayNoteList.map((n) => [dayNoteKey(n), n]));
 
 	return {
 		semesters: {
@@ -115,7 +143,7 @@ export function diffStates(before: ActivitiesState, after: ActivitiesState): Act
 		},
 		records: {
 			upserts: after.records.filter((r) => {
-				const old = beforeRecords.get(recordKey(r));
+				const old = beforeRecords.get(datedEntryKey(r));
 				return (
 					!old ||
 					old.courseId !== r.courseId ||
@@ -124,8 +152,31 @@ export function diffStates(before: ActivitiesState, after: ActivitiesState): Act
 				);
 			}),
 			softDeletes: before.records
-				.filter((r) => !after.records.some((n) => recordKey(n) === recordKey(r)))
+				.filter((r) => !after.records.some((n) => datedEntryKey(n) === datedEntryKey(r)))
 				.map((r) => ({ scheduleId: r.scheduleId, date: r.date }))
+		},
+		notes: {
+			upserts: afterNoteList.filter((n) => {
+				const old = beforeNotes.get(datedEntryKey(n));
+				return (
+					!old ||
+					old.courseId !== n.courseId ||
+					old.note !== n.note ||
+					old.updatedAt !== n.updatedAt
+				);
+			}),
+			softDeletes: beforeNoteList
+				.filter((n) => !afterNoteList.some((next) => datedEntryKey(next) === datedEntryKey(n)))
+				.map((n) => ({ scheduleId: n.scheduleId, date: n.date }))
+		},
+		dayNotes: {
+			upserts: afterDayNoteList.filter((n) => {
+				const old = beforeDayNotes.get(dayNoteKey(n));
+				return !old || old.note !== n.note || old.updatedAt !== n.updatedAt;
+			}),
+			softDeletes: beforeDayNoteList
+				.filter((n) => !afterDayNoteList.some((next) => dayNoteKey(next) === dayNoteKey(n)))
+				.map((n) => ({ semesterId: n.semesterId, date: n.date }))
 		},
 		activeSemesterId:
 			before.activeSemesterId === after.activeSemesterId ? undefined : after.activeSemesterId
@@ -154,7 +205,9 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 			semesters: [],
 			activeSemesterId,
 			courses: [],
-			records: []
+			records: [],
+			notes: [],
+			dayNotes: []
 		};
 	}
 
@@ -164,7 +217,7 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 		.where(and(inArray(courses.semesterId, semesterIds), isNull(courses.deletedAt)));
 	const courseIds = courseRows.map((c) => c.id);
 
-	const [scheduleRows, recordRows] = await Promise.all([
+	const [scheduleRows, recordRows, noteRows, dayNoteRows] = await Promise.all([
 		courseIds.length
 			? executor
 					.select()
@@ -178,7 +231,19 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 					.where(
 						and(inArray(attendanceRecords.courseId, courseIds), isNull(attendanceRecords.deletedAt))
 					)
-			: Promise.resolve([])
+			: Promise.resolve([]),
+		courseIds.length
+			? executor
+					.select()
+					.from(classNotes)
+					.where(
+						and(inArray(classNotes.courseId, courseIds), isNull(classNotes.deletedAt))
+					)
+			: Promise.resolve([]),
+		executor
+			.select()
+			.from(dayNotes)
+			.where(and(inArray(dayNotes.semesterId, semesterIds), isNull(dayNotes.deletedAt)))
 	]);
 
 	const schedulesByCourse = new Map<string, typeof scheduleRows>();
@@ -220,6 +285,19 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 			date: r.date,
 			status: r.status,
 			updatedAt: r.updatedAt.toISOString()
+		})),
+		notes: noteRows.map((n) => ({
+			courseId: n.courseId,
+			scheduleId: n.scheduleId,
+			date: n.date,
+			note: n.note,
+			updatedAt: n.updatedAt.toISOString()
+		})),
+		dayNotes: dayNoteRows.map((n) => ({
+			semesterId: n.semesterId,
+			date: n.date,
+			note: n.note,
+			updatedAt: n.updatedAt.toISOString()
 		}))
 	};
 }
@@ -232,11 +310,14 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 async function rejectForeignTargets(executor: Executor, userId: string, plan: ActivitiesPlan) {
 	// Validation order stays in the Activities module; the queries themselves live
 	// with the modules that own each table.
-	await SemesterWrites.rejectForeignIds(
-		executor,
-		userId,
-		plan.semesters.upserts.map((target) => target.id)
-	);
+	const noteUpserts = plan.notes?.upserts ?? [];
+	const dayNoteUpserts = plan.dayNotes?.upserts ?? [];
+	await SemesterWrites.rejectForeignIds(executor, userId, [
+		...new Set([
+			...plan.semesters.upserts.map((target) => target.id),
+			...dayNoteUpserts.map((target) => target.semesterId)
+		])
+	]);
 	await CourseWrites.rejectForeignIds(
 		executor,
 		userId,
@@ -245,10 +326,13 @@ async function rejectForeignTargets(executor: Executor, userId: string, plan: Ac
 	await ScheduleWrites.rejectForeignIds(executor, userId, [
 		...new Set([
 			...plan.schedules.upserts.map((target) => target.id),
-			...plan.records.upserts.map((target) => target.scheduleId)
+			...plan.records.upserts.map((target) => target.scheduleId),
+			...noteUpserts.map((target) => target.scheduleId)
 		])
 	]);
 	await AttendanceWrites.rejectForeignIds(executor, userId, plan.records.upserts);
+	await NoteWrites.rejectForeignIds(executor, userId, noteUpserts);
+	await DayNoteWrites.rejectForeignIds(executor, userId, dayNoteUpserts);
 }
 
 async function writePlan(
@@ -293,6 +377,18 @@ async function writePlan(
 		await AttendanceWrites.upsert(executor, target, courseScope);
 	}
 	await AttendanceWrites.softDelete(executor, plan.records.softDeletes, courseScope);
+
+	for (const target of plan.notes?.upserts ?? []) {
+		if (!courseIds.has(target.courseId)) continue;
+		await NoteWrites.upsert(executor, target, courseScope);
+	}
+	await NoteWrites.softDelete(executor, plan.notes?.softDeletes ?? [], courseScope);
+
+	for (const target of plan.dayNotes?.upserts ?? []) {
+		if (!semesterIds.has(target.semesterId)) continue;
+		await DayNoteWrites.upsert(executor, target, semesterScope);
+	}
+	await DayNoteWrites.softDelete(executor, plan.dayNotes?.softDeletes ?? [], semesterScope);
 
 	if (plan.activeSemesterId !== undefined) {
 		await SemesterWrites.setActive(executor, userId, plan.activeSemesterId);

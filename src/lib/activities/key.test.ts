@@ -60,6 +60,23 @@ const attendance: UndoableActivity = {
 	after: record(SCHEDULE, DATE)
 };
 
+const classNote: UndoableActivity = {
+	id: 'activity-note',
+	type: 'CLASS_NOTE',
+	semesterId: SEMESTER,
+	courseId: COURSE,
+	scheduleId: SCHEDULE,
+	date: DATE,
+	before: null,
+	after: {
+		courseId: COURSE,
+		scheduleId: SCHEDULE,
+		date: DATE,
+		note: 'Lab note',
+		updatedAt: '2026-11-26T09:00:00.000Z'
+	}
+};
+
 const reschedule: UndoableActivity = {
 	id: 'activity-reschedule',
 	type: 'RESCHEDULE',
@@ -87,6 +104,7 @@ const activateSemester: UndoableActivity = {
 
 const keyCases: { name: string; activity: UndoableActivity; expected: string[] }[] = [
 	{ name: 'ATTENDANCE', activity: attendance, expected: [`attendance:${SCHEDULE}:${DATE}`] },
+	{ name: 'CLASS_NOTE', activity: classNote, expected: [`note:${SCHEDULE}:${DATE}`] },
 	{
 		name: 'ATTENDANCE on another date',
 		activity: { ...attendance, id: 'other-id', date: OTHER_DATE },

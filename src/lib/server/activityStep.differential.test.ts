@@ -3,6 +3,8 @@ import { Activities, type ActivitiesState } from '$lib/activities';
 import { createServerActivitiesAdapter } from '$lib/activities/server';
 import type {
 	AttendanceRecordDTO,
+	ClassNoteDTO,
+	DayNoteDTO,
 	RawCourseDTO,
 	ScheduleSlotDTO,
 	SemesterDTO
@@ -57,6 +59,19 @@ function adHoc(id: string, courseId: string): ScheduleSlotDTO {
 		startTime: '09:00',
 		endTime: '10:00'
 	};
+}
+
+function noteAt(
+	scheduleId: string,
+	date = DATE,
+	note = 'Bring calculator',
+	courseId = COURSE_1
+): ClassNoteDTO {
+	return { courseId, scheduleId, date, note, updatedAt: UPDATED_AT };
+}
+
+function dayNoteAt(date = DATE, note = 'Holiday', semesterId = SEM_1): DayNoteDTO {
+	return { semesterId, date, note, updatedAt: UPDATED_AT };
 }
 
 function recordAt(
@@ -146,6 +161,139 @@ const variants: VariantCase[] = [
 		},
 		before: state({ records: [recordAt(SCHED_1)] }),
 		after: state()
+	},
+	{
+		variant: 'CLASS_NOTE add',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000012',
+			type: 'CLASS_NOTE',
+			semesterId: SEM_1,
+			courseId: COURSE_1,
+			scheduleId: SCHED_1,
+			date: DATE,
+			before: null,
+			after: noteAt(SCHED_1)
+		},
+		before: state({ notes: [] }),
+		after: state({ notes: [noteAt(SCHED_1)] })
+	},
+	{
+		variant: 'CLASS_NOTE update',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000013',
+			type: 'CLASS_NOTE',
+			semesterId: SEM_1,
+			courseId: COURSE_1,
+			scheduleId: SCHED_1,
+			date: DATE,
+			before: noteAt(SCHED_1, DATE, 'Draft 1'),
+			after: noteAt(SCHED_1, DATE, 'Draft 2')
+		},
+		before: state({ notes: [noteAt(SCHED_1, DATE, 'Draft 1')] }),
+		after: state({ notes: [noteAt(SCHED_1, DATE, 'Draft 2')] })
+	},
+	{
+		variant: 'CLASS_NOTE clear',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000014',
+			type: 'CLASS_NOTE',
+			semesterId: SEM_1,
+			courseId: COURSE_1,
+			scheduleId: SCHED_1,
+			date: DATE,
+			before: noteAt(SCHED_1),
+			after: null
+		},
+		before: state({ notes: [noteAt(SCHED_1)] }),
+		after: state({ notes: [] })
+	},
+	{
+		variant: 'DAY_NOTE add',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000015',
+			type: 'DAY_NOTE',
+			semesterId: SEM_1,
+			date: DATE,
+			before: null,
+			after: dayNoteAt(DATE)
+		},
+		before: state({ dayNotes: [] }),
+		after: state({ dayNotes: [dayNoteAt(DATE)] })
+	},
+	{
+		variant: 'DAY_NOTE update',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000016',
+			type: 'DAY_NOTE',
+			semesterId: SEM_1,
+			date: DATE,
+			before: dayNoteAt(DATE, 'Draft 1'),
+			after: dayNoteAt(DATE, 'Draft 2')
+		},
+		before: state({ dayNotes: [dayNoteAt(DATE, 'Draft 1')] }),
+		after: state({ dayNotes: [dayNoteAt(DATE, 'Draft 2')] })
+	},
+	{
+		variant: 'DAY_NOTE clear',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000017',
+			type: 'DAY_NOTE',
+			semesterId: SEM_1,
+			date: DATE,
+			before: dayNoteAt(DATE),
+			after: null
+		},
+		before: state({ dayNotes: [dayNoteAt(DATE)] }),
+		after: state({ dayNotes: [] })
+	},
+	{
+		variant: 'DAY_BULK_ATTENDANCE mark',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000018',
+			type: 'DAY_BULK_ATTENDANCE',
+			semesterId: SEM_1,
+			date: DATE,
+			changes: [
+				{
+					courseId: COURSE_1,
+					scheduleId: SCHED_1,
+					date: DATE,
+					before: null,
+					after: recordAt(SCHED_1, DATE, 'ATTENDED')
+				},
+				{
+					courseId: COURSE_1,
+					scheduleId: SCHED_2,
+					date: DATE,
+					before: recordAt(SCHED_2, DATE, 'ABSENT'),
+					after: recordAt(SCHED_2, DATE, 'ATTENDED')
+				}
+			]
+		},
+		before: state({ records: [recordAt(SCHED_2, DATE, 'ABSENT')] }),
+		after: state({
+			records: [recordAt(SCHED_1, DATE, 'ATTENDED'), recordAt(SCHED_2, DATE, 'ATTENDED')]
+		})
+	},
+	{
+		variant: 'DAY_BULK_ATTENDANCE clear',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000019',
+			type: 'DAY_BULK_ATTENDANCE',
+			semesterId: SEM_1,
+			date: DATE,
+			changes: [
+				{
+					courseId: COURSE_1,
+					scheduleId: SCHED_1,
+					date: DATE,
+					before: recordAt(SCHED_1, DATE, 'ATTENDED'),
+					after: null
+				}
+			]
+		},
+		before: state({ records: [recordAt(SCHED_1, DATE, 'ATTENDED')] }),
+		after: state({ records: [] })
 	},
 	{
 		variant: 'RESCHEDULE',
@@ -337,6 +485,16 @@ function dbFor(source: ActivitiesState): FakeExecutor {
 				...r,
 				updatedAt: new Date(r.updatedAt),
 				deletedAt: null
+			})),
+			classNotes: (source.notes ?? []).map((n) => ({
+				...n,
+				updatedAt: new Date(n.updatedAt),
+				deletedAt: null
+			})),
+			dayNotes: (source.dayNotes ?? []).map((n) => ({
+				...n,
+				updatedAt: new Date(n.updatedAt),
+				deletedAt: null
 			}))
 		},
 		// The ownership pre-checks only look for foreign rows; none are seeded.
@@ -344,7 +502,9 @@ function dbFor(source: ActivitiesState): FakeExecutor {
 			semesters: [],
 			courses: [],
 			classSchedules: [],
-			attendanceRecords: []
+			attendanceRecords: [],
+			classNotes: [],
+			dayNotes: []
 		}
 	});
 }
@@ -373,7 +533,12 @@ function targetsOf(db: FakeExecutor, table: string, where: unknown): string[] {
 		if (table === 'semesters' && SEMESTER_IDS.has(param)) targets.push(param);
 		else if (table === 'courses' && COURSE_IDS.has(param)) targets.push(param);
 		else if (table === 'classSchedules' && SCHEDULE_IDS.has(param)) targets.push(param);
-		else if (table === 'attendanceRecords' && (SCHEDULE_IDS.has(param) || DATE_VALUES.has(param))) {
+		else if (
+			(table === 'attendanceRecords' || table === 'classNotes') &&
+			(SCHEDULE_IDS.has(param) || DATE_VALUES.has(param))
+		) {
+			targets.push(param);
+		} else if (table === 'dayNotes' && (SEMESTER_IDS.has(param) || DATE_VALUES.has(param))) {
 			targets.push(param);
 		}
 	}
@@ -511,6 +676,49 @@ function planToWrites(plan: StepPlan): NormalizedOp[] {
 			targets: [r.scheduleId, r.date].sort()
 		});
 	}
+	for (const n of plan.notes?.upserts ?? []) {
+		ops.push({
+			kind: 'insert',
+			table: 'classNotes',
+			values: {
+				courseId: n.courseId,
+				scheduleId: n.scheduleId,
+				date: n.date,
+				note: n.note,
+				deletedAt: null,
+				updatedAt: 'TIMESTAMP'
+			}
+		});
+	}
+	for (const n of plan.notes?.softDeletes ?? []) {
+		ops.push({
+			kind: 'update',
+			table: 'classNotes',
+			values: { deletedAt: 'TIMESTAMP', updatedAt: 'TIMESTAMP' },
+			targets: [n.scheduleId, n.date].sort()
+		});
+	}
+	for (const n of plan.dayNotes?.upserts ?? []) {
+		ops.push({
+			kind: 'insert',
+			table: 'dayNotes',
+			values: {
+				semesterId: n.semesterId,
+				date: n.date,
+				note: n.note,
+				deletedAt: null,
+				updatedAt: 'TIMESTAMP'
+			}
+		});
+	}
+	for (const n of plan.dayNotes?.softDeletes ?? []) {
+		ops.push({
+			kind: 'update',
+			table: 'dayNotes',
+			values: { deletedAt: 'TIMESTAMP', updatedAt: 'TIMESTAMP' },
+			targets: [n.semesterId, n.date].sort()
+		});
+	}
 	if (plan.activeSemesterId !== undefined) {
 		ops.push({
 			kind: 'update',
@@ -542,6 +750,11 @@ describe('targeted Activity step matches the adapter + diff write seam', () => {
 						plan.records.softDeletes.push({ scheduleId: rec.scheduleId, date: rec.date });
 					}
 				}
+				for (const note of source.notes ?? []) {
+					if (scope.courseIds.has(note.courseId)) {
+						plan.notes?.softDeletes.push({ scheduleId: note.scheduleId, date: note.date });
+					}
+				}
 			}
 			const newWrites = planToWrites(plan);
 
@@ -567,9 +780,16 @@ describe('targeted Activity step matches the adapter + diff write seam', () => {
 			if (plan.records.upserts.length > 0) expect(sql).toContain('rec_upserts AS');
 			if (activity.type === 'COURSES_IMPORT' && direction === 'undo') {
 				expect(sql).toContain('rec_import_deletes AS');
+				expect(sql).toContain('note_import_deletes AS');
 			} else if (plan.records.softDeletes.length > 0) {
 				expect(sql).toContain('rec_deletes AS');
 			}
+			if ((plan.notes?.upserts.length ?? 0) > 0) expect(sql).toContain('note_upserts AS');
+			if (!(activity.type === 'COURSES_IMPORT' && direction === 'undo') && (plan.notes?.softDeletes.length ?? 0) > 0) {
+				expect(sql).toContain('note_deletes AS');
+			}
+			if ((plan.dayNotes?.upserts.length ?? 0) > 0) expect(sql).toContain('day_note_upserts AS');
+			if ((plan.dayNotes?.softDeletes.length ?? 0) > 0) expect(sql).toContain('day_note_deletes AS');
 			if (plan.activeSemesterId !== undefined) expect(sql).toContain('set_active AS');
 			expect(sql).toContain('mark_log AS');
 		}

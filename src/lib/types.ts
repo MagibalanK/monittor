@@ -65,6 +65,21 @@ export interface AttendanceRecordDTO {
 	updatedAt: string;
 }
 
+export interface ClassNoteDTO {
+	courseId: string;
+	scheduleId: string;
+	date: string;
+	note: string;
+	updatedAt: string;
+}
+
+export interface DayNoteDTO {
+	semesterId: string;
+	date: string;
+	note: string;
+	updatedAt: string;
+}
+
 export interface CalendarSlotItem {
 	scheduleId: string;
 	courseId: string;
@@ -76,6 +91,7 @@ export interface CalendarSlotItem {
 	startTime: string | null;
 	endTime: string | null;
 	status: SlotDisplayStatus;
+	note: string | null;
 	recordUpdatedAt: string | null;
 }
 
@@ -99,4 +115,6 @@ export interface DashboardPayload {
 	activeSemesterId: string | null;
 	rawCourses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	notes: ClassNoteDTO[];
+	dayNotes?: DayNoteDTO[];
 }

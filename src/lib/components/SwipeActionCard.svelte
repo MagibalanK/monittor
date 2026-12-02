@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowDown, ArrowUp, MoreVertical } from 'lucide-svelte';
+	import { ArrowDown, ArrowUp, MoreVertical, StickyNote } from 'lucide-svelte';
 	import { isDesktopHover } from '$lib/stores/inputMode';
 	import { resolvedTheme } from '$lib/stores/preferences';
 	import type { CalendarSlotItem, SlotDisplayStatus } from '$lib/types';
@@ -15,7 +15,9 @@
 		onMark,
 		onUnmark,
 		onReschedule,
-		onDeleteComp
+		onDeleteComp,
+		onSaveNote,
+		onUndoActivity
 	}: {
 		slot: CalendarSlotItem;
 		compact?: boolean;
@@ -23,10 +25,13 @@
 		onUnmark: (slot: CalendarSlotItem) => void;
 		onReschedule?: (slot: CalendarSlotItem, targetDate: string) => void;
 		onDeleteComp?: (scheduleId: string) => void;
+		onSaveNote?: (slot: CalendarSlotItem, note: string) => void;
+		onUndoActivity?: (activityId: string) => boolean | void;
 	} = $props();
 
 	let cardEl = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
+	let menuOpenOnDown = false;
 
 	let dragY = $state(0);
 	let isDragging = $state(false);
@@ -57,6 +62,10 @@
 	}
 
 	const statusDisplay = $derived(statusText(slot.status));
+	const hasNote = $derived(Boolean(slot.note && slot.note.trim().length > 0));
+	const cardSurfaceClass = $derived(
+		`paper-card-sm relative overflow-hidden group ${compact ? 'px-2.5 py-2' : 'p-3'} ${slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-white'} ${menuOpen ? 'ring-2 ring-gray-900 ring-offset-1' : ''}`,
+	);
 
 	function readCurrentTranslateY(el: HTMLElement | null): number {
 		if (!el || typeof window === 'undefined') return 0;
@@ -170,24 +179,7 @@
 		</div>
 	{/if}
 
-	<div
-		role={$isDesktopHover ? undefined : 'button'}
-		tabindex={$isDesktopHover ? undefined : 0}
-		onpointerdown={handlePointerDown}
-		onpointermove={handlePointerMove}
-		onpointerup={handlePointerUp}
-		onpointercancel={handlePointerCancel}
-		onkeydown={(e) => {
-			if (!$isDesktopHover && (e.key === 'Enter' || e.key === ' ')) {
-				e.preventDefault();
-				menuOpen = !menuOpen;
-			}
-		}}
-		style={$isDesktopHover
-			? undefined
-			: `transform: translate3d(0, ${dragY}px, 0); touch-action: pan-x; will-change: transform; transition: ${isDragging ? 'background-color 150ms ease' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease'};`}
-		class="paper-card-sm relative overflow-hidden group {compact ? 'px-2.5 py-2' : 'p-3'} {slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-white'} {$isDesktopHover ? 'transition-colors' : 'cursor-pointer hover:bg-[#FFFBEB]'} {menuOpen ? 'ring-2 ring-gray-900 ring-offset-1' : ''}"
-	>
+	{#snippet cardBody()}
 		<div class="space-y-1.5 min-w-0">
 			<!-- Row 1: Course Icon + Course Name + Start Time (or inline (comp) if no time) -->
 			<div class="flex items-center gap-2 min-w-0">
@@ -218,7 +210,7 @@
 				</div>
 			</div>
 
-			<!-- Row 2: Mark Status below Course Name (+ (comp) just below Start Time) -->
+			<!-- Row 2: Mark Status below Course Name (+ (comp) / note indicator at bottom right) -->
 			<div class="flex items-center justify-between gap-2">
 				<span
 					class="text-[11px] font-extrabold leading-tight {statusDisplay.color}"
@@ -226,13 +218,26 @@
 					{statusDisplay.label}
 				</span>
 
-				{#if slot.startTime && slot.scheduleType === 'AD_HOC'}
-					<span class="shrink-0 text-[10px] font-bold text-gray-600">(comp)</span>
+				{#if (slot.startTime && slot.scheduleType === 'AD_HOC') || hasNote}
+					<div class="flex items-center gap-1 shrink-0">
+						{#if slot.startTime && slot.scheduleType === 'AD_HOC'}
+							<span class="text-[10px] font-bold text-gray-600">(comp)</span>
+						{/if}
+						{#if hasNote}
+							<span title="Has note" class="inline-flex items-center">
+								<StickyNote class="w-3 h-3 text-gray-700" aria-hidden="true" />
+							</span>
+						{/if}
+					</div>
 				{/if}
 			</div>
 		</div>
+	{/snippet}
 
-		{#if $isDesktopHover}
+	{#if $isDesktopHover}
+		<div class="{cardSurfaceClass} transition-colors">
+			{@render cardBody()}
+
 			<!-- Non-touch hover 3-way split: P | A | Other -->
 			<div
 				class="absolute inset-0 grid grid-cols-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-150"
@@ -257,7 +262,8 @@
 				</button>
 				<button
 					type="button"
-					onclick={() => (menuOpen = true)}
+					onpointerdown={() => (menuOpenOnDown = menuOpen)}
+					onclick={() => (menuOpen = !menuOpenOnDown)}
 					class="flex items-center justify-center bg-[#FFFDF8] hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
 					title="Other options"
 					aria-label="More options for {slot.courseName}"
@@ -265,8 +271,27 @@
 					<MoreVertical class="w-4 h-4" />
 				</button>
 			</div>
-		{/if}
-	</div>
+		</div>
+	{:else}
+		<div
+			role="button"
+			tabindex="0"
+			onpointerdown={handlePointerDown}
+			onpointermove={handlePointerMove}
+			onpointerup={handlePointerUp}
+			onpointercancel={handlePointerCancel}
+			onkeydown={(e) => {
+				if (e.key === 'Enter' || e.key === ' ') {
+					e.preventDefault();
+					menuOpen = !menuOpen;
+				}
+			}}
+			style="transform: translate3d(0, {dragY}px, 0); touch-action: pan-x; will-change: transform; transition: {isDragging ? 'background-color 150ms ease' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease'};"
+			class="{cardSurfaceClass} cursor-pointer hover:bg-[#FFFBEB]"
+		>
+			{@render cardBody()}
+		</div>
+	{/if}
 
 	{#if menuOpen}
 		<SlotActionMenu
@@ -277,6 +302,8 @@
 			{onUnmark}
 			{onReschedule}
 			{onDeleteComp}
+			{onSaveNote}
+			{onUndoActivity}
 		/>
 	{/if}
 </div>

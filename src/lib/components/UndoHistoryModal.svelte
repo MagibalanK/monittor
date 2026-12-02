@@ -7,6 +7,7 @@
 	import { buildHistoryTimeline } from "$lib/activities/timeline";
 	import type { HistoryState } from "$lib/stores/history";
 	import { portal } from "$lib/utils/portal";
+	import { lockScroll } from "$lib/utils/scrollLock";
 
 	let {
 		history,
@@ -45,8 +46,9 @@
 
 <div
 	use:portal
+	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-[10000] bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+	class="fixed inset-0 z-[10000] bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}

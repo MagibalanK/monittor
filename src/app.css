@@ -31,6 +31,12 @@
 	[role='button']:not([aria-disabled='true']) {
 		cursor: pointer;
 	}
+
+	html.modal-scroll-locked,
+	html.modal-scroll-locked body {
+		overflow: hidden !important;
+		overscroll-behavior: none !important;
+	}
 }
 
 @layer components {
@@ -69,6 +75,34 @@
 
 	html.dark .paper-btn {
 		border-color: #4a5470;
+	}
+
+	.pill-shadow,
+	.pill-shadow-pressed {
+		transition:
+			background-color 120ms ease,
+			opacity 120ms ease,
+			box-shadow 120ms ease,
+			translate 120ms ease;
+	}
+
+	.pill-shadow {
+		box-shadow: 2.5px 2.5px 0 #1f2937;
+	}
+
+	.pill-shadow-pressed,
+	.pill-shadow:active:not(:disabled) {
+		box-shadow: 1px 1px 0 #1f2937;
+		translate: 1.5px 1.5px;
+	}
+
+	html.dark .pill-shadow {
+		box-shadow: 2.5px 2.5px 0 #4a5470;
+	}
+
+	html.dark .pill-shadow-pressed,
+	html.dark .pill-shadow:active:not(:disabled) {
+		box-shadow: 1px 1px 0 #4a5470;
 	}
 }
 
@@ -186,6 +220,9 @@ html.dark .text-rose-700 {
 html.dark .text-amber-950 {
 	color: #fef3c7;
 }
+html.dark .text-amber-900 {
+	color: #fde68a;
+}
 html.dark .text-amber-800 {
 	color: #fde68a;
 }
@@ -232,6 +269,9 @@ html.dark .hover\:border-gray-800:hover {
 html.dark .border-gray-800\/40 {
 	border-color: rgba(148, 163, 184, 0.35);
 }
+html.dark .border-gray-800\/65 {
+	border-color: rgba(11, 15, 25, 0.75);
+}
 html.dark .border-gray-300 {
 	border-color: #363e54;
 }
@@ -264,7 +304,8 @@ html.dark .bg-white,
 html.dark .bg-white\/80 {
 	background-color: #212636;
 }
-html.dark .hover\:bg-white:hover {
+html.dark .hover\:bg-white:hover,
+html.dark .enabled\:hover\:bg-white:enabled:hover {
 	background-color: #293044;
 }
 html.dark .bg-gray-50,
@@ -284,9 +325,6 @@ html.dark .hover\:bg-gray-300:hover {
 }
 html.dark .bg-gray-800 {
 	background-color: #3a4258;
-}
-html.dark .bg-gray-800\/20 {
-	background-color: rgba(148, 163, 184, 0.22);
 }
 html.dark .bg-gray-900\/40,
 html.dark .bg-gray-900\/45 {
@@ -313,7 +351,8 @@ html.dark .bg-\[\#FAF8F5\] {
 html.dark .bg-\[\#F3EDE0\] {
 	background-color: #2b3246;
 }
-html.dark .hover\:bg-\[\#FAF6EE\]:hover {
+html.dark .hover\:bg-\[\#FAF6EE\]:hover,
+html.dark .enabled\:hover\:bg-\[\#FAF6EE\]:enabled:hover {
 	background-color: #2c3347;
 }
 html.dark .hover\:bg-\[\#FFFBEB\]:hover {
@@ -375,7 +414,7 @@ html.dark .hover\:bg-\[\#facc15\]:hover {
 }
 html.dark .bg-\[\#FEF08A\],
 html.dark .hover\:bg-\[\#FEF08A\]:hover {
-	background-color: #52431a;
+	background-color: #31384e;
 }
 html.dark .bg-\[\#FEF9C3\],
 html.dark .bg-\[\#FEF3C7\] {
@@ -383,16 +422,44 @@ html.dark .bg-\[\#FEF3C7\] {
 }
 html.dark .bg-\[\#FEFCE8\],
 html.dark .bg-\[\#FEFCE8\]\/90 {
-	background-color: #362e19;
+	background-color: #242a3b;
 }
 html.dark .hover\:bg-\[\#FEFCE8\]:hover {
-	background-color: #38301a;
+	background-color: #2c3347;
 }
 html.dark .bg-amber-50 {
 	background-color: #302817;
 }
 html.dark .bg-amber-100 {
 	background-color: #44371e;
+}
+
+/* Dark mode decolored UI chrome, buttons & note indicators */
+html.dark .dark-neutral-weekend {
+	background-color: #323950;
+}
+html.dark .dark-neutral-btn,
+html.dark .dark-neutral-active {
+	background-color: #353e57;
+	border-color: #5b6787;
+	color: #f8fafc;
+}
+html.dark .dark-neutral-btn:hover,
+html.dark .dark-neutral-active:hover {
+	background-color: #414c69;
+}
+html.dark .dark-neutral-spotlight {
+	border-color: #cbd5e1;
+}
+html.dark .dark-neutral-ripple {
+	background-color: rgba(203, 213, 225, 0.35);
+}
+html.dark .notes-delete-btn {
+	color: #9ba8bd;
+}
+html.dark .notes-delete-btn:hover {
+	color: #f8fafc;
+	background-color: #2c3348;
 }
 
 /* Sky Ink / Info / Reschedule */
@@ -423,4 +490,36 @@ html.dark .bg-violet-100 {
 html.dark .bg-\[\#F5F3FF\],
 html.dark .hover\:bg-\[\#F5F3FF\]:hover {
 	background-color: #241e38;
+}
+
+@keyframes popStackDown {
+	0% {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+	100% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes popStackUp {
+	0% {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	100% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.menu-item-anim-down {
+	animation: popStackDown 200ms ease-in-out both;
+	animation-delay: calc(var(--stagger, 0) * 18ms);
+}
+
+.menu-item-anim-up {
+	animation: popStackUp 120ms ease-in-out both;
+	animation-delay: calc(var(--stagger, 0) * 18ms);
 }

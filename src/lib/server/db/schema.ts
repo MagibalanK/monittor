@@ -174,6 +174,48 @@ export const attendanceRecords = pgTable(
 	]
 );
 
+export const classNotes = pgTable(
+	'class_notes',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		courseId: uuid('course_id')
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		scheduleId: uuid('schedule_id')
+			.notNull()
+			.references(() => classSchedules.id, { onDelete: 'cascade' }),
+		date: date('date', { mode: 'string' }).notNull(),
+		note: text('note').notNull(),
+		deletedAt: timestamp('deleted_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		unique('class_notes_schedule_date_unique').on(table.scheduleId, table.date),
+		index('idx_notes_course_date').on(table.courseId, table.date),
+		index('idx_notes_schedule').on(table.scheduleId)
+	]
+);
+
+export const dayNotes = pgTable(
+	'day_notes',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		semesterId: uuid('semester_id')
+			.notNull()
+			.references(() => semesters.id, { onDelete: 'cascade' }),
+		date: date('date', { mode: 'string' }).notNull(),
+		note: text('note').notNull(),
+		deletedAt: timestamp('deleted_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		unique('day_notes_semester_date_unique').on(table.semesterId, table.date),
+		index('idx_day_notes_semester_date').on(table.semesterId, table.date)
+	]
+);
+
 export const activityLogs = pgTable(
 	'activity_logs',
 	{
@@ -195,4 +237,6 @@ export type SemesterRow = typeof semesters.$inferSelect;
 export type CourseRow = typeof courses.$inferSelect;
 export type ClassScheduleRow = typeof classSchedules.$inferSelect;
 export type AttendanceRecordRow = typeof attendanceRecords.$inferSelect;
+export type ClassNoteRow = typeof classNotes.$inferSelect;
+export type DayNoteRow = typeof dayNotes.$inferSelect;
 export type ActivityLogRow = typeof activityLogs.$inferSelect;

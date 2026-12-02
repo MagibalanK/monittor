@@ -4,7 +4,9 @@ import type { PostgresJsDatabase, PostgresJsQueryResultHKT } from 'drizzle-orm/p
 import { getDb } from '$lib/server/db';
 import type * as schema from '$lib/server/db/schema';
 import type { UndoableActivity } from '$lib/types/history';
-import { forbidden, notFound } from './errors';
+import { isValidIsoDate } from '$lib/utils/dates';
+import { isValidUuid } from '$lib/utils/ids';
+import { forbidden, invalid, notFound } from './errors';
 
 export type Tx = PgTransaction<
 	PostgresJsQueryResultHKT,
@@ -54,6 +56,28 @@ export function assertFoundOwner(
 ): void {
 	if (!ownerId) throw notFound(`${label} not found`);
 	if (ownerId !== userId) throw forbidden(`${label} not found`);
+}
+
+/** Validates a scheduleId UUID before running any domain CTE. */
+export function requireScheduleId(value: unknown): string {
+	if (typeof value !== 'string' || !value) throw invalid('A valid scheduleId is required.');
+	if (!isValidUuid(value)) throw notFound('Schedule slot not found');
+	return value;
+}
+
+/** Validates a semesterId UUID before running any domain CTE. */
+export function requireSemesterId(value: unknown): string {
+	if (typeof value !== 'string' || !value) throw invalid('A valid semesterId is required.');
+	if (!isValidUuid(value)) throw notFound('Semester not found');
+	return value;
+}
+
+/** Validates a calendar-valid YYYY-MM-DD date string before running any write. */
+export function requireDate(value: unknown, label: string): string {
+	if (typeof value !== 'string' || !isValidIsoDate(value)) {
+		throw invalid(`${label} must be a calendar-valid YYYY-MM-DD date.`);
+	}
+	return value;
 }
 
 /** Builds a parameterized PostgreSQL `uuid[]` expression with an empty-array fallback. */

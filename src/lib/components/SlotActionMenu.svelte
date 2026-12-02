@@ -1,19 +1,23 @@
 <script lang="ts">
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import {
 		Ban,
-		CalendarArrowUp,
 		Check,
+		Ellipsis,
 		Eraser,
-		Sparkles,
-		Sprout,
-		Trash2,
+		StickyNote,
 		X,
 	} from "lucide-svelte";
 	import type { CalendarSlotItem } from "$lib/types";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
-	import { isValidIsoDate } from "$lib/utils/dates";
-	import { computeAnchoredPosition, portal } from "$lib/utils/portal";
+	import {
+		computeAnchoredPosition,
+		dismissOnOutside,
+		portal,
+	} from "$lib/utils/portal";
+	import SlotOptionsModal from "./SlotOptionsModal.svelte";
+
+	const MENU_WIDTH = 120;
 
 	let {
 		slot,
@@ -23,6 +27,8 @@
 		onUnmark,
 		onReschedule,
 		onDeleteComp,
+		onSaveNote,
+		onUndoActivity,
 	}: {
 		slot: CalendarSlotItem;
 		anchorEl: HTMLElement | null;
@@ -31,43 +37,68 @@
 		onUnmark: (slot: CalendarSlotItem) => void;
 		onReschedule?: (slot: CalendarSlotItem, targetDate: string) => void;
 		onDeleteComp?: (scheduleId: string) => void;
+		onSaveNote?: (slot: CalendarSlotItem, note: string) => void;
+		onUndoActivity?: (activityId: string) => boolean | void;
 	} = $props();
 
-	let rescheduleOpen = $state(false);
-	let rescheduleDate = $state("");
-	let armed = $state(false);
+	let moreModalOpen = $state(false);
+	let menuHeight = $state(0);
+	let menuContainerEl = $state<HTMLDivElement | null>(null);
+	let leftOffset = 0;
 
 	const hasUnmark = $derived(slot.status !== "NO_DATA");
-	const hasReschedule = $derived(
-		Boolean(onReschedule && slot.scheduleType === "REPEATING"),
-	);
-	const hasDeleteComp = $derived(
-		Boolean(onDeleteComp && slot.scheduleType === "AD_HOC"),
-	);
-	const totalButtons = $derived(
-		4 + (hasUnmark ? 1 : 0) + (hasReschedule || hasDeleteComp ? 1 : 0),
-	);
+	const hasNote = $derived(Boolean(slot.note && slot.note.trim().length > 0));
 
-	const unmarkIdx = 4;
-	const extraIdx = $derived(hasUnmark ? 5 : 4);
-
-	function calcPos() {
-		const count =
-			4 +
-			(slot.status !== "NO_DATA" ? 1 : 0) +
-			(Boolean(onReschedule && slot.scheduleType === "REPEATING") ||
-			Boolean(onDeleteComp && slot.scheduleType === "AD_HOC")
-				? 1
-				: 0);
-		const estimatedHeight = count * 38 + (rescheduleOpen ? 82 : 0);
-		return computeAnchoredPosition(anchorEl, 176, estimatedHeight);
+	function estimateHeight(): number {
+		// Square Present/Absent row (44px) + Cancelled (~30px) + More (~30px) + optional Unmark + optional Note
+		const rows = 2 + (hasUnmark ? 1 : 0);
+		const noteHeight = hasNote ? 58 : 0;
+		return 46 + rows * 34 + noteHeight;
 	}
 
-	let pos = $state(untrack(() => calcPos()));
+	function calcInitialPos() {
+		const initial = computeAnchoredPosition(anchorEl, MENU_WIDTH, estimateHeight());
+		if (anchorEl && typeof window !== "undefined") {
+			leftOffset = initial.left - anchorEl.getBoundingClientRect().left;
+		}
+		return initial;
+	}
 
-	function refreshPosition() {
-		const estimatedHeight = totalButtons * 38 + (rescheduleOpen ? 82 : 0);
-		pos = computeAnchoredPosition(anchorEl, 176, estimatedHeight);
+	let pos = $state(untrack(() => calcInitialPos()));
+
+	function refreshPosition(lockSide = true) {
+		const effectiveHeight = menuHeight > 0 ? menuHeight : estimateHeight();
+		const next = computeAnchoredPosition(anchorEl, MENU_WIDTH, effectiveHeight);
+		if (!anchorEl || typeof window === "undefined") {
+			pos = next;
+			return;
+		}
+		const rect = anchorEl.getBoundingClientRect();
+		leftOffset = next.left - rect.left;
+		if (!lockSide) {
+			pos = next;
+			return;
+		}
+		const top = pos.placedAbove
+			? Math.max(12, rect.top - 6 - effectiveHeight)
+			: Math.min(
+					rect.bottom + 6,
+					Math.max(12, window.innerHeight - effectiveHeight - 12),
+				);
+		pos = { left: next.left, top, placedAbove: pos.placedAbove };
+	}
+
+	function followAnchor() {
+		if (!anchorEl || typeof window === "undefined") return;
+		const effectiveHeight = menuHeight > 0 ? menuHeight : estimateHeight();
+		const rect = anchorEl.getBoundingClientRect();
+		pos = {
+			left: rect.left + leftOffset,
+			top: pos.placedAbove
+				? rect.top - 6 - effectiveHeight
+				: rect.bottom + 6,
+			placedAbove: pos.placedAbove,
+		};
 	}
 
 	function staggerOf(topDownIndex: number): number {
@@ -75,17 +106,13 @@
 	}
 
 	$effect(() => {
-		const timer = setTimeout(() => {
-			armed = true;
-		}, 60);
-		return () => clearTimeout(timer);
-	});
-
-	$effect(() => {
 		void anchorEl;
-		void rescheduleOpen;
-		void totalButtons;
-		refreshPosition();
+		void hasUnmark;
+		void hasNote;
+		void menuHeight;
+		void tick().then(() => {
+			refreshPosition(true);
+		});
 	});
 
 	function triggerMark(status: AttendanceStatus) {
@@ -99,212 +126,147 @@
 		onClose();
 		onUnmark(targetSlot);
 	}
-
-	function submitReschedule(e: SubmitEvent) {
-		e.preventDefault();
-		if (
-			!onReschedule ||
-			!isValidIsoDate(rescheduleDate) ||
-			rescheduleDate === slot.date
-		) {
-			return;
-		}
-		const targetSlot = slot;
-		const targetDate = rescheduleDate;
-		onClose();
-		onReschedule(targetSlot, targetDate);
-	}
-
-	function triggerDeleteComp() {
-		if (!onDeleteComp) return;
-		const scheduleId = slot.scheduleId;
-		onClose();
-		onDeleteComp(scheduleId);
-	}
 </script>
 
 <svelte:window
-	onresize={refreshPosition}
+	onresize={() => refreshPosition(false)}
 	onkeydown={(e) => {
-		if (e.key === "Escape") {
+		if (!moreModalOpen && e.key === "Escape") {
 			e.stopPropagation();
+			e.stopImmediatePropagation();
 			onClose();
 		}
 	}}
 />
 
-<div
-	use:portal
-	class="fixed inset-0 z-[9995] {armed
-		? 'pointer-events-auto'
-		: 'pointer-events-none'}"
-	role="presentation"
->
-	<button
-		type="button"
-		onclick={onClose}
-		class="fixed inset-0 w-full h-full bg-transparent cursor-default"
-		aria-label="Dismiss attendance options"
-	></button>
-
+{#if moreModalOpen}
+	<SlotOptionsModal
+		{slot}
+		{onClose}
+		{onMark}
+		{onUnmark}
+		{onReschedule}
+		onDeleteComp={onDeleteComp}
+		onSaveNote={onSaveNote}
+		{onUndoActivity}
+	/>
+{:else}
 	<div
+		bind:this={menuContainerEl}
+		bind:offsetHeight={menuHeight}
+		use:portal
+		use:dismissOnOutside={{
+			enabled: !moreModalOpen,
+			onDismiss: onClose,
+			onScroll: followAnchor,
+		}}
+		data-slot-action-menu
 		class="fixed z-[9999] w-30 flex {pos.placedAbove
 			? 'flex-col-reverse'
-			: 'flex-col'} items-stretch gap-1.5"
+			: 'flex-col'} items-stretch gap-1.5 pointer-events-none"
 		style="left: {pos.left}px; top: {pos.top}px;"
 		role="dialog"
-		aria-modal="true"
 		aria-label="Attendance actions for {slot.courseName}"
 	>
-		<button
-			type="button"
-			onclick={() => triggerMark("ATTENDED")}
+		<div
 			style="--stagger: {staggerOf(0)};"
 			class="{pos.placedAbove
 				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-[#86EFAC] hover:bg-[#4ade80] text-xs font-extrabold text-emerald-950"
+				: 'menu-item-anim-down'} flex items-center justify-center gap-2.5 w-full"
 		>
-			<Check class="w-3.5 h-3.5 shrink-0" />
-			<span>Present</span>
-		</button>
+			<button
+				type="button"
+				onclick={() => triggerMark("ATTENDED")}
+				class="paper-btn pointer-events-auto w-11 h-11 flex items-center justify-center rounded-xl {slot.status ===
+				'ATTENDED'
+					? 'pill-shadow-pressed bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950'
+					: 'pill-shadow bg-white hover:bg-gray-100 text-gray-900'}"
+				title="Present"
+				aria-label="Mark {slot.courseName} Present"
+				aria-pressed={slot.status === "ATTENDED"}
+			>
+				<Check class="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+			</button>
 
-		<button
-			type="button"
-			onclick={() => triggerMark("ABSENT")}
-			style="--stagger: {staggerOf(1)};"
-			class="{pos.placedAbove
-				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950"
-		>
-			<X class="w-3.5 h-3.5 shrink-0" />
-			<span>Absent</span>
-		</button>
-
-		<button
-			type="button"
-			onclick={() => triggerMark("OD")}
-			style="--stagger: {staggerOf(2)};"
-			class="{pos.placedAbove
-				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
-		>
-			<Sprout class="w-3.5 h-3.5 shrink-0" />
-			<span>OD</span>
-		</button>
-
-		<button
-			type="button"
-			onclick={() => triggerMark("CANCELLED")}
-			style="--stagger: {staggerOf(3)};"
-			class="{pos.placedAbove
-				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
-		>
-			<Ban class="w-3.5 h-3.5 shrink-0" />
-			<span>Cancelled</span>
-		</button>
+			<button
+				type="button"
+				onclick={() => triggerMark("ABSENT")}
+				class="paper-btn pointer-events-auto w-11 h-11 flex items-center justify-center rounded-xl {slot.status ===
+				'ABSENT'
+					? 'pill-shadow-pressed bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950'
+					: 'pill-shadow bg-white hover:bg-gray-100 text-gray-900'}"
+				title="Absent"
+				aria-label="Mark {slot.courseName} Absent"
+				aria-pressed={slot.status === "ABSENT"}
+			>
+				<X class="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+			</button>
+		</div>
 
 		{#if hasUnmark}
 			<button
 				type="button"
 				onclick={triggerUnmark}
-				style="--stagger: {staggerOf(unmarkIdx)};"
+				style="--stagger: {staggerOf(1)};"
 				class="{pos.placedAbove
 					? 'menu-item-anim-up'
-					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
+					: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
 			>
 				<Eraser class="w-3.5 h-3.5 shrink-0" />
 				<span>Unmark</span>
 			</button>
 		{/if}
 
-		{#if hasReschedule}
+		<button
+			type="button"
+			onclick={() => triggerMark("CANCELLED")}
+			style="--stagger: {staggerOf(hasUnmark ? 2 : 1)};"
+			class="{pos.placedAbove
+				? 'menu-item-anim-up'
+				: 'menu-item-anim-down'} paper-btn pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl {slot.status ===
+			'CANCELLED'
+				? 'pill-shadow-pressed striped-cancelled text-gray-900'
+				: 'pill-shadow bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+			aria-pressed={slot.status === "CANCELLED"}
+		>
+			<Ban class="w-3.5 h-3.5 shrink-0" />
+			<span>Cancelled</span>
+		</button>
+
+		<button
+			type="button"
+			onclick={() => (moreModalOpen = true)}
+			style="--stagger: {staggerOf(hasUnmark ? 3 : 2)};"
+			class="{pos.placedAbove
+				? 'menu-item-anim-up'
+				: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
+		>
+			<Ellipsis class="w-3.5 h-3.5 shrink-0" />
+			<span>More</span>
+		</button>
+
+		{#if hasNote}
 			<button
 				type="button"
-				onclick={() => {
-					rescheduleOpen = !rescheduleOpen;
-					rescheduleDate = slot.date;
-				}}
-				style="--stagger: {staggerOf(extraIdx)};"
+				onclick={() => (moreModalOpen = true)}
+				style="--stagger: {staggerOf(hasUnmark ? 4 : 3)};"
 				class="{pos.placedAbove
 					? 'menu-item-anim-up'
-					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
+					: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full text-left px-2.5 py-2 rounded-xl bg-[#FEFCE8] hover:bg-[#FEF08A] text-gray-900 space-y-0.5 cursor-pointer"
+				title="View or edit note"
 			>
-				<CalendarArrowUp class="w-3.5 h-3.5 shrink-0" />
-				<span>Reschedule</span>
-			</button>
-
-			{#if rescheduleOpen}
-				<form
-					onsubmit={submitReschedule}
-					class="paper-card-sm p-2 bg-white space-y-1.5"
+				<div
+					class="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-gray-700"
 				>
-					<input
-						type="date"
-						bind:value={rescheduleDate}
-						min="1970-01-01"
-						max="2100-12-31"
-						required
-						class="w-full px-2 py-1 text-[11px] rounded-lg border border-gray-800 bg-white font-mono-num"
-					/>
-					<button
-						type="submit"
-						disabled={!isValidIsoDate(rescheduleDate) ||
-							rescheduleDate === slot.date}
-						class="paper-btn w-full py-1 rounded-lg bg-white hover:bg-gray-100 text-[11px] font-extrabold text-gray-900 disabled:opacity-40"
-					>
-						Cancel &amp; Move
-					</button>
-				</form>
-			{/if}
-		{/if}
-
-		{#if hasDeleteComp}
-			<button
-				type="button"
-				onclick={triggerDeleteComp}
-				style="--stagger: {staggerOf(extraIdx)};"
-				class="{pos.placedAbove
-					? 'menu-item-anim-up'
-					: 'menu-item-anim-down'} paper-btn w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
-			>
-				<Trash2 class="w-3.5 h-3.5 shrink-0" />
-				<span>Delete</span>
+					<StickyNote class="w-3 h-3 shrink-0" />
+					<span>Note</span>
+				</div>
+				<p
+					class="text-[11px] leading-snug font-medium text-gray-800 whitespace-pre-wrap break-words max-h-24 overflow-y-auto"
+				>
+					{slot.note}
+				</p>
 			</button>
 		{/if}
 	</div>
-</div>
-
-<style>
-	@keyframes popStackDown {
-		0% {
-			opacity: 0;
-			transform: translateY(-6px);
-		}
-		100% {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-
-	@keyframes popStackUp {
-		0% {
-			opacity: 0;
-			transform: translateY(6px);
-		}
-		100% {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-
-	.menu-item-anim-down {
-		animation: popStackDown 200ms ease-in-out both;
-		animation-delay: calc(var(--stagger, 0) * 18ms);
-	}
-
-	.menu-item-anim-up {
-		animation: popStackUp 120ms ease-in-out both;
-		animation-delay: calc(var(--stagger, 0) * 18ms);
-	}
-</style>
+{/if}

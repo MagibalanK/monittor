@@ -10,6 +10,7 @@
 		LogOut,
 		Shield,
 		SlidersHorizontal,
+		StickyNote,
 		User as UserIcon,
 		ArrowDownToLine,
 	} from "lucide-svelte";
@@ -29,6 +30,7 @@
 		onRedo,
 		onUndoToday,
 		onOpenHistory,
+		onOpenNotes,
 		onOpenPreferences,
 		onOpenSemesters,
 		onOpenNewCourse,
@@ -44,6 +46,7 @@
 		onRedo?: () => void;
 		onUndoToday?: () => void;
 		onOpenHistory?: () => void;
+		onOpenNotes: () => void;
 		onOpenPreferences: () => void;
 		onOpenSemesters: () => void;
 		onOpenNewCourse: () => void;
@@ -80,7 +83,7 @@
 		return source.slice(0, 2).toUpperCase();
 	});
 
-	function handleWindowClick(event: MouseEvent) {
+	function handleWindowPointerDown(event: PointerEvent) {
 		const target = event.target as HTMLElement | null;
 		if (menuOpen && target && !target.closest("[data-profile-menu]")) {
 			menuOpen = false;
@@ -88,7 +91,7 @@
 	}
 </script>
 
-<svelte:window onclick={handleWindowClick} />
+<svelte:window onpointerdown={handleWindowPointerDown} />
 
 <!-- Reserves the expanded header height so compacting the fixed bar never shifts page layout -->
 <div class="header-spacer shrink-0" aria-hidden="true"></div>
@@ -120,7 +123,7 @@
 
 		<!-- Right: Undo/Redo + Profile Dropdown -->
 		<div
-			class="relative flex items-center gap-1.5 sm:gap-2 shrink-0"
+			class="relative flex items-center gap-1 min-[400px]:gap-1.5 sm:gap-2 shrink-0"
 			data-profile-menu
 		>
 			{#if onUndo && onRedo && onUndoToday}
@@ -206,6 +209,18 @@
 								Import Courses
 							</button>
 						{/if}
+
+						<button
+							type="button"
+							onclick={() => {
+								menuOpen = false;
+								onOpenNotes();
+							}}
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+						>
+							<StickyNote class="w-4 h-4" />
+							Notes
+						</button>
 
 						<button
 							type="button"
@@ -348,11 +363,18 @@
 	}
 
 	.account-btn {
-		gap: 8px;
-		padding: 6px 10px;
+		gap: 5px;
+		padding: 5px 7px;
 		transition:
 			gap 220ms ease,
 			padding 220ms ease;
+	}
+
+	@media (min-width: 640px) {
+		.account-btn {
+			gap: 8px;
+			padding: 6px 10px;
+		}
 	}
 
 	.avatar {

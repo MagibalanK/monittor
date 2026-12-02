@@ -7,6 +7,14 @@ export function attendanceSaveKey(scheduleId: string, date: string): string {
 	return `attendance:${scheduleId}:${date}`;
 }
 
+export function noteSaveKey(scheduleId: string, date: string): string {
+	return `note:${scheduleId}:${date}`;
+}
+
+export function dayNoteSaveKey(semesterId: string, date: string): string {
+	return `day-note:${semesterId}:${date}`;
+}
+
 export function scheduleSaveKey(scheduleId: string): string {
 	return `schedule:${scheduleId}`;
 }
@@ -37,6 +45,15 @@ export function activitySaveKeys(activity: UndoableActivity): string[] {
 		case 'ATTENDANCE':
 			keys = [attendanceSaveKey(activity.scheduleId, activity.date)];
 			break;
+		case 'DAY_BULK_ATTENDANCE':
+			keys = activity.changes.map((entry) => attendanceSaveKey(entry.scheduleId, entry.date));
+			break;
+		case 'CLASS_NOTE':
+			keys = [noteSaveKey(activity.scheduleId, activity.date)];
+			break;
+		case 'DAY_NOTE':
+			keys = [dayNoteSaveKey(activity.semesterId, activity.date)];
+			break;
 		case 'RESCHEDULE':
 			// The cancelled Attendance row is written in both directions, and the
 			// compensatory Schedule is written alongside it.
@@ -49,7 +66,8 @@ export function activitySaveKeys(activity: UndoableActivity): string[] {
 		case 'COMP_DELETE':
 			keys = [
 				scheduleSaveKey(activity.schedule.id),
-				...activity.records.map((entry) => attendanceSaveKey(entry.scheduleId, entry.date))
+				...activity.records.map((entry) => attendanceSaveKey(entry.scheduleId, entry.date)),
+				...(activity.notes ?? []).map((entry) => noteSaveKey(entry.scheduleId, entry.date))
 			];
 			break;
 		case 'COURSE_CREATE':
@@ -65,6 +83,9 @@ export function activitySaveKeys(activity: UndoableActivity): string[] {
 				),
 				...activity.droppedRecords.map((entry) =>
 					attendanceSaveKey(entry.scheduleId, entry.date)
+				),
+				...(activity.droppedNotes ?? []).map((entry) =>
+					noteSaveKey(entry.scheduleId, entry.date)
 				)
 			];
 			break;
@@ -101,11 +122,24 @@ export function activityReadKeys(activity: UndoableActivity): string[] {
 
 	switch (activity.type) {
 		case 'ATTENDANCE':
+		case 'CLASS_NOTE':
 			keys = [
 				semesterSaveKey(activity.semesterId),
 				courseSaveKey(activity.courseId),
 				scheduleSaveKey(activity.scheduleId)
 			];
+			break;
+		case 'DAY_BULK_ATTENDANCE':
+			keys = [
+				semesterSaveKey(activity.semesterId),
+				...activity.changes.flatMap((entry) => [
+					courseSaveKey(entry.courseId),
+					scheduleSaveKey(entry.scheduleId)
+				])
+			];
+			break;
+		case 'DAY_NOTE':
+			keys = [semesterSaveKey(activity.semesterId)];
 			break;
 		case 'RESCHEDULE':
 			keys = [
@@ -134,4 +168,28 @@ export function activityReadKeys(activity: UndoableActivity): string[] {
 	}
 
 	return [...new Set(keys)];
+}
+
+/**
+ * Reports whether `later` touches or invalidates any resource written or required by `earlier`,
+ * preventing an out-of-order local undo from clobbering newer edits or resurrecting deleted rows.
+ */
+export function activitiesConflict(earlier: UndoableActivity, later: UndoableActivity): boolean {
+	const earlierWrites = new Set(activitySaveKeys(earlier));
+	const earlierTouched = new Set([...earlierWrites, ...activityReadKeys(earlier)]);
+	if (activitySaveKeys(later).some((key) => earlierTouched.has(key))) return true;
+	return activityReadKeys(later).some((key) => earlierWrites.has(key));
+}
+
+export function canUndoActivityInStack(
+	activityId: string,
+	undoStack: readonly UndoableActivity[]
+): boolean {
+	const idx = undoStack.findIndex((entry) => entry.id === activityId);
+	if (idx === -1) return false;
+	const target = undoStack[idx];
+	for (let i = idx + 1; i < undoStack.length; i++) {
+		if (activitiesConflict(target, undoStack[i])) return false;
+	}
+	return true;
 }

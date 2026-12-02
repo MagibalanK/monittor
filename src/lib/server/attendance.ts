@@ -1,17 +1,21 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type {
 	AttendanceRecordDTO,
+	ClassNoteDTO,
 	DashboardPayload,
+	DayNoteDTO,
 	RawCourseDTO,
-	ScheduleSlotDTO
+	ScheduleSlotDTO,
+	SemesterDTO
 } from '$lib/types';
 import type { AttendanceStatus } from '$lib/utils/calculations';
+import { resolveDefaultWeekAnchorIso } from '$lib/utils/dashboardEngine';
 import { getTodayIso, getWeekStartMonday, isValidIsoDate } from '$lib/utils/dates';
 import { isValidUuid } from '$lib/utils/ids';
 import { SemesterWrites } from './writes/semester';
 import { executeCte } from './writes/shared';
 import { getDb } from './db';
-import { attendanceRecords, classSchedules, courses, semesters } from './db/schema';
+import { attendanceRecords, classNotes, classSchedules, courses, dayNotes, semesters } from './db/schema';
 import { maybePurgeExpiredSoftDeletes } from './maintenance';
 
 export { isValidUuid } from '$lib/utils/ids';
@@ -73,22 +77,41 @@ export async function getOwnedSchedule(userId: string, scheduleId: string) {
 
 export async function getSemesterRawState(
 	semesterId: string
-): Promise<{ rawCourses: RawCourseDTO[]; records: AttendanceRecordDTO[] }> {
+): Promise<{
+	rawCourses: RawCourseDTO[];
+	records: AttendanceRecordDTO[];
+	notes: ClassNoteDTO[];
+	dayNotes: DayNoteDTO[];
+}> {
 	const db = getDb();
 
-	const courseRows = await db
-		.select()
-		.from(courses)
-		.where(and(eq(courses.semesterId, semesterId), isNull(courses.deletedAt)))
-		.orderBy(asc(courses.createdAt), asc(courses.name));
+	const [courseRows, dayNoteRows] = await Promise.all([
+		db
+			.select()
+			.from(courses)
+			.where(and(eq(courses.semesterId, semesterId), isNull(courses.deletedAt)))
+			.orderBy(asc(courses.createdAt), asc(courses.name)),
+		db
+			.select()
+			.from(dayNotes)
+			.where(and(eq(dayNotes.semesterId, semesterId), isNull(dayNotes.deletedAt)))
+			.orderBy(asc(dayNotes.date), asc(dayNotes.createdAt))
+	]);
+
+	const dayNoteDTOs: DayNoteDTO[] = dayNoteRows.map((n) => ({
+		semesterId: n.semesterId,
+		date: n.date,
+		note: n.note,
+		updatedAt: n.updatedAt.toISOString()
+	}));
 
 	if (courseRows.length === 0) {
-		return { rawCourses: [], records: [] };
+		return { rawCourses: [], records: [], notes: [], dayNotes: dayNoteDTOs };
 	}
 
 	const courseIds = courseRows.map((c) => c.id);
 
-	const [scheduleRows, recordRows] = await Promise.all([
+	const [scheduleRows, recordRows, noteRows] = await Promise.all([
 		db
 			.select()
 			.from(classSchedules)
@@ -98,7 +121,12 @@ export async function getSemesterRawState(
 			.select()
 			.from(attendanceRecords)
 			.where(and(inArray(attendanceRecords.courseId, courseIds), isNull(attendanceRecords.deletedAt)))
-			.orderBy(asc(attendanceRecords.date), asc(attendanceRecords.createdAt))
+			.orderBy(asc(attendanceRecords.date), asc(attendanceRecords.createdAt)),
+		db
+			.select()
+			.from(classNotes)
+			.where(and(inArray(classNotes.courseId, courseIds), isNull(classNotes.deletedAt)))
+			.orderBy(asc(classNotes.date), asc(classNotes.createdAt))
 	]);
 
 	const schedulesByCourse = new Map<string, typeof scheduleRows>();
@@ -135,17 +163,30 @@ export async function getSemesterRawState(
 		updatedAt: r.updatedAt.toISOString()
 	}));
 
-	return { rawCourses, records };
+	const notes: ClassNoteDTO[] = noteRows.map((n) => ({
+		courseId: n.courseId,
+		scheduleId: n.scheduleId,
+		date: n.date,
+		note: n.note,
+		updatedAt: n.updatedAt.toISOString()
+	}));
+
+	return { rawCourses, records, notes, dayNotes: dayNoteDTOs };
 }
 
 /**
- * Fetches an owned Semester's Courses, Schedules, and Attendance in one DB
- * round trip for fast Semester switching via `/api/dashboard`.
+ * Fetches an owned Semester's Courses, Schedules, Attendance, and Class/Day Notes
+ * in one DB round trip for fast Semester switching via `/api/dashboard`.
  */
 export async function getOwnedSemesterRawState(
 	userId: string,
 	semesterId: string
-): Promise<{ rawCourses: RawCourseDTO[]; records: AttendanceRecordDTO[] } | null> {
+): Promise<{
+	rawCourses: RawCourseDTO[];
+	records: AttendanceRecordDTO[];
+	notes: ClassNoteDTO[];
+	dayNotes: DayNoteDTO[];
+} | null> {
 	if (!isValidUuid(semesterId)) return null;
 	const db = getDb();
 	const [row] = await executeCte<{
@@ -173,6 +214,19 @@ export async function getOwnedSemesterRawState(
 			schedule_id: string;
 			date: string;
 			status: AttendanceStatus;
+			updated_at: string;
+		}[];
+		notes: {
+			course_id: string;
+			schedule_id: string;
+			date: string;
+			note: string;
+			updated_at: string;
+		}[];
+		day_notes: {
+			semester_id: string;
+			date: string;
+			note: string;
 			updated_at: string;
 		}[];
 	}>(
@@ -203,12 +257,26 @@ export async function getOwnedSemesterRawState(
 				FROM attendance_records
 				WHERE course_id IN (SELECT id FROM c) AND deleted_at IS NULL
 				ORDER BY date ASC, created_at ASC
+			),
+			n AS (
+				SELECT course_id, schedule_id, date, note, updated_at, created_at
+				FROM class_notes
+				WHERE course_id IN (SELECT id FROM c) AND deleted_at IS NULL
+				ORDER BY date ASC, created_at ASC
+			),
+			dn AS (
+				SELECT semester_id, date, note, updated_at, created_at
+				FROM day_notes
+				WHERE semester_id IN (SELECT id FROM sem) AND deleted_at IS NULL
+				ORDER BY date ASC, created_at ASC
 			)
 			SELECT
 				EXISTS(SELECT 1 FROM sem) AS found,
 				COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c.created_at ASC, c.name ASC) FROM c), '[]'::json) AS courses,
 				COALESCE((SELECT json_agg(row_to_json(s) ORDER BY s.start_time ASC, s.id ASC) FROM s), '[]'::json) AS schedules,
-				COALESCE((SELECT json_agg(row_to_json(r) ORDER BY r.date ASC, r.created_at ASC) FROM r), '[]'::json) AS records
+				COALESCE((SELECT json_agg(row_to_json(r) ORDER BY r.date ASC, r.created_at ASC) FROM r), '[]'::json) AS records,
+				COALESCE((SELECT json_agg(row_to_json(n) ORDER BY n.date ASC, n.created_at ASC) FROM n), '[]'::json) AS notes,
+				COALESCE((SELECT json_agg(row_to_json(dn) ORDER BY dn.date ASC, dn.created_at ASC) FROM dn), '[]'::json) AS day_notes
 		`
 	);
 
@@ -248,7 +316,22 @@ export async function getOwnedSemesterRawState(
 		updatedAt: new Date(r.updated_at).toISOString()
 	}));
 
-	return { rawCourses, records };
+	const notes: ClassNoteDTO[] = (row.notes ?? []).map((n) => ({
+		courseId: n.course_id,
+		scheduleId: n.schedule_id,
+		date: n.date,
+		note: n.note,
+		updatedAt: new Date(n.updated_at).toISOString()
+	}));
+
+	const dayNotesList: DayNoteDTO[] = (row.day_notes ?? []).map((n) => ({
+		semesterId: n.semester_id,
+		date: n.date,
+		note: n.note,
+		updatedAt: new Date(n.updated_at).toISOString()
+	}));
+
+	return { rawCourses, records, notes, dayNotes: dayNotesList };
 }
 
 export async function getDashboardData(
@@ -260,8 +343,6 @@ export async function getDashboardData(
 	const db = getDb();
 	const todayIso =
 		requestedTodayIso && isValidIsoDate(requestedTodayIso) ? requestedTodayIso : getTodayIso();
-	const weekAnchorIso =
-		requestedWeekIso && isValidIsoDate(requestedWeekIso) ? requestedWeekIso : todayIso;
 
 	const { activeSemesterId, semesters: semesterDTOs } = await SemesterWrites.ensureActive(
 		user.id,
@@ -269,16 +350,30 @@ export async function getDashboardData(
 	);
 	const activeRow = semesterDTOs.find((s) => s.id === activeSemesterId) ?? null;
 
-	const { rawCourses, records } = activeRow
+	const { rawCourses, records, notes, dayNotes: dayNoteList } = activeRow
 		? await getSemesterRawState(activeRow.id)
-		: { rawCourses: [], records: [] };
+		: { rawCourses: [], records: [], notes: [], dayNotes: [] };
+
+	const weekMondayIso =
+		requestedWeekIso && isValidIsoDate(requestedWeekIso)
+			? getWeekStartMonday(requestedWeekIso)
+			: resolveDefaultWeekAnchorIso({
+					activeSemester: activeRow,
+					rawCourses,
+					records,
+					notes,
+					dayNotes: dayNoteList,
+					todayIso
+				});
 
 	return {
 		todayIso,
-		weekMondayIso: getWeekStartMonday(weekAnchorIso),
+		weekMondayIso,
 		semesters: semesterDTOs,
 		activeSemesterId: activeRow?.id ?? null,
 		rawCourses,
-		records
+		records,
+		notes,
+		dayNotes: dayNoteList
 	};
 }

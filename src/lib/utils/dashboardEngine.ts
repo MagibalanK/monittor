@@ -1,7 +1,9 @@
 import type {
 	AttendanceRecordDTO,
 	CalendarSlotItem,
+	ClassNoteDTO,
 	CourseDTO,
+	DayNoteDTO,
 	RawCourseDTO,
 	SemesterDTO,
 	SlotDisplayStatus,
@@ -27,12 +29,128 @@ function compareTimeNullable(a: string | null, b: string | null): number {
 	return a.localeCompare(b);
 }
 
+/**
+ * Picks the Monday ISO date for a semester's initial/default week:
+ * - Current/future (or missing) semester: the week containing `todayIso`.
+ * - Ended semester (`todayIso > activeSemester.endDate`): the week of its latest
+ *   live attendance record, non-empty class/day note, or ad-hoc class, falling
+ *   back to the week of `activeSemester.endDate` when no dated entries exist.
+ */
+export function resolveDefaultWeekAnchorIso(params: {
+	activeSemester: SemesterDTO | null;
+	rawCourses: readonly RawCourseDTO[];
+	records: readonly AttendanceRecordDTO[];
+	notes?: readonly ClassNoteDTO[];
+	dayNotes?: readonly DayNoteDTO[];
+	todayIso: string;
+}): string {
+	const {
+		activeSemester,
+		rawCourses,
+		records,
+		notes = [],
+		dayNotes = [],
+		todayIso
+	} = params;
+
+	if (!activeSemester || todayIso <= activeSemester.endDate) {
+		return getWeekStartMonday(todayIso);
+	}
+
+	const liveScheduleIds = new Set<string>();
+	let latestDate: string | null = null;
+	const consider = (date: string | null | undefined) => {
+		if (date && (!latestDate || date > latestDate)) {
+			latestDate = date;
+		}
+	};
+
+	for (const course of rawCourses) {
+		for (const sched of course.schedules) {
+			liveScheduleIds.add(sched.id);
+			if (sched.scheduleType === 'AD_HOC') {
+				consider(sched.specificDate);
+			}
+		}
+	}
+
+	for (const rec of records) {
+		if (liveScheduleIds.has(rec.scheduleId)) {
+			consider(rec.date);
+		}
+	}
+
+	for (const note of notes) {
+		if (liveScheduleIds.has(note.scheduleId) && note.note.trim().length > 0) {
+			consider(note.date);
+		}
+	}
+
+	for (const dayNote of dayNotes) {
+		if (dayNote.semesterId === activeSemester.id && dayNote.note.trim().length > 0) {
+			consider(dayNote.date);
+		}
+	}
+
+	return getWeekStartMonday(latestDate ?? activeSemester.endDate);
+}
+
+/**
+ * Generates sorted calendar slots for a single ISO date from courses and pre-indexed lookups.
+ */
+export function buildSlotsForDate(params: {
+	courses: readonly RawCourseDTO[];
+	recordLookup: ReadonlyMap<string, AttendanceRecordDTO>;
+	noteLookup: ReadonlyMap<string, ClassNoteDTO>;
+	targetDate: string;
+}): CalendarSlotItem[] {
+	const { courses, recordLookup, noteLookup, targetDate } = params;
+	const dayEnum = getDayOfWeekFromIso(targetDate);
+	const slots: CalendarSlotItem[] = [];
+
+	for (const course of courses) {
+		const matchingSchedules = course.schedules.filter(
+			(s) =>
+				(s.scheduleType === 'REPEATING' && s.day === dayEnum) ||
+				(s.scheduleType === 'AD_HOC' && s.specificDate === targetDate)
+		);
+
+		for (const sched of matchingSchedules) {
+			const rec = recordLookup.get(`${sched.id}:${targetDate}`);
+			const noteEntry = noteLookup.get(`${sched.id}:${targetDate}`);
+			const status: SlotDisplayStatus = rec ? rec.status : 'NO_DATA';
+
+			slots.push({
+				scheduleId: sched.id,
+				courseId: course.id,
+				courseName: course.name,
+				courseColor: course.color,
+				courseIcon: course.iconSvg,
+				date: targetDate,
+				scheduleType: sched.scheduleType,
+				startTime: sched.startTime,
+				endTime: sched.endTime,
+				status,
+				note: noteEntry ? noteEntry.note : null,
+				recordUpdatedAt: rec ? rec.updatedAt : null
+			});
+		}
+	}
+
+	return slots.sort(
+		(a, b) =>
+			compareTimeNullable(a.startTime, b.startTime) ||
+			a.courseName.localeCompare(b.courseName)
+	);
+}
+
 export interface ComputedDashboardView {
 	weekMondayIso: string;
 	courses: CourseDTO[];
 	todayClasses: CalendarSlotItem[];
 	weekColumns: WeekColumnDTO[];
 	timetableSlots: Record<string, CalendarSlotItem[]>;
+	dayNotesByDate: Record<string, string>;
 	globalStats: {
 		totalPresent: number;
 		totalConducted: number;
@@ -47,17 +165,36 @@ export function computeDashboardView(params: {
 	activeSemester: SemesterDTO | null;
 	rawCourses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	notes?: ClassNoteDTO[];
+	dayNotes?: DayNoteDTO[];
 	todayIso: string;
 	weekAnchorIso: string;
 	excludeWeekends: boolean;
 }): ComputedDashboardView {
-	const { activeSemester, rawCourses, records, todayIso, weekAnchorIso, excludeWeekends } = params;
+	const {
+		activeSemester,
+		rawCourses,
+		records,
+		notes = [],
+		dayNotes = [],
+		todayIso,
+		weekAnchorIso,
+		excludeWeekends
+	} = params;
 	const weekMondayIso = getWeekStartMonday(weekAnchorIso);
 	const allDays = getWeekDays(weekMondayIso);
+	const dayNotesByDate: Record<string, string> = {};
+	for (const entry of dayNotes) {
+		if (activeSemester && entry.semesterId !== activeSemester.id) continue;
+		dayNotesByDate[entry.date] = entry.note;
+	}
 
 	if (!activeSemester || rawCourses.length === 0) {
 		const weekColumns: WeekColumnDTO[] = allDays
-			.filter(({ day }) => !excludeWeekends || (day !== 'SAT' && day !== 'SUN'))
+			.filter(
+				({ day, date }) =>
+					!excludeWeekends || (day !== 'SAT' && day !== 'SUN') || Boolean(dayNotesByDate[date])
+			)
 			.map(({ day, date }) => ({
 				day,
 				date,
@@ -82,6 +219,7 @@ export function computeDashboardView(params: {
 			todayClasses: [],
 			weekColumns,
 			timetableSlots: {},
+			dayNotesByDate,
 			globalStats: {
 				totalPresent: 0,
 				totalConducted: 0,
@@ -107,6 +245,12 @@ export function computeDashboardView(params: {
 		list.push(rec);
 		recordsByCourse.set(rec.courseId, list);
 		recordLookup.set(`${rec.scheduleId}:${rec.date}`, rec);
+	}
+
+	const noteLookup = new Map<string, ClassNoteDTO>();
+	for (const entry of notes) {
+		if (!scheduleById.has(entry.scheduleId)) continue;
+		noteLookup.set(`${entry.scheduleId}:${entry.date}`, entry);
 	}
 
 	let globalPresent = 0;
@@ -155,43 +299,8 @@ export function computeDashboardView(params: {
 		};
 	});
 
-	const generateSlotsForDate = (targetDate: string): CalendarSlotItem[] => {
-		const dayEnum = getDayOfWeekFromIso(targetDate);
-		const slots: CalendarSlotItem[] = [];
-
-		for (const course of courses) {
-			const matchingSchedules = course.schedules.filter(
-				(s) =>
-					(s.scheduleType === 'REPEATING' && s.day === dayEnum) ||
-					(s.scheduleType === 'AD_HOC' && s.specificDate === targetDate)
-			);
-
-			for (const sched of matchingSchedules) {
-				const rec = recordLookup.get(`${sched.id}:${targetDate}`);
-				const status: SlotDisplayStatus = rec ? rec.status : 'NO_DATA';
-
-				slots.push({
-					scheduleId: sched.id,
-					courseId: course.id,
-					courseName: course.name,
-					courseColor: course.color,
-					courseIcon: course.iconSvg,
-					date: targetDate,
-					scheduleType: sched.scheduleType,
-					startTime: sched.startTime,
-					endTime: sched.endTime,
-					status,
-					recordUpdatedAt: rec ? rec.updatedAt : null
-				});
-			}
-		}
-
-		return slots.sort(
-			(a, b) =>
-				compareTimeNullable(a.startTime, b.startTime) ||
-				a.courseName.localeCompare(b.courseName)
-		);
-	};
+	const generateSlotsForDate = (targetDate: string): CalendarSlotItem[] =>
+		buildSlotsForDate({ courses, recordLookup, noteLookup, targetDate });
 
 	const timetableSlots: Record<string, CalendarSlotItem[]> = {};
 	const weekendHasSlots = new Set<string>();
@@ -207,9 +316,15 @@ export function computeDashboardView(params: {
 			if ((day === 'SAT' || day === 'SUN') && (slot.scheduleType === 'AD_HOC' || !excludeWeekends)) {
 				weekendHasSlots.add(date);
 			}
-			if ((day === 'SAT' || day === 'SUN') && slot.status !== 'NO_DATA') {
+			if ((day === 'SAT' || day === 'SUN') && (slot.status !== 'NO_DATA' || slot.note !== null)) {
 				weekendHasSlots.add(date);
 			}
+		}
+	}
+
+	for (const { day, date } of allDays) {
+		if ((day === 'SAT' || day === 'SUN') && dayNotesByDate[date]) {
+			weekendHasSlots.add(date);
 		}
 	}
 
@@ -241,6 +356,7 @@ export function computeDashboardView(params: {
 		todayClasses,
 		weekColumns,
 		timetableSlots,
+		dayNotesByDate,
 		globalStats: {
 			totalPresent: globalPresent,
 			totalConducted: globalConducted,

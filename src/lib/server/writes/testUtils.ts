@@ -3,8 +3,10 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import {
 	activityLogs,
 	attendanceRecords,
+	classNotes,
 	classSchedules,
 	courses,
+	dayNotes,
 	semesters,
 	users
 } from '$lib/server/db/schema';
@@ -16,6 +18,8 @@ export type TableKey =
 	| 'courses'
 	| 'classSchedules'
 	| 'attendanceRecords'
+	| 'classNotes'
+	| 'dayNotes'
 	| 'activityLogs';
 type Row = Record<string, unknown>;
 
@@ -73,6 +77,8 @@ export function createFakeExecutor(options: {
 		courses: [],
 		classSchedules: [],
 		attendanceRecords: [],
+		classNotes: [],
+		dayNotes: [],
 		activityLogs: [],
 		...options.rows
 	};
@@ -94,9 +100,13 @@ export function createFakeExecutor(options: {
 					? 'courses'
 					: table === classSchedules
 						? 'classSchedules'
-						: table === activityLogs
-							? 'activityLogs'
-							: 'attendanceRecords';
+						: table === classNotes
+							? 'classNotes'
+							: table === dayNotes
+								? 'dayNotes'
+								: table === activityLogs
+									? 'activityLogs'
+									: 'attendanceRecords';
 
 	function flattenSql(value: unknown, out: unknown[] = []): unknown[] {
 		if (value && typeof value === 'object') {
@@ -278,7 +288,57 @@ export function createFakeExecutor(options: {
 					const rec = joinedRows.attendanceRecords[0];
 					return [{ foreign_kind: 'Attendance', foreign_id: `${rec.scheduleId}|${rec.date}` }];
 				}
+				if (joinedRows.classNotes?.length) {
+					const note = joinedRows.classNotes[0];
+					return [{ foreign_kind: 'Note', foreign_id: `${note.scheduleId}|${note.date}` }];
+				}
+				if (joinedRows.dayNotes?.length) {
+					const dn = joinedRows.dayNotes[0];
+					return [{ foreign_kind: 'DayNote', foreign_id: `${dn.semesterId}|${dn.date}` }];
+				}
 				return [{ foreign_kind: null, foreign_id: null }];
+			}
+
+			if (
+				querySql.includes('FROM semesters') &&
+				(querySql.includes('INSERT INTO day_notes') || querySql.includes('UPDATE day_notes'))
+			) {
+				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
+				return [{ owner_id: sem?.userId ?? null }];
+			}
+
+			if (querySql.includes('AS sem_owner_id') && querySql.includes('missing_schedule_id')) {
+				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
+				const schedList = (joinedRows.classSchedules ?? []) as {
+					schedule?: Row;
+					course?: Row;
+					semester?: Row;
+				}[];
+				const missing =
+					schedList.length === 0
+						? { schedule: { id: 'missing-schedule' } }
+						: schedList.find((item) => !item.schedule);
+				const foreign = schedList.find(
+					(item) =>
+						item.schedule &&
+						(item.semester?.userId !== sem?.userId || item.course?.semesterId !== sem?.id)
+				);
+				const upserted =
+					!missing && !foreign && querySql.includes('INSERT INTO attendance_records')
+						? schedList.map((item) => ({
+								course_id: item.course?.id ?? item.schedule?.courseId ?? null,
+								schedule_id: item.schedule?.id ?? null
+							}))
+						: [];
+				return [
+					{
+						sem_owner_id: sem?.userId ?? null,
+						missing_schedule_id: missing ? (missing.schedule?.id ?? 'missing-schedule') : null,
+						foreign_owner_id: foreign ? (foreign.semester?.userId ?? 'other-user') : null,
+						mismatched_semester_id: foreign ? (foreign.course?.semesterId ?? null) : null,
+						rows: upserted
+					}
+				];
 			}
 
 			if (querySql.includes('AS foreign_sched_id')) {

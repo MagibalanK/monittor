@@ -9,13 +9,21 @@ vi.mock('$lib/server/db', () => ({ getDb: () => holder.db }));
 import {
 	ATTENDANCE_ACTIVITY_TYPES,
 	COURSE_ACTIVITY_TYPES,
+	DAY_NOTE_ACTIVITY_TYPES,
+	NOTE_ACTIVITY_TYPES,
 	SCHEDULE_ACTIVITY_TYPES,
 	SEMESTER_ACTIVITY_TYPES
 } from '$lib/server/writes/activity';
 import { createFakeExecutor, type FakeExecutor } from '$lib/server/writes/testUtils';
 import { DELETE as attendanceDelete, POST as attendancePost, PUT as attendancePut } from './attendance/+server';
+import {
+	DELETE as attendanceBulkDelete,
+	PUT as attendanceBulkPut
+} from './attendance/bulk/+server';
 import { POST as coursesPost } from './courses/+server';
 import { DELETE as courseDelete, PATCH as coursePatch } from './courses/[id]/+server';
+import { DELETE as dayNoteDelete, PUT as dayNotePut } from './day-notes/+server';
+import { DELETE as noteDelete, PUT as notePut } from './notes/+server';
 import { POST as schedulePost } from './schedules/+server';
 import { DELETE as scheduleDelete } from './schedules/[id]/+server';
 import { POST as semesterPost } from './semesters/+server';
@@ -117,6 +125,68 @@ const routes: RouteCase[] = [
 		body: (a) => ({ scheduleId: SCHED, date: DATE, activity: a }),
 		fixture: () => fakeDb({ joinedRows: { classSchedules: [joinedSchedule()] } }),
 		type: 'ATTENDANCE',
+		status: 200
+	},
+	{
+		name: 'notes PUT',
+		handler: notePut as Handler,
+		body: (a) => ({ scheduleId: SCHED, date: DATE, note: 'Read chapter 4', activity: a }),
+		fixture: () => fakeDb({ joinedRows: { classSchedules: [joinedSchedule()] } }),
+		type: 'CLASS_NOTE',
+		status: 200
+	},
+	{
+		name: 'notes DELETE',
+		handler: noteDelete as Handler,
+		body: (a) => ({ scheduleId: SCHED, date: DATE, activity: a }),
+		fixture: () => fakeDb({ joinedRows: { classSchedules: [joinedSchedule()] } }),
+		type: 'CLASS_NOTE',
+		status: 200
+	},
+	{
+		name: 'day-notes PUT',
+		handler: dayNotePut as Handler,
+		body: (a) => ({ semesterId: SEM, date: DATE, note: 'Exam briefing', activity: a }),
+		fixture: () => fakeDb({ rows: { semesters: [semesterRow()] } }),
+		type: 'DAY_NOTE',
+		status: 200
+	},
+	{
+		name: 'day-notes DELETE',
+		handler: dayNoteDelete as Handler,
+		body: (a) => ({ semesterId: SEM, date: DATE, activity: a }),
+		fixture: () => fakeDb({ rows: { semesters: [semesterRow()] } }),
+		type: 'DAY_NOTE',
+		status: 200
+	},
+	{
+		name: 'attendance bulk PUT',
+		handler: attendanceBulkPut as Handler,
+		body: (a) => ({
+			semesterId: SEM,
+			date: DATE,
+			scheduleIds: [SCHED],
+			status: 'ATTENDED',
+			activity: a
+		}),
+		fixture: () =>
+			fakeDb({
+				rows: { semesters: [semesterRow()] },
+				joinedRows: { classSchedules: [joinedSchedule()] }
+			}),
+		type: 'DAY_BULK_ATTENDANCE',
+		status: 200
+	},
+	{
+		name: 'attendance bulk DELETE',
+		handler: attendanceBulkDelete as Handler,
+		body: (a) => ({ semesterId: SEM, date: DATE, scheduleIds: [SCHED], activity: a }),
+		fixture: () =>
+			fakeDb({
+				rows: { semesters: [semesterRow()] },
+				joinedRows: { classSchedules: [joinedSchedule()] }
+			}),
+		type: 'DAY_BULK_ATTENDANCE',
 		status: 200
 	},
 	{
@@ -231,7 +301,11 @@ const allowedFor = (type: UndoableActivity['type']) =>
 			? COURSE_ACTIVITY_TYPES
 			: type.startsWith('COMP')
 				? SCHEDULE_ACTIVITY_TYPES
-				: ATTENDANCE_ACTIVITY_TYPES;
+				: type === 'CLASS_NOTE'
+					? NOTE_ACTIVITY_TYPES
+					: type === 'DAY_NOTE'
+						? DAY_NOTE_ACTIVITY_TYPES
+						: ATTENDANCE_ACTIVITY_TYPES;
 
 describe('write routes fold one Activity into one transaction', () => {
 	beforeEach(() => {

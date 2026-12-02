@@ -48,6 +48,7 @@ function makeSlot(id: string, name = 'Algorithms'): CalendarSlotItem {
 		startTime: '09:00',
 		endTime: '10:00',
 		status: 'NO_DATA',
+		note: null,
 		recordUpdatedAt: null
 	};
 }
@@ -100,70 +101,34 @@ describe('gestureGuide coordinator', () => {
 		expect(get(activeGestureGuide)).toBeNull();
 	});
 
-	it("prioritizes Today's Class first and triggers Time Table once its cell is on screen", () => {
+	it("launches Today's Class guide once its card scrolls into view and persists dismissal", () => {
 		const todayEl = makeElement(true);
-		const tableEl = makeElement(true);
 		const todaySlot = makeSlot('s-today', 'Math');
-		const tableSlot = makeSlot('s-table', 'Physics');
 
 		setTouchEligible(true);
-		registerGuideCandidate('timetable', tableEl, tableSlot, false, false);
-		registerGuideCandidate('today', todayEl, todaySlot, false, true);
+		registerGuideCandidate('today', todayEl, todaySlot, false, false);
 
 		vi.advanceTimersByTime(250);
-		expect(get(activeGestureGuide)?.kind).toBe('today');
-
-		// Dismiss Today's guide while Time Table cell is still scrolled below the fold
-		dismissGestureGuide(true);
-		vi.advanceTimersByTime(500);
 		expect(get(activeGestureGuide)).toBeNull();
-		expect(storage.getItem(GUIDE_STORAGE_KEYS.today)).toBe('1');
-		expect(storage.getItem(GUIDE_STORAGE_KEYS.timetable)).toBeNull();
 
-		// User scrolls down and Time Table cell enters viewport
-		setGuideCandidateVisibility('timetable', tableEl, true);
+		setGuideCandidateVisibility('today', todayEl, true);
 		vi.advanceTimersByTime(250);
 		expect(get(activeGestureGuide)).toEqual({
-			kind: 'timetable',
-			slot: tableSlot,
-			anchorEl: tableEl,
+			kind: 'today',
+			slot: todaySlot,
+			anchorEl: todayEl,
 			isMultiCell: false
 		});
 
 		dismissGestureGuide(true);
 		vi.advanceTimersByTime(500);
 		expect(get(activeGestureGuide)).toBeNull();
-		expect(get(seenGestureGuides)).toEqual({ today: true, timetable: true });
-	});
-
-	it('launches Time Table first if Today has no scheduled classes yet, then Today later', () => {
-		const tableEl = makeElement(true);
-		const tableSlot = makeSlot('s-table', 'Chemistry');
-
-		setTouchEligible(true);
-		registerGuideCandidate('timetable', tableEl, tableSlot, true, true);
-		vi.advanceTimersByTime(250);
-
-		expect(get(activeGestureGuide)).toEqual({
-			kind: 'timetable',
-			slot: tableSlot,
-			anchorEl: tableEl,
-			isMultiCell: true
-		});
-
-		dismissGestureGuide(true);
-
-		// Next day: user gets their first Today card
-		const todayEl = makeElement(true);
-		const todaySlot = makeSlot('s-today', 'Chemistry');
-		registerGuideCandidate('today', todayEl, todaySlot, false, true);
-		vi.advanceTimersByTime(250);
-		expect(get(activeGestureGuide)?.kind).toBe('today');
+		expect(storage.getItem(GUIDE_STORAGE_KEYS.today)).toBe('1');
+		expect(get(seenGestureGuides)).toEqual({ today: true });
 	});
 
 	it('never auto-opens after already seen unless manually replayed or reset', () => {
 		storage.setItem(GUIDE_STORAGE_KEYS.today, '1');
-		storage.setItem(GUIDE_STORAGE_KEYS.timetable, '1');
 
 		const todayEl = makeElement(true);
 		const todaySlot = makeSlot('s1');

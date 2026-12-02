@@ -1,5 +1,7 @@
 import type {
 	AttendanceRecordDTO,
+	ClassNoteDTO,
+	DayNoteDTO,
 	RawCourseDTO,
 	ScheduleSlotDTO,
 	SemesterDTO
@@ -15,6 +17,8 @@ export interface ActivitiesState {
 	activeSemesterId: string | null;
 	courses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	notes?: ClassNoteDTO[];
+	dayNotes?: DayNoteDTO[];
 }
 
 export interface Activities {
@@ -47,14 +51,32 @@ function assertActivity(activity: UndoableActivity): void {
 	}
 }
 
-function replaceRecord(
-	records: AttendanceRecordDTO[],
+interface DatedScheduleEntry {
+	courseId: string;
+	scheduleId: string;
+	date: string;
+}
+
+function replaceDatedEntry<T extends { scheduleId: string; date: string }>(
+	entries: T[],
 	scheduleId: string,
 	date: string,
-	target: AttendanceRecordDTO | null
-): AttendanceRecordDTO[] {
+	target: T | null
+): T[] {
 	return [
-		...records.filter((r) => !(r.scheduleId === scheduleId && r.date === date)),
+		...entries.filter((r) => !(r.scheduleId === scheduleId && r.date === date)),
+		...(target ? [target] : [])
+	];
+}
+
+function replaceDayNote(
+	entries: DayNoteDTO[],
+	semesterId: string,
+	date: string,
+	target: DayNoteDTO | null
+): DayNoteDTO[] {
+	return [
+		...entries.filter((n) => !(n.semesterId === semesterId && n.date === date)),
 		...(target ? [target] : [])
 	];
 }
@@ -64,9 +86,9 @@ function assertSchedule(slot: ScheduleSlotDTO): void {
 	assertId(slot.courseId, 'schedule courseId');
 }
 
-function assertRecord(entry: AttendanceRecordDTO): void {
-	assertId(entry.scheduleId, 'record scheduleId');
-	assertId(entry.courseId, 'record courseId');
+function assertDatedEntry(entry: DatedScheduleEntry, label: string): void {
+	assertId(entry.scheduleId, `${label} scheduleId`);
+	assertId(entry.courseId, `${label} courseId`);
 }
 
 function putSchedule(courses: RawCourseDTO[], slot: ScheduleSlotDTO): RawCourseDTO[] {
@@ -89,13 +111,13 @@ function dropSchedule(courses: RawCourseDTO[], scheduleId: string): RawCourseDTO
 	}));
 }
 
-function restoreRecords(
-	records: AttendanceRecordDTO[],
-	entries: AttendanceRecordDTO[]
-): AttendanceRecordDTO[] {
-	return entries.reduce(
-		(current, entry) => replaceRecord(current, entry.scheduleId, entry.date, entry),
-		records
+function restoreDatedEntries<T extends { scheduleId: string; date: string }>(
+	entries: T[],
+	restored: T[]
+): T[] {
+	return restored.reduce(
+		(current, entry) => replaceDatedEntry(current, entry.scheduleId, entry.date, entry),
+		entries
 	);
 }
 
@@ -132,13 +154,60 @@ export const Activities: Activities = {
 			case 'ATTENDANCE': {
 				assertId(activity.courseId, 'courseId');
 				assertId(activity.scheduleId, 'scheduleId');
-				if (activity.before) assertRecord(activity.before);
-				if (activity.after) assertRecord(activity.after);
+				if (activity.before) assertDatedEntry(activity.before, 'record');
+				if (activity.after) assertDatedEntry(activity.after, 'record');
 				return {
 					...state,
-					records: replaceRecord(
+					records: replaceDatedEntry(
 						state.records,
 						activity.scheduleId,
+						activity.date,
+						isUndo ? activity.before : activity.after
+					)
+				};
+			}
+			case 'DAY_BULK_ATTENDANCE': {
+				let records = state.records;
+				for (const change of activity.changes) {
+					assertId(change.courseId, 'courseId');
+					assertId(change.scheduleId, 'scheduleId');
+					if (change.before) assertDatedEntry(change.before, 'record');
+					if (change.after) assertDatedEntry(change.after, 'record');
+					records = replaceDatedEntry(
+						records,
+						change.scheduleId,
+						change.date,
+						isUndo ? change.before : change.after
+					);
+				}
+				return {
+					...state,
+					records
+				};
+			}
+			case 'CLASS_NOTE': {
+				assertId(activity.courseId, 'courseId');
+				assertId(activity.scheduleId, 'scheduleId');
+				if (activity.before) assertDatedEntry(activity.before, 'note');
+				if (activity.after) assertDatedEntry(activity.after, 'note');
+				return {
+					...state,
+					notes: replaceDatedEntry(
+						state.notes ?? [],
+						activity.scheduleId,
+						activity.date,
+						isUndo ? activity.before : activity.after
+					)
+				};
+			}
+			case 'DAY_NOTE': {
+				if (activity.before) assertId(activity.before.semesterId, 'dayNote semesterId');
+				if (activity.after) assertId(activity.after.semesterId, 'dayNote semesterId');
+				return {
+					...state,
+					dayNotes: replaceDayNote(
+						state.dayNotes ?? [],
+						activity.semesterId,
 						activity.date,
 						isUndo ? activity.before : activity.after
 					)
@@ -147,9 +216,9 @@ export const Activities: Activities = {
 			case 'RESCHEDULE': {
 				assertSchedule(activity.compSchedule);
 				const cancelled = isUndo ? activity.cancelledBefore : activity.cancelledAfter;
-				if (cancelled) assertRecord(cancelled);
+				if (cancelled) assertDatedEntry(cancelled, 'record');
 				assertId(activity.cancelledAfter.scheduleId, 'cancelledAfter scheduleId');
-				const records = replaceRecord(
+				const records = replaceDatedEntry(
 					state.records,
 					activity.cancelledAfter.scheduleId,
 					activity.cancelledAfter.date,
@@ -167,7 +236,9 @@ export const Activities: Activities = {
 			case 'COMP_DELETE': {
 				assertSchedule(activity.schedule);
 				const shouldExist = activity.type === 'COMP_ADD' ? !isUndo : isUndo;
-				for (const entry of activity.records) assertRecord(entry);
+				for (const entry of activity.records) assertDatedEntry(entry, 'record');
+				for (const entry of activity.notes ?? []) assertDatedEntry(entry, 'note');
+				const hasNotes = state.notes !== undefined || (activity.notes?.length ?? 0) > 0;
 				return {
 					...state,
 					courses: shouldExist
@@ -175,14 +246,28 @@ export const Activities: Activities = {
 						: dropSchedule(state.courses, activity.schedule.id),
 					records: activity.records.reduce(
 						(current, entry) =>
-							replaceRecord(
+							replaceDatedEntry(
 								current,
 								entry.scheduleId,
 								entry.date,
 								shouldExist ? entry : null
 							),
 						state.records
-					)
+					),
+					...(hasNotes
+						? {
+								notes: (activity.notes ?? []).reduce(
+									(current, entry) =>
+										replaceDatedEntry(
+											current,
+											entry.scheduleId,
+											entry.date,
+											shouldExist ? entry : null
+										),
+									state.notes ?? []
+								)
+							}
+						: {})
 				};
 			}
 			case 'COURSE_CREATE':
@@ -192,20 +277,33 @@ export const Activities: Activities = {
 				const toCourse = isUndo ? activity.beforeCourse : activity.afterCourse;
 				if (fromCourse) assertCourse(fromCourse);
 				if (toCourse) assertCourse(toCourse);
-				for (const entry of activity.droppedRecords) assertRecord(entry);
+				for (const entry of activity.droppedRecords) assertDatedEntry(entry, 'record');
+				for (const entry of activity.droppedNotes ?? []) assertDatedEntry(entry, 'note');
+				const droppedNotes = activity.droppedNotes ?? [];
+				const hasNotes = state.notes !== undefined || droppedNotes.length > 0;
 
 				if (!fromCourse && toCourse) {
 					return {
 						...state,
 						courses: putCourse(state.courses, toCourse),
-						records: restoreRecords(state.records, activity.droppedRecords)
+						records: restoreDatedEntries(state.records, activity.droppedRecords),
+						...(hasNotes
+							? { notes: restoreDatedEntries(state.notes ?? [], droppedNotes) }
+							: {})
 					};
 				}
 				if (fromCourse && !toCourse) {
 					return {
 						...state,
 						courses: state.courses.filter((c) => c.id !== fromCourse.id),
-						records: state.records.filter((r) => r.courseId !== fromCourse.id)
+						records: state.records.filter((r) => r.courseId !== fromCourse.id),
+						...(hasNotes
+							? {
+									notes: (state.notes ?? []).filter(
+										(n) => n.courseId !== fromCourse.id
+									)
+								}
+							: {})
 					};
 				}
 				if (fromCourse && toCourse) {
@@ -214,9 +312,28 @@ export const Activities: Activities = {
 						courses: putCourse(state.courses, toCourse),
 						records: activity.droppedRecords.reduce(
 							(current, entry) =>
-								replaceRecord(current, entry.scheduleId, entry.date, isUndo ? entry : null),
+								replaceDatedEntry(
+									current,
+									entry.scheduleId,
+									entry.date,
+									isUndo ? entry : null
+								),
 							state.records
-						)
+						),
+						...(hasNotes
+							? {
+									notes: droppedNotes.reduce(
+										(current, entry) =>
+											replaceDatedEntry(
+												current,
+												entry.scheduleId,
+												entry.date,
+												isUndo ? entry : null
+											),
+										state.notes ?? []
+									)
+								}
+							: {})
 					};
 				}
 				return state;
@@ -228,7 +345,14 @@ export const Activities: Activities = {
 					return {
 						...state,
 						courses: state.courses.filter((course) => !importedIds.has(course.id)),
-						records: state.records.filter((record) => !importedIds.has(record.courseId))
+						records: state.records.filter((record) => !importedIds.has(record.courseId)),
+						...(state.notes !== undefined
+							? {
+									notes: state.notes.filter(
+										(note) => !importedIds.has(note.courseId)
+									)
+								}
+							: {})
 					};
 				}
 				let courses = state.courses;

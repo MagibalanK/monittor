@@ -1,6 +1,11 @@
 import type { PreferencePatch } from '$lib/preferences';
 import type { ClientSurfacePayload } from '$lib/pwa/clientSurface';
-import type { AttendanceRecordDTO, RawCourseDTO } from '$lib/types';
+import type {
+	AttendanceRecordDTO,
+	ClassNoteDTO,
+	DayNoteDTO,
+	RawCourseDTO
+} from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
 import type { AttendanceStatus, DayOfWeek } from '$lib/utils/calculations';
 
@@ -40,10 +45,12 @@ async function apiRequest<T>(url: string, init: RequestInit): Promise<T> {
 }
 
 export async function fetchSemesterDataApi(semesterId: string) {
-	return apiRequest<{ rawCourses: RawCourseDTO[]; records: AttendanceRecordDTO[] }>(
-		`/api/dashboard?semesterId=${encodeURIComponent(semesterId)}`,
-		{ method: 'GET' }
-	);
+	return apiRequest<{
+		rawCourses: RawCourseDTO[];
+		records: AttendanceRecordDTO[];
+		notes?: ClassNoteDTO[];
+		dayNotes?: DayNoteDTO[];
+	}>(`/api/dashboard?semesterId=${encodeURIComponent(semesterId)}`, { method: 'GET' });
 }
 
 export async function updatePreferencesApi(prefs: PreferencePatch) {
@@ -218,6 +225,77 @@ export async function rescheduleClassApi(payload: {
 			body: JSON.stringify(payload)
 		}
 	);
+}
+
+export async function saveClassNoteApi(payload: {
+	scheduleId: string;
+	date: string;
+	note: string;
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ note: ClassNoteDTO }>('/api/notes', {
+		method: 'PUT',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function deleteClassNoteApi(payload: {
+	scheduleId: string;
+	date: string;
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ ok: boolean }>('/api/notes', {
+		method: 'DELETE',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function bulkMarkDayAttendanceApi(payload: {
+	semesterId: string;
+	date: string;
+	scheduleIds: string[];
+	status: AttendanceStatus;
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ records: AttendanceRecordDTO[] }>('/api/attendance/bulk', {
+		method: 'PUT',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function bulkUnmarkDayAttendanceApi(payload: {
+	semesterId: string;
+	date: string;
+	scheduleIds: string[];
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ ok: boolean }>('/api/attendance/bulk', {
+		method: 'DELETE',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function saveDayNoteApi(payload: {
+	semesterId: string;
+	date: string;
+	note: string;
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ dayNote: DayNoteDTO }>('/api/day-notes', {
+		method: 'PUT',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function deleteDayNoteApi(payload: {
+	semesterId: string;
+	date: string;
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ ok: boolean }>('/api/day-notes', {
+		method: 'DELETE',
+		body: JSON.stringify(payload)
+	});
 }
 
 export async function recordActivityApi(activity: UndoableActivity, dayStartIso: string) {

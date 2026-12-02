@@ -172,6 +172,8 @@ describe('generated migration', () => {
 			dbSchema.courses,
 			dbSchema.classSchedules,
 			dbSchema.attendanceRecords,
+			dbSchema.classNotes,
+			dbSchema.dayNotes,
 			dbSchema.activityLogs
 		];
 

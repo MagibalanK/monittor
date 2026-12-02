@@ -28,6 +28,7 @@
 		stepNumericValue,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
+	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	const FORECAST_MAX_CLASSES = 500;
@@ -245,8 +246,9 @@
 />
 
 <div
+	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center {forecastMode
+	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center overscroll-contain {forecastMode
 		? `max-[419px]:px-0 min-[420px]:px-3 sm:px-5 ${forecastOverflowsHeight ? 'py-0 overflow-hidden' : 'py-3 sm:py-5 overflow-y-auto'}`
 		: 'p-3 sm:p-5 overflow-y-auto'}"
 	onclick={(e) => {

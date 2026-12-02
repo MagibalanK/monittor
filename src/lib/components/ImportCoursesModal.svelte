@@ -13,6 +13,7 @@
 	} from "$lib/utils/courseImport";
 	import type { RawCourseDTO } from "$lib/types";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
+	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	let {
@@ -93,8 +94,9 @@
 />
 
 <div
+	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="course-modal-backdrop fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+	class="course-modal-backdrop fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}

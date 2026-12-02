@@ -6,11 +6,10 @@
 		ArrowDown,
 		ArrowRight,
 		ArrowUp,
-		CalendarClock,
+		Ban,
 		Check,
-		Eraser,
+		Ellipsis,
 		Pointer,
-		ShieldCheck,
 		X,
 	} from "lucide-svelte";
 	import {
@@ -21,6 +20,7 @@
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import { formatTimeShort } from "$lib/utils/dates";
 	import { portal } from "$lib/utils/portal";
+	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	type GuideStep = "up" | "down" | "tap";
@@ -181,6 +181,7 @@
 {#if activeGuide}
 	<div
 		use:portal
+		use:lockScroll
 		transition:fade={{ duration: 150 }}
 		class="fixed inset-0 z-[9990] flex {popoverPlacement} p-3 sm:p-4 overflow-y-auto overscroll-contain"
 		role="presentation"
@@ -212,7 +213,7 @@
 				/>
 			</svg>
 			<div
-				class="fixed pointer-events-none rounded-xl border-2 border-[#FDE047] shadow-[0_0_0_2px_rgba(31,41,55,0.8)] animate-pulse"
+				class="fixed pointer-events-none rounded-xl border-2 border-[#FDE047] dark-neutral-spotlight shadow-[0_0_0_2px_rgba(31,41,55,0.8)] animate-pulse"
 				style="left: {spotlightRect.left -
 					5}px; top: {spotlightRect.top -
 					5}px; width: {spotlightRect.width +
@@ -247,9 +248,7 @@
 					id="gesture-guide-title"
 					class="text-sm font-extrabold text-gray-900 mt-1.5 leading-snug"
 				>
-					{activeGuide.kind === "today"
-						? "Quick Touch Actions on Cards"
-						: "Quick Touch Actions on Cells"}
+					Quick Touch Actions on Cards
 				</h3>
 			</div>
 
@@ -263,8 +262,7 @@
 					: "Go to next action demo"}
 			>
 				{#key `${activeGuide.kind}:${currentStep}:${stepVersion}`}
-					{#if activeGuide.kind === "today"}
-						<!-- TODAY'S CLASS CARD REPLICA -->
+					<!-- TODAY'S CLASS CARD REPLICA -->
 						<div
 							class="relative w-full max-w-[235px] select-none pointer-events-none"
 						>
@@ -368,7 +366,7 @@
 										class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
 									>
 										<div
-											class="guide-tap-ripple w-8 h-8 rounded-full border-2 border-gray-800 bg-[#FDE047]/60"
+											class="guide-tap-ripple w-8 h-8 rounded-full border-2 border-gray-800 bg-[#FDE047]/60 dark-neutral-ripple"
 										></div>
 									</div>
 								{/if}
@@ -380,29 +378,29 @@
 									class="absolute left-1/2 -translate-x-1/2 -bottom-6 z-20"
 								>
 									<div
-										class="guide-menu-pop paper-card-sm bg-[#FFFDF8] px-2.5 py-2 flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+										class="guide-menu-pop paper-card-sm bg-[#FFFDF8] p-1.5 flex flex-col items-stretch gap-1 shadow-sm w-20"
 									>
+										<div class="grid grid-cols-2 gap-1">
+											<span
+												class="aspect-square flex items-center justify-center rounded-md bg-[#DCFCE7] border border-gray-800 text-emerald-950"
+											>
+												<Check class="w-3 h-3" strokeWidth={2.5} />
+											</span>
+											<span
+												class="aspect-square flex items-center justify-center rounded-md bg-[#FFE4E6] border border-gray-800 text-rose-950"
+											>
+												<X class="w-3 h-3" strokeWidth={2.5} />
+											</span>
+										</div>
 										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#DCFCE7] border border-gray-800 text-[9px] font-extrabold text-emerald-950"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
 										>
-											<Check class="w-2.5 h-2.5" /> Present
-										</span>
-										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#FFE4E6] border border-gray-800 text-[9px] font-extrabold text-rose-950"
-										>
-											<X class="w-2.5 h-2.5" /> Absent
+											<Ban class="w-2.5 h-2.5" /> Cancelled
 										</span>
 										<span
 											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
 										>
-											<ShieldCheck class="w-2.5 h-2.5" /> OD
-										</span>
-										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
-										>
-											<CalendarClock
-												class="w-2.5 h-2.5"
-											/> Shift
+											<Ellipsis class="w-2.5 h-2.5" /> More
 										</span>
 									</div>
 								</div>
@@ -420,119 +418,6 @@
 								<Pointer class="w-4 h-4 text-gray-900" />
 							</div>
 						</div>
-					{:else}
-						<!-- TIME TABLE CELL REPLICA -->
-						<div
-							class="relative flex flex-col items-center gap-2 select-none pointer-events-none"
-						>
-							<div class="flex items-center gap-1.5">
-								<span
-									class="w-4 h-4 rounded border border-gray-800 inline-flex items-center justify-center"
-									style="background-color: {getThemedCourseColor(
-										activeGuide.slot.courseColor,
-										$resolvedTheme === 'dark',
-									)};"
-								>
-									<CourseIcon
-										name={activeGuide.slot.courseIcon}
-										class="w-2.5 h-2.5 text-gray-900"
-									/>
-								</span>
-								<span
-									class="text-[11px] font-extrabold text-gray-900 truncate max-w-[180px]"
-								>
-									{activeGuide.slot.courseName}
-								</span>
-							</div>
-
-							<div
-								class="relative flex items-center justify-center"
-							>
-								<div
-									class="relative w-24 h-14 rounded-xl border-[1.5px] border-gray-800 bg-[#E5E7EB] overflow-hidden flex items-center justify-center {currentStep ===
-									'tap'
-										? 'guide-card-tap'
-										: ''}"
-								>
-									{#if currentStep === "up"}
-										<div
-											class="guide-cell-fill-up absolute inset-0 bg-[#86EFAC] flex items-center justify-center text-[11px] font-extrabold text-emerald-950"
-										>
-											↑ Present
-										</div>
-									{:else if currentStep === "down"}
-										<div
-											class="guide-cell-fill-down absolute inset-0 bg-[#FDA4AF] flex items-center justify-center text-[11px] font-extrabold text-rose-950"
-										>
-											↓ Absent
-										</div>
-									{:else}
-										<span
-											class="text-[10px] font-bold text-gray-600"
-											>Tap cell</span
-										>
-										<div
-											class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-										>
-											<div
-												class="guide-tap-ripple w-8 h-8 rounded-full border-2 border-gray-800 bg-[#FDE047]/60"
-											></div>
-										</div>
-									{/if}
-								</div>
-
-								{#if currentStep === "tap"}
-									<div
-										class="absolute left-1/2 -translate-x-1/2 -bottom-7 z-20"
-									>
-										<div
-											class="guide-menu-pop paper-card-sm bg-[#FFFDF8] px-2.5 py-2 flex items-center gap-1.5 shadow-sm whitespace-nowrap"
-										>
-											<span
-												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
-											>
-												<ShieldCheck
-													class="w-2.5 h-2.5"
-												/> On Duty
-											</span>
-											<span
-												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
-											>
-												<CalendarClock
-													class="w-2.5 h-2.5"
-												/> Reschedule
-											</span>
-											<span
-												class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
-											>
-												<Eraser class="w-2.5 h-2.5" /> Clear
-											</span>
-										</div>
-									</div>
-								{/if}
-
-								<div
-									class="guide-finger {currentStep === 'up'
-										? 'guide-finger-up'
-										: currentStep === 'down'
-											? 'guide-finger-down'
-											: 'guide-finger-tap'}"
-									aria-hidden="true"
-								>
-									<Pointer class="w-4 h-4 text-gray-900" />
-								</div>
-							</div>
-
-							{#if activeGuide.isMultiCell}
-								<span
-									class="block text-[10px] font-semibold text-gray-600 mt-1"
-								>
-									Multi-class cells open a picker; swipe or
-									tap each class inside.
-								</span>
-							{/if}
-						</div>
-					{/if}
 				{/key}
 			</button>
 
@@ -560,7 +445,7 @@
 					<button
 						type="button"
 						onclick={nextStep}
-						class="paper-btn px-4 py-1.5 rounded-xl bg-[#FDE047] hover:bg-[#facc15] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1 shrink-0"
+						class="paper-btn dark-neutral-btn px-4 py-1.5 rounded-xl bg-[#FDE047] hover:bg-[#facc15] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1 shrink-0"
 					>
 						<span>Next</span>
 						<ArrowRight class="w-3.5 h-3.5" />
@@ -620,14 +505,6 @@
 	}
 	.guide-pill-result {
 		animation: guidePillFadeIn 2.4s ease-in-out infinite;
-	}
-
-	.guide-cell-fill-up {
-		animation: guideCellFillUp 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-	}
-	.guide-cell-fill-down {
-		animation: guideCellFillDown 2.4s cubic-bezier(0.22, 1, 0.36, 1)
-			infinite;
 	}
 
 	.guide-tap-ripple {
@@ -788,40 +665,6 @@
 			opacity: 1;
 		}
 		100% {
-			opacity: 0;
-		}
-	}
-
-	@keyframes guideCellFillUp {
-		0%,
-		22% {
-			transform: translateY(100%);
-			opacity: 0.4;
-		}
-		55%,
-		90% {
-			transform: translateY(0%);
-			opacity: 1;
-		}
-		100% {
-			transform: translateY(100%);
-			opacity: 0;
-		}
-	}
-
-	@keyframes guideCellFillDown {
-		0%,
-		22% {
-			transform: translateY(-100%);
-			opacity: 0.4;
-		}
-		55%,
-		90% {
-			transform: translateY(0%);
-			opacity: 1;
-		}
-		100% {
-			transform: translateY(-100%);
 			opacity: 0;
 		}
 	}

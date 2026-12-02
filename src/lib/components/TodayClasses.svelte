@@ -31,6 +31,8 @@
 		onUnmark,
 		onReschedule,
 		onDeleteComp,
+		onSaveNote,
+		onUndoActivity,
 		onOpenCreateSemester,
 		onOpenSemesters,
 		onOpenCreateCourse,
@@ -44,6 +46,8 @@
 		onUnmark: (slot: CalendarSlotItem) => void;
 		onReschedule: (slot: CalendarSlotItem, targetDate: string) => void;
 		onDeleteComp: (scheduleId: string) => void;
+		onSaveNote: (slot: CalendarSlotItem, note: string) => void;
+		onUndoActivity?: (activityId: string) => boolean | void;
 		onOpenCreateSemester: () => void;
 		onOpenSemesters: () => void;
 		onOpenCreateCourse: () => void;
@@ -180,7 +184,7 @@
 				<button
 					type="button"
 					onclick={onOpenCreateCourse}
-					class="paper-btn px-4 py-2 rounded-xl bg-[#FDE047] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+					class="paper-btn dark-neutral-btn px-4 py-2 rounded-xl bg-[#FDE047] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
 				>
 					<PlusCircle class="w-4 h-4" /> Add Course Manually
 				</button>
@@ -207,6 +211,8 @@
 						{onUnmark}
 						{onReschedule}
 						{onDeleteComp}
+						{onSaveNote}
+						{onUndoActivity}
 					/>
 				</div>
 			{/each}

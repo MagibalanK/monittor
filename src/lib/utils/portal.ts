@@ -36,3 +36,66 @@ export function computeAnchoredPosition(
 
 	return { left, top, placedAbove };
 }
+
+export interface DismissOnOutsideParams {
+	enabled?: boolean;
+	allowInside?: () => HTMLElement | null;
+	shouldDismiss?: (target: EventTarget | null) => boolean;
+	onDismiss: () => void;
+	onScroll?: () => void;
+}
+
+/**
+ * Dismisses a floating popup when the user clicks or touches outside it,
+ * while optionally keeping its position synced during scroll.
+ */
+export function dismissOnOutside(node: HTMLElement, initialParams: DismissOnOutsideParams) {
+	let params = initialParams;
+	let listening = false;
+
+	function handlePointerDown(e: PointerEvent) {
+		if (params.enabled === false) return;
+		const target = e.target;
+		const container = params.allowInside?.() ?? node;
+		if (container && target instanceof Node && container.contains(target)) return;
+		if (params.shouldDismiss && !params.shouldDismiss(target)) return;
+		params.onDismiss();
+	}
+
+	function handleScroll() {
+		if (params.enabled === false) return;
+		params.onScroll?.();
+	}
+
+	function syncListeners(enable: boolean) {
+		if (typeof window === 'undefined') return;
+		if (enable && !listening) {
+			listening = true;
+			window.addEventListener('pointerdown', handlePointerDown);
+			if (params.onScroll) {
+				window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+			}
+		} else if (!enable && listening) {
+			listening = false;
+			window.removeEventListener('pointerdown', handlePointerDown);
+			window.removeEventListener('scroll', handleScroll, { capture: true });
+		}
+	}
+
+	syncListeners(params.enabled !== false);
+
+	return {
+		update(nextParams: DismissOnOutsideParams) {
+			const hadScroll = Boolean(params.onScroll);
+			const hasScroll = Boolean(nextParams.onScroll);
+			params = nextParams;
+			if (listening && hadScroll !== hasScroll) {
+				syncListeners(false);
+			}
+			syncListeners(params.enabled !== false);
+		},
+		destroy() {
+			syncListeners(false);
+		}
+	};
+}

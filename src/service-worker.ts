@@ -8,6 +8,7 @@ import {
 	OFFLINE_HTML_HEADERS,
 	buildOfflineHtml,
 	filterPrecacheAssets,
+	isNetworkFirstAsset,
 	shouldBypassRequest
 } from '$lib/pwa/serviceWorkerRouting';
 
@@ -46,6 +47,26 @@ sw.addEventListener('fetch', (event) => {
 	}
 
 	const url = new URL(event.request.url);
+
+	if (isNetworkFirstAsset(url.pathname)) {
+		event.respondWith(
+			(async () => {
+				const cache = await caches.open(CACHE_NAME);
+				try {
+					const response = await fetch(event.request);
+					if (response.ok) {
+						await cache.put(url.pathname, response.clone());
+					}
+					return response;
+				} catch {
+					const cached = await cache.match(url.pathname);
+					if (cached) return cached;
+					throw new Error('Manifest unavailable offline');
+				}
+			})()
+		);
+		return;
+	}
 
 	if (PRECACHED_PATHS.has(url.pathname)) {
 		event.respondWith(

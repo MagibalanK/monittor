@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildOfflineHtml,
 	filterPrecacheAssets,
+	isNetworkFirstAsset,
 	shouldBypassRequest
 } from './serviceWorkerRouting';
 
@@ -50,6 +51,12 @@ describe('serviceWorkerRouting', () => {
 				''
 			])
 		).toEqual(['/_app/immutable/entry/app.js', '/icons/icon-192.png']);
+	});
+
+	it('marks webmanifest assets as network-first', () => {
+		expect(isNetworkFirstAsset('/app.webmanifest')).toBe(true);
+		expect(isNetworkFirstAsset('/manifest.webmanifest')).toBe(true);
+		expect(isNetworkFirstAsset('/icons/monittor-192.png')).toBe(false);
 	});
 
 	it('renders a themed offline HTML fallback with adaptive mascot branding', () => {

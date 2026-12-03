@@ -43,6 +43,14 @@ export function filterPrecacheAssets(assets: readonly string[]): string[] {
 }
 
 /**
+ * Returns true for manifest assets that should use network-first rather than
+ * cache-first so PWA metadata and icon updates reach browsers promptly.
+ */
+export function isNetworkFirstAsset(pathname: string): boolean {
+	return pathname.endsWith('.webmanifest');
+}
+
+/**
  * Lightweight standalone offline page matching Monittor's Neo-Brutalist paper theme.
  */
 export function buildOfflineHtml(): string {
@@ -60,7 +68,7 @@ export function buildOfflineHtml(): string {
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 	<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
 	<meta name="theme-color" content="#13161f" media="(prefers-color-scheme: dark)" />
-	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+	<link rel="icon" href="/monittor-favicon.svg" type="image/svg+xml" />
 	<title>Offline • Monittor</title>
 	<style>
 		:root {

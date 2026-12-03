@@ -1,0 +1,43 @@
+{
+	"id": "/",
+	"name": "Monittor",
+	"short_name": "Monittor",
+	"description": "Track your college attendance, timetable, and bunk budget without stress.",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "any",
+	"background_color": "#fbfbfd",
+	"theme_color": "#fbfbfd",
+	"prefer_related_applications": false,
+	"related_applications": [
+		{
+			"platform": "webapp",
+			"url": "https://monittor.vercel.app/manifest.webmanifest"
+		},
+		{
+			"platform": "webapp",
+			"url": "https://monittor-beta.vercel.app/manifest.webmanifest"
+		}
+	],
+	"icons": [
+		{
+			"src": "/icons/monittor-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/monittor-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/monittor-maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	]
+}

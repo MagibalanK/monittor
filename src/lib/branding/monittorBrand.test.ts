@@ -46,12 +46,31 @@ describe('monittorBrand', () => {
 	});
 
 	it('keeps static/favicon.svg synchronized with the mascot and theme media rules', () => {
-		const faviconSvg = readStatic('favicon.svg');
-		expect(faviconSvg).toContain(FAVICON_VIEWBOX);
-		expect(faviconSvg).toContain(MASCOT_PATH);
-		expect(faviconSvg).toContain(BRAND_GREEN_LIGHT);
-		expect(faviconSvg).toContain(BRAND_GREEN_DARK);
-		expect(faviconSvg).toContain('prefers-color-scheme:dark');
+		for (const name of ['favicon.svg', 'monittor-favicon.svg']) {
+			const faviconSvg = readStatic(name);
+			expect(faviconSvg).toContain(FAVICON_VIEWBOX);
+			expect(faviconSvg).toContain(MASCOT_PATH);
+			expect(faviconSvg).toContain(BRAND_GREEN_LIGHT);
+			expect(faviconSvg).toContain(BRAND_GREEN_DARK);
+			expect(faviconSvg).toContain('prefers-color-scheme:dark');
+		}
+	});
+
+	it('keeps webmanifests pointing to versioned mascot icon paths that exist on disk', () => {
+		const appManifest = readStatic('app.webmanifest');
+		const legacyManifest = readStatic('manifest.webmanifest');
+		expect(appManifest).toBe(legacyManifest);
+
+		const parsed = JSON.parse(appManifest) as { icons: Array<{ src: string }> };
+		expect(parsed.icons.map((i) => i.src)).toEqual([
+			'/icons/monittor-192.png',
+			'/icons/monittor-512.png',
+			'/icons/monittor-maskable-512.png'
+		]);
+		for (const icon of parsed.icons) {
+			const filePath = resolve(process.cwd(), 'static', icon.src.replace(/^\//, ''));
+			expect(readFileSync(filePath).byteLength).toBeGreaterThan(0);
+		}
 	});
 
 	it('builds adaptive and fixed-theme mascot SVG markup cleanly', () => {

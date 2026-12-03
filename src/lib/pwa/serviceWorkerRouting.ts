@@ -1,3 +1,5 @@
+import { MASCOT_VIEWBOX, buildMascotSvgMarkup } from '$lib/branding/monittorBrand';
+
 const BYPASSED_PATH_PREFIXES = ['/auth', '/api'] as const;
 
 export const OFFLINE_HTML_HEADERS = {
@@ -44,6 +46,13 @@ export function filterPrecacheAssets(assets: readonly string[]): string[] {
  * Lightweight standalone offline page matching Monittor's Neo-Brutalist paper theme.
  */
 export function buildOfflineHtml(): string {
+	const mascotSvg = buildMascotSvgMarkup({
+		viewBox: MASCOT_VIEWBOX,
+		width: 48,
+		height: 48,
+		themeMode: 'adaptive'
+	});
+
 	return `<!doctype html>
 <html lang="en">
 <head>
@@ -51,6 +60,7 @@ export function buildOfflineHtml(): string {
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 	<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
 	<meta name="theme-color" content="#13161f" media="(prefers-color-scheme: dark)" />
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 	<title>Offline • Monittor</title>
 	<style>
 		:root {
@@ -94,13 +104,10 @@ export function buildOfflineHtml(): string {
 			padding: 1.75rem;
 			text-align: center;
 		}
-		.badge {
+		.mascot {
 			width: 3rem;
 			height: 3rem;
 			margin: 0 auto 1rem;
-			border-radius: 0.75rem;
-			background: var(--mint);
-			border: 1.5px solid var(--border);
 			display: grid;
 			place-items: center;
 		}
@@ -133,15 +140,7 @@ export function buildOfflineHtml(): string {
 </head>
 <body>
 	<main class="card">
-		<div class="badge" aria-hidden="true">
-			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-				<path d="M8 2v4" />
-				<path d="M16 2v4" />
-				<path d="M21 14V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8" />
-				<path d="M3 10h18" />
-				<path d="m16 20 2 2 4-4" />
-			</svg>
-		</div>
+		<div class="mascot" aria-hidden="true">${mascotSvg}</div>
 		<h1>You're offline</h1>
 		<p>Check your connection and try again.</p>
 		<button type="button" onclick="window.location.reload()">Try again</button>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { slide } from "svelte/transition";
-	import { CalendarCheck2, Download, X } from "lucide-svelte";
+	import { Download, X } from "lucide-svelte";
+	import MonittorLogo from "./MonittorLogo.svelte";
 	import {
 		dismissPwaInstallBanner,
 		pwaInstallState,
@@ -18,10 +19,8 @@
 	>
 		<div class="flex items-center justify-between gap-3">
 			<div class="flex items-center gap-2.5 min-w-0">
-				<div
-					class="w-9 h-9 rounded-xl bg-[#86EFAC] border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
-				>
-					<CalendarCheck2 class="w-4 h-4 text-gray-900" />
+				<div class="w-9 h-9 flex items-center justify-center shrink-0">
+					<MonittorLogo variant="mascot" class="w-7 h-7" />
 				</div>
 				<div class="min-w-0">
 					<p

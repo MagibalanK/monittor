@@ -7,6 +7,8 @@ import {
 
 const ORIGIN = 'https://monittor.app';
 
+import { MASCOT_PATH } from '$lib/branding/monittorBrand';
+
 describe('serviceWorkerRouting', () => {
 	it('bypasses non-GET requests', () => {
 		expect(shouldBypassRequest({ method: 'POST', url: `${ORIGIN}/` }, ORIGIN)).toBe(true);
@@ -50,11 +52,14 @@ describe('serviceWorkerRouting', () => {
 		).toEqual(['/_app/immutable/entry/app.js', '/icons/icon-192.png']);
 	});
 
-	it('renders a themed offline HTML fallback', () => {
+	it('renders a themed offline HTML fallback with adaptive mascot branding', () => {
 		const html = buildOfflineHtml();
 		expect(html).toContain('Monittor');
 		expect(html).toContain("You're offline");
 		expect(html).toContain('viewport-fit=cover');
 		expect(html).toContain('window.location.reload()');
+		expect(html).toContain(MASCOT_PATH);
+		expect(html).toContain('#25d366');
+		expect(html).toContain('#1daa64');
 	});
 });

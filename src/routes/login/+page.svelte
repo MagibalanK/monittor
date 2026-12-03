@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { AlertTriangle, CalendarCheck2, ShieldCheck } from "lucide-svelte";
+	import { AlertTriangle } from "lucide-svelte";
+	import MonittorLogo from "$lib/components/MonittorLogo.svelte";
 	import type { PageData } from "./$types";
 
 	let { data }: { data: PageData } = $props();
@@ -37,22 +38,17 @@
 	<div class="w-full max-w-md space-y-5">
 		<div class="paper-card p-7 sm:p-8 space-y-6">
 			<!-- Header / Brand -->
-			<div class="space-y-3 text-center">
-				<div
-					class="mx-auto w-14 h-14 rounded-2xl bg-[#86EFAC] border-[1.5px] border-gray-800 flex items-center justify-center"
-				>
-					<CalendarCheck2 class="w-7 h-7 text-gray-900" />
+			<div class="space-y-2.5 text-center">
+				<h1 class="sr-only">Monittor</h1>
+				<div class="flex justify-center">
+					<MonittorLogo
+						variant="full"
+						class="h-9 sm:h-10 w-auto"
+					/>
 				</div>
-				<div>
-					<h1
-						class="text-3xl font-extrabold tracking-tight text-gray-900"
-					>
-						Monittor
-					</h1>
-					<p class="text-sm text-gray-600 mt-1">
-						Your attendance so you bunk without stress
-					</p>
-				</div>
+				<p class="text-sm text-gray-600">
+					Your attendance so you bunk without stress
+				</p>
 			</div>
 
 			{#if !data.dbConfigured}

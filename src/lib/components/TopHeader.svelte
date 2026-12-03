@@ -4,7 +4,6 @@
 	import { scale } from "svelte/transition";
 	import {
 		BookPlus,
-		CalendarCheck2,
 		CalendarRange,
 		ChevronDown,
 		LogOut,
@@ -16,6 +15,7 @@
 	} from "lucide-svelte";
 	import type { AuthUser, SemesterDTO } from "$lib/types";
 	import { clientPreferences } from "$lib/preferences/client";
+	import MonittorLogo from "./MonittorLogo.svelte";
 	import UndoRedoBar from "./UndoRedoBar.svelte";
 	import { COMPACT_ENTER_Y, nextCompactState } from "./topHeaderScroll";
 
@@ -101,24 +101,12 @@
 		class="header-inner w-full max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
 	>
 		<!-- Left: Brand -->
-		<a href="/" class="brand-link flex items-center shrink-0 group">
-			<div
-				class="logo-box bg-[#86EFAC] border-[1.5px] border-gray-800 flex items-center justify-center"
-			>
-				<CalendarCheck2 class="w-5 h-5 text-gray-900" />
-			</div>
-			<div class="brand-text">
-				<span
-					class="brand-title font-extrabold tracking-tight text-gray-900 block"
-				>
-					Monittor
-				</span>
-				<span
-					class="tagline text-[11px] font-semibold uppercase tracking-widest text-gray-500 block"
-				>
-					Attendance
-				</span>
-			</div>
+		<a
+			href="/"
+			class="brand-link flex items-center shrink-0 hover:opacity-90 transition-opacity"
+			aria-label="Monittor"
+		>
+			<MonittorLogo variant="full" class="brand-logo" />
 		</a>
 
 		<!-- Right: Undo/Redo + Profile Dropdown -->
@@ -325,41 +313,31 @@
 	}
 
 	.brand-link {
-		gap: 10px;
+		min-height: 40px;
+		transition:
+			min-height 220ms ease,
+			opacity 150ms ease;
 	}
 
-	.logo-box {
-		width: 40px;
-		height: 40px;
-		border-radius: 12px;
+	.brand-link :global(.brand-logo) {
+		height: 22px;
+		width: auto;
 		transform-origin: left center;
 		transition:
-			transform 220ms ease,
-			border-radius 220ms ease;
+			height 220ms ease,
+			transform 220ms ease;
 	}
 
-	.brand-text {
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		gap: 4px;
-		height: 40px;
+	@media (min-width: 400px) {
+		.brand-link :global(.brand-logo) {
+			height: 25px;
+		}
 	}
 
-	.brand-title {
-		font-size: 20px;
-		line-height: 20px;
-		transform-origin: left center;
-		transition: transform 220ms ease;
-	}
-
-	.tagline {
-		line-height: 12px;
-		opacity: 1;
-		transform-origin: left center;
-		transition:
-			opacity 150ms ease,
-			transform 200ms ease;
+	@media (min-width: 640px) {
+		.brand-link :global(.brand-logo) {
+			height: 30px;
+		}
 	}
 
 	.account-btn {
@@ -405,19 +383,12 @@
 		padding-bottom: 6px;
 	}
 
-	.compact .logo-box {
-		transform: scale(0.8);
-		border-radius: 10px;
+	.compact .brand-link {
+		min-height: 34px;
 	}
 
-	.compact .brand-title {
-		transform: translate3d(-10px, 8px, 0) scale(0.8);
-	}
-
-	.compact .tagline {
-		opacity: 0;
-		transform: translate3d(-10px, 2px, 0);
-		pointer-events: none;
+	.compact .brand-link :global(.brand-logo) {
+		transform: scale(0.84);
 	}
 
 	.compact .account-btn {

@@ -16,7 +16,7 @@
 		stripLeadingWhitespace,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
@@ -220,7 +220,8 @@
 	<form
 		onsubmit={handleSubmit}
 		use:modalSwipeClose={{ onClose }}
-		transition:scale={{ start: 0.94, duration: 200, opacity: 0, easing: cubicOut }}
+		in:scale={{ start: 0.94, duration: 200, opacity: 0, easing: cubicOut }}
+		out:modalExitTransition
 		class="course-modal-card paper-card w-full max-w-lg bg-[#FFFDF8] p-5 sm:p-6 space-y-4"
 	>
 		<div

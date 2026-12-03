@@ -59,7 +59,7 @@
 		type DayNoteEntry,
 		type NoteListItem,
 	} from "$lib/utils/notesView";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
@@ -643,12 +643,13 @@
 >
 	<div
 		use:modalSwipeClose={{ onClose, enabled: !hasChildModal }}
-		transition:scale={{
+		in:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
+		out:modalExitTransition
 		class="notes-modal-card paper-card w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col bg-[#FFFDF8] p-4 sm:p-6 overflow-hidden"
 		role="dialog"
 		aria-modal="true"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { ArrowDown, ArrowUp, MoreVertical, StickyNote } from 'lucide-svelte';
 	import { isDesktopHover } from '$lib/stores/inputMode';
 	import { resolvedTheme } from '$lib/stores/preferences';
@@ -8,10 +9,12 @@
 	import { formatTimeShort } from '$lib/utils/dates';
 	import CourseIcon from './CourseIcon.svelte';
 	import SlotActionMenu from './SlotActionMenu.svelte';
+	import { createPopupClickGuard } from './timetablePopupDismiss';
 
 	let {
 		slot,
 		compact = false,
+		swipeEnabled = false,
 		onMark,
 		onUnmark,
 		onReschedule,
@@ -21,6 +24,7 @@
 	}: {
 		slot: CalendarSlotItem;
 		compact?: boolean;
+		swipeEnabled?: boolean;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
 		onUnmark: (slot: CalendarSlotItem) => void;
 		onReschedule?: (slot: CalendarSlotItem, targetDate: string) => void;
@@ -32,6 +36,8 @@
 	let cardEl = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
 	let menuOpenOnDown = false;
+	const popupClickGuard = createPopupClickGuard();
+	onDestroy(() => popupClickGuard.clear());
 
 	let dragY = $state(0);
 	let isDragging = $state(false);
@@ -40,6 +46,7 @@
 	let pointerBaseY = 0;
 	let isTracking = false;
 	let didDrag = false;
+	let touchHandledThisInteraction = false;
 	let swipeIntent = $state<'ATTENDED' | 'ABSENT' | null>(null);
 
 	const DRAG_LOCK_PX = 8;
@@ -80,6 +87,17 @@
 		return null;
 	}
 
+	function hasAnyOpenActionMenu(): boolean {
+		if (menuOpen) return true;
+		if (
+			typeof document !== 'undefined' &&
+			document.querySelector('[data-slot-action-menu], [data-day-action-menu]')
+		) {
+			return true;
+		}
+		return false;
+	}
+
 	function resetSwipe() {
 		isTracking = false;
 		isDragging = false;
@@ -87,6 +105,12 @@
 		swipeIntent = null;
 		dragY = 0;
 	}
+
+	$effect(() => {
+		if (!swipeEnabled || $isDesktopHover) {
+			resetSwipe();
+		}
+	});
 
 	function trySetPointerCapture(e: PointerEvent) {
 		try {
@@ -97,7 +121,13 @@
 	}
 
 	function handlePointerDown(e: PointerEvent) {
-		if ($isDesktopHover || e.pointerType !== 'touch' || menuOpen) return;
+		const hadMenu = hasAnyOpenActionMenu();
+		popupClickGuard.onPointerDown(hadMenu);
+		if (!swipeEnabled || $isDesktopHover || e.pointerType !== 'touch' || hadMenu) {
+			touchHandledThisInteraction = false;
+			return;
+		}
+		touchHandledThisInteraction = true;
 		const currentY = readCurrentTranslateY(e.currentTarget as HTMLElement);
 		isTracking = true;
 		isDragging = true;
@@ -139,7 +169,10 @@
 	}
 
 	function handlePointerUp(e: PointerEvent) {
-		if (!isTracking) return;
+		if (!isTracking) {
+			popupClickGuard.onPointerEnd();
+			return;
+		}
 		const el = e.currentTarget as HTMLElement;
 		try {
 			if (el.hasPointerCapture?.(e.pointerId)) {
@@ -153,25 +186,37 @@
 		resetSwipe();
 
 		if (intent) {
+			popupClickGuard.consumeSuppressedClick();
 			onMark(slot, intent);
-		} else if (!dragged) {
+		} else if (!dragged && !popupClickGuard.consumeSuppressedClick()) {
 			menuOpen = !menuOpen;
 		}
 	}
 
 	function handlePointerCancel() {
+		touchHandledThisInteraction = false;
+		popupClickGuard.onPointerEnd();
 		resetSwipe();
+	}
+
+	function handleCardClick() {
+		if (touchHandledThisInteraction) {
+			touchHandledThisInteraction = false;
+			return;
+		}
+		if (popupClickGuard.consumeSuppressedClick()) return;
+		menuOpen = !menuOpen;
 	}
 </script>
 
 <div bind:this={cardEl} class="relative select-none" data-slot-card="{slot.scheduleId}:{slot.date}">
-	{#if !$isDesktopHover && swipeIntent === 'ATTENDED'}
+	{#if swipeEnabled && !$isDesktopHover && swipeIntent === 'ATTENDED'}
 		<div
 			class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#86EFAC] border border-gray-800 text-[10px] font-extrabold text-emerald-950 flex items-center gap-1 whitespace-nowrap"
 		>
 			<ArrowUp class="w-3 h-3" /> Present
 		</div>
-	{:else if !$isDesktopHover && swipeIntent === 'ABSENT'}
+	{:else if swipeEnabled && !$isDesktopHover && swipeIntent === 'ABSENT'}
 		<div
 			class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#FDA4AF] border border-gray-800 text-[10px] font-extrabold text-rose-950 flex items-center gap-1 whitespace-nowrap"
 		>
@@ -280,14 +325,19 @@
 			onpointermove={handlePointerMove}
 			onpointerup={handlePointerUp}
 			onpointercancel={handlePointerCancel}
+			onclick={handleCardClick}
 			onkeydown={(e) => {
+				popupClickGuard.onKeyDown(e.key);
 				if (e.key === 'Enter' || e.key === ' ') {
 					e.preventDefault();
+					touchHandledThisInteraction = false;
 					menuOpen = !menuOpen;
 				}
 			}}
-			style="transform: translate3d(0, {dragY}px, 0); touch-action: pan-x; will-change: transform; transition: {isDragging ? 'background-color 150ms ease' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease'};"
-			class="{cardSurfaceClass} cursor-pointer hover:bg-[#FFFBEB]"
+			style={swipeEnabled
+				? `transform: translate3d(0, ${dragY}px, 0); touch-action: pan-x; will-change: transform; transition: ${isDragging ? 'background-color 150ms ease' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease'};`
+				: undefined}
+			class="{cardSurfaceClass} cursor-pointer transition-colors hover:bg-[#FFFBEB]"
 		>
 			{@render cardBody()}
 		</div>

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "today_swipe_action" boolean DEFAULT false NOT NULL;

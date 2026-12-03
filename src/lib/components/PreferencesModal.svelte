@@ -19,7 +19,10 @@
 		handleGuardedNumericKeyDown,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import {
+		modalExitTransition,
+		modalSwipeClose,
+	} from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
@@ -101,6 +104,36 @@
 	}
 </script>
 
+{#snippet toggleSwitch(
+	checked: boolean,
+	onChange: (next: boolean) => void,
+	ariaLabel: string,
+)}
+	<span class="relative inline-flex items-center shrink-0">
+		<input
+			type="checkbox"
+			role="switch"
+			aria-checked={checked}
+			aria-label={ariaLabel}
+			{checked}
+			onchange={(e) => onChange(e.currentTarget.checked)}
+			class="sr-only peer"
+		/>
+		<span
+			aria-hidden="true"
+			class="w-11 h-6 rounded-full border-[1.5px] border-gray-800 transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-gray-900 peer-focus-visible:ring-offset-1 flex items-center px-0.5 {checked
+				? 'bg-[#86EFAC]'
+				: 'bg-gray-200'}"
+		>
+			<span
+				class="switch-thumb size-[17px] rounded-full border border-gray-800 transition-transform duration-150 {checked
+					? 'translate-x-5'
+					: 'translate-x-0'}"
+			></span>
+		</span>
+	</span>
+{/snippet}
+
 <svelte:window
 	onkeydown={(e) => {
 		if (e.key === "Escape") {
@@ -129,12 +162,13 @@
 >
 	<div
 		use:modalSwipeClose={{ onClose, enabled: !showDeleteConfirmModal }}
-		transition:scale={{
+		in:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
+		out:modalExitTransition
 		class="prefs-modal-card paper-card w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col bg-[#FFFDF8] p-5 sm:p-6 overflow-hidden"
 	>
 		<div
@@ -216,8 +250,7 @@
 												thresholdText = String(next);
 												if (
 													next !==
-													$userPreferences
-														.defaultThreshold
+													$userPreferences.defaultThreshold
 												) {
 													updateField(
 														"defaultThreshold",
@@ -390,23 +423,42 @@
 						</div>
 					</div>
 					<label
-						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
 					>
 						<div>
 							<p class="text-xs font-extrabold text-gray-900">
 								Compact Timetable
 							</p>
 						</div>
-						<input
-							type="checkbox"
-							checked={$userPreferences.compactMode}
-							onchange={(e) =>
-								updateField(
-									"compactMode",
-									e.currentTarget.checked,
-								)}
-							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
-						/>
+						{@render toggleSwitch(
+							$userPreferences.compactMode,
+							(next) => updateField("compactMode", next),
+							"Compact Timetable",
+						)}
+					</label>
+				</div>
+			</section>
+
+			<section class="space-y-2.5 pt-1">
+				<h3
+					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+				>
+					Interactions
+				</h3>
+				<div class="space-y-2.5">
+					<label
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+					>
+						<div>
+							<p class="text-xs font-extrabold text-gray-900">
+								Swipe action in today's classes
+							</p>
+						</div>
+						{@render toggleSwitch(
+							$userPreferences.todaySwipeAction,
+							(next) => updateField("todaySwipeAction", next),
+							"Today's Classes Card Swipe",
+						)}
 					</label>
 				</div>
 			</section>
@@ -567,6 +619,14 @@
 {/if}
 
 <style>
+	.switch-thumb {
+		background-color: #ffffff;
+	}
+
+	:global(html.dark) .switch-thumb {
+		background-color: #f1f5f9;
+	}
+
 	@media (max-width: 419px) {
 		.prefs-modal-card {
 			max-width: 100%;

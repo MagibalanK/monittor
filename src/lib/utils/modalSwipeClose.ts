@@ -1,4 +1,8 @@
+import { cubicOut } from 'svelte/easing';
+import { scale, type TransitionConfig } from 'svelte/transition';
 import { detectTouchScreen } from '$lib/stores/inputMode';
+
+export type ModalSwipeDirection = 'down' | 'up';
 
 export interface ModalSwipeCloseParams {
 	onClose: () => void;
@@ -6,8 +10,15 @@ export interface ModalSwipeCloseParams {
 	backdrop?: () => HTMLElement | null;
 }
 
+export interface ModalExitTransitionOptions {
+	duration?: number;
+	start?: number;
+	slideDuration?: number;
+}
+
 const DRAG_LOCK_PX = 10;
-const CANCEL_UP_PX = 8;
+const CANCEL_OPPOSITE_PX = 8;
+const SCROLL_EDGE_TOLERANCE_PX = 2;
 const DISMISS_DISTANCE_PX = 140;
 const MIN_DISMISS_DISTANCE_PX = 72;
 const DISMISS_VIEWPORT_RATIO = 0.24;
@@ -16,6 +27,9 @@ const MIN_FLICK_DISTANCE_PX = 40;
 const ANIMATION_MS = 190;
 const FULLSCREEN_TOLERANCE_PX = 4;
 
+/**
+ * Checks whether a modal card's layout size matches the current viewport dimensions.
+ */
 export function isFullScreenRect(
 	rect: { width: number; height: number },
 	viewport: { width: number; height: number }
@@ -26,26 +40,60 @@ export function isFullScreenRect(
 	);
 }
 
+/**
+ * Computes whether a swipe gesture has traveled far or fast enough to dismiss the modal.
+ */
 export function computeSwipeDismissDecision(params: {
 	offsetY: number;
 	velocityY: number;
 	modalHeight: number;
+	direction?: ModalSwipeDirection;
 }): boolean {
+	const dir = params.direction ?? (params.offsetY < 0 ? 'up' : 'down');
+	const directionalOffset = dir === 'up' ? -params.offsetY : params.offsetY;
+	const directionalVelocity = dir === 'up' ? -params.velocityY : params.velocityY;
 	const distanceThreshold = Math.min(
 		DISMISS_DISTANCE_PX,
 		Math.max(MIN_DISMISS_DISTANCE_PX, params.modalHeight * DISMISS_VIEWPORT_RATIO)
 	);
-	if (params.offsetY >= distanceThreshold) return true;
+	if (directionalOffset >= distanceThreshold) return true;
 	return (
-		params.velocityY >= DISMISS_VELOCITY_PX_PER_MS &&
-		params.offsetY >= MIN_FLICK_DISTANCE_PX
+		directionalVelocity >= DISMISS_VELOCITY_PX_PER_MS &&
+		directionalOffset >= MIN_FLICK_DISTANCE_PX
 	);
 }
 
+/**
+ * Computes the relative backdrop opacity multiplier (`0.15..1`) as the modal slides away.
+ */
 export function computeBackdropOpacityRatio(offsetY: number, modalHeight: number): number {
-	return Math.max(0.15, 1 - offsetY / Math.max(200, modalHeight * 0.85));
+	return Math.max(0.15, 1 - Math.abs(offsetY) / Math.max(200, modalHeight * 0.85));
 }
 
+/**
+ * Determines which swipe-to-close directions may arm for the current touchstart state.
+ */
+export function canTouchStartSwipeDirections(params: {
+	isTouchCapable: boolean;
+	enabled: boolean;
+	fullScreen: boolean;
+	startedInTitleBar: boolean;
+	atTop: boolean;
+	atBottom: boolean;
+	blockedControl: boolean;
+}): { allowDown: boolean; allowUp: boolean } {
+	if (!params.isTouchCapable || !params.enabled || !params.fullScreen || params.blockedControl) {
+		return { allowDown: false, allowUp: false };
+	}
+	return {
+		allowDown: params.startedInTitleBar || params.atTop,
+		allowUp: params.atBottom
+	};
+}
+
+/**
+ * Checks whether downward pull-to-close may arm for the current touchstart state.
+ */
 export function canTouchStartSwipe(params: {
 	isTouchCapable: boolean;
 	enabled: boolean;
@@ -54,10 +102,23 @@ export function canTouchStartSwipe(params: {
 	anyScrollableNotAtTop: boolean;
 	blockedControl: boolean;
 }): boolean {
-	if (!params.isTouchCapable || !params.enabled || !params.fullScreen || params.blockedControl) {
-		return false;
-	}
-	return params.startedInTitleBar || !params.anyScrollableNotAtTop;
+	return canTouchStartSwipeDirections({
+		isTouchCapable: params.isTouchCapable,
+		enabled: params.enabled,
+		fullScreen: params.fullScreen,
+		startedInTitleBar: params.startedInTitleBar,
+		atTop: !params.anyScrollableNotAtTop,
+		atBottom: false,
+		blockedControl: params.blockedControl
+	}).allowDown;
+}
+
+function getViewportSize(): { width: number; height: number } {
+	if (typeof window === 'undefined') return { width: 0, height: 0 };
+	return {
+		width: window.innerWidth || document.documentElement.clientWidth,
+		height: window.innerHeight || document.documentElement.clientHeight
+	};
 }
 
 function hasTouchCapability(): boolean {
@@ -72,29 +133,43 @@ function isVerticallyScrollableElement(el: Element): boolean {
 	return (overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1;
 }
 
-function isModalBodyAtTop(modalCard: HTMLElement, target: EventTarget | null, backdropEl: HTMLElement | null): boolean {
-	let cur: Element | null = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+function isAtScrollEdge(el: Element, edge: 'top' | 'bottom'): boolean {
+	if (!isVerticallyScrollableElement(el)) return true;
+	if (edge === 'top') {
+		return el.scrollTop <= SCROLL_EDGE_TOLERANCE_PX;
+	}
+	return el.scrollTop + el.clientHeight >= el.scrollHeight - SCROLL_EDGE_TOLERANCE_PX;
+}
+
+function isModalBodyAtEdge(
+	modalCard: HTMLElement,
+	target: EventTarget | null,
+	backdropEl: HTMLElement | null,
+	edge: 'top' | 'bottom'
+): boolean {
+	let cur: Element | null =
+		target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
 
 	while (cur) {
-		if (isVerticallyScrollableElement(cur) && cur.scrollTop > 1) {
+		if (!isAtScrollEdge(cur, edge)) {
 			return false;
 		}
 		if (cur === modalCard || cur === backdropEl) break;
 		cur = cur.parentElement;
 	}
 
-	if (backdropEl && isVerticallyScrollableElement(backdropEl) && backdropEl.scrollTop > 1) {
+	if (backdropEl && !isAtScrollEdge(backdropEl, edge)) {
 		return false;
 	}
 
-	// Also check primary scrollable containers inside flex-column modals (e.g. Preferences/Notes)
-	// so swiping down from non-scrolling sub-toolbars doesn't dismiss while the list is scrolled down.
+	// Check primary scrollable containers inside flex-column modals (e.g. Preferences/Notes)
+	// so swiping outside the scroller respects the list's current scroll boundary.
 	const descendants = modalCard.querySelectorAll('*');
 	for (const el of descendants) {
 		if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.tagName === 'INPUT') {
 			continue;
 		}
-		if (isVerticallyScrollableElement(el) && el.scrollTop > 1) {
+		if (!isAtScrollEdge(el, edge)) {
 			return false;
 		}
 	}
@@ -103,14 +178,64 @@ function isModalBodyAtTop(modalCard: HTMLElement, target: EventTarget | null, ba
 }
 
 /**
- * Enables pull-down-to-close on touchscreens when a modal renders full screen.
- * Triggers either from the modal's `[data-modal-titlebar]` header anywhere in scroll
- * position, or from anywhere on the modal when scrolled to the very top.
+ * Svelte `out:` transition for modal cards paired with `modalSwipeClose`.
+ * Full-screen modals slide down when closed via buttons, Escape, or backdrop clicks;
+ * modals already dismissed by a swipe finish immediately without re-animating;
+ * non-fullscreen dialogs fall back to Svelte's standard scale outro.
+ */
+export function modalExitTransition(
+	node: HTMLElement,
+	options: ModalExitTransitionOptions = {}
+): TransitionConfig {
+	if (node.dataset?.modalSwipedClosed) {
+		node.style.pointerEvents = 'none';
+		return {
+			duration: 0,
+			css: () => 'opacity: 0;'
+		};
+	}
+
+	const viewport = getViewportSize();
+	const fullScreen = isFullScreenRect(
+		{ width: node.offsetWidth, height: node.offsetHeight },
+		viewport
+	);
+
+	if (fullScreen) {
+		node.style.pointerEvents = 'none';
+		const backdrop = node.parentElement;
+		if (backdrop) {
+			backdrop.style.overflow = 'hidden';
+			backdrop.style.pointerEvents = 'none';
+		}
+		const style = getComputedStyle(node);
+		const baseTransform = style.transform === 'none' ? '' : `${style.transform} `;
+		const travelY = Math.max(viewport.height, node.offsetHeight) + 24;
+		return {
+			duration: options.slideDuration ?? ANIMATION_MS,
+			easing: cubicOut,
+			css: (_t, u) => `transform: ${baseTransform}translate3d(0, ${u * travelY}px, 0);`
+		};
+	}
+
+	return scale(node, {
+		start: options.start ?? 0.94,
+		duration: options.duration ?? 200,
+		opacity: 0,
+		easing: cubicOut
+	});
+}
+
+/**
+ * Enables pull-down (at top or from `[data-modal-titlebar]`) and pull-up (when scrolled to bottom)
+ * touch swipe dismissal when a modal renders full screen.
  */
 export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeCloseParams) {
 	let params = initialParams;
 	let tracking = false;
-	let dragging = false;
+	let dragDirection: ModalSwipeDirection | null = null;
+	let allowDown = false;
+	let allowUp = false;
 	let startedInTitleBar = false;
 	let startX = 0;
 	let startY = 0;
@@ -134,21 +259,27 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 	}
 
 	function clearInlineStyles() {
+		delete node.dataset.modalSwipedClosed;
 		node.style.transition = '';
 		node.style.transform = '';
 		node.style.opacity = '';
+		node.style.pointerEvents = '';
 		const backdrop = getBackdrop();
 		if (backdrop) {
 			delete backdrop.dataset.swipeClosing;
 			backdrop.style.transition = '';
 			backdrop.style.backgroundColor = '';
 			backdrop.style.opacity = '';
+			backdrop.style.overflow = '';
+			backdrop.style.pointerEvents = '';
 		}
 	}
 
 	function resetGesture() {
 		tracking = false;
-		dragging = false;
+		dragDirection = null;
+		allowDown = false;
+		allowUp = false;
 		startedInTitleBar = false;
 		velocityY = 0;
 		offsetY = 0;
@@ -171,19 +302,28 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		}, ANIMATION_MS);
 	}
 
-	function slideOutAndClose() {
+	function slideOutAndClose(direction: ModalSwipeDirection) {
 		clearTimer();
 		animatingClose = true;
 		tracking = false;
-		dragging = false;
-		const travelY = Math.max(window.innerHeight, modalHeight) + 24;
+		dragDirection = null;
+		allowDown = false;
+		allowUp = false;
+		node.dataset.modalSwipedClosed = direction;
+		node.style.pointerEvents = 'none';
+
+		const viewport = getViewportSize();
+		const travelY = Math.max(viewport.height, modalHeight) + 24;
+		const signedTravelY = direction === 'up' ? -travelY : travelY;
 		const backdrop = getBackdrop();
 		if (backdrop) {
+			backdrop.style.overflow = 'hidden';
+			backdrop.style.pointerEvents = 'none';
 			backdrop.style.transition = `background-color ${ANIMATION_MS}ms ease-out`;
 			backdrop.style.backgroundColor = 'rgba(17, 24, 39, 0)';
 		}
 		node.style.transition = `transform ${ANIMATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-		node.style.transform = `translate3d(0, ${travelY}px, 0)`;
+		node.style.transform = `translate3d(0, ${signedTravelY}px, 0)`;
 		activeTimer = setTimeout(() => {
 			activeTimer = null;
 			if (backdrop) {
@@ -209,24 +349,25 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		const blockedControl = Boolean(
 			targetEl?.closest('input[type="range"], select, [data-no-modal-swipe]')
 		);
-		const vw = window.innerWidth || document.documentElement.clientWidth;
-		const vh = window.innerHeight || document.documentElement.clientHeight;
+		const viewport = getViewportSize();
 		const fullScreen = isFullScreenRect(
 			{ width: node.offsetWidth, height: node.offsetHeight },
-			{ width: vw, height: vh }
+			viewport
 		);
-		const atTop = inTitleBar ? true : isModalBodyAtTop(node, e.target, backdrop);
+		const atTop = isModalBodyAtEdge(node, e.target, backdrop, 'top');
+		const atBottom = isModalBodyAtEdge(node, e.target, backdrop, 'bottom');
 
-		if (
-			!canTouchStartSwipe({
-				isTouchCapable: hasTouchCapability(),
-				enabled: params.enabled !== false,
-				fullScreen,
-				startedInTitleBar: inTitleBar,
-				anyScrollableNotAtTop: !atTop,
-				blockedControl
-			})
-		) {
+		const dirs = canTouchStartSwipeDirections({
+			isTouchCapable: hasTouchCapability(),
+			enabled: params.enabled !== false,
+			fullScreen,
+			startedInTitleBar: inTitleBar,
+			atTop,
+			atBottom,
+			blockedControl
+		});
+
+		if (!dirs.allowDown && !dirs.allowUp) {
 			resetGesture();
 			return;
 		}
@@ -237,7 +378,9 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 			if (backdrop) backdrop.style.transition = '';
 		}
 		tracking = true;
-		dragging = false;
+		dragDirection = null;
+		allowDown = dirs.allowDown;
+		allowUp = dirs.allowUp;
 		startedInTitleBar = inTitleBar;
 		startX = touch.clientX;
 		startY = touch.clientY;
@@ -245,7 +388,7 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		lastTime = performance.now();
 		velocityY = 0;
 		offsetY = 0;
-		modalHeight = node.offsetHeight || vh;
+		modalHeight = node.offsetHeight || viewport.height;
 	}
 
 	function handleTouchMove(e: TouchEvent) {
@@ -255,22 +398,45 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		const dy = touch.clientY - startY;
 		const backdrop = getBackdrop();
 
-		if (!dragging) {
-			// Disarm if scrolling content down (finger moving up) or swiping sideways
-			if (dy < -CANCEL_UP_PX || (Math.abs(dx) > DRAG_LOCK_PX && Math.abs(dx) > Math.abs(dy))) {
+		if (dragDirection === null) {
+			// Disarm if swiping horizontally (e.g. horizontal filter bars)
+			if (Math.abs(dx) > DRAG_LOCK_PX && Math.abs(dx) > Math.abs(dy)) {
 				resetGesture();
 				return;
 			}
-			// If body started scrolling mid-gesture before lock, disarm
-			if (!startedInTitleBar && !isModalBodyAtTop(node, e.target, backdrop)) {
+
+			// If moving in a direction that should scroll inner content instead of closing,
+			// disarm for the rest of this touch so reaching a boundary mid-scroll won't detach.
+			if (dy < -CANCEL_OPPOSITE_PX && !allowUp) {
 				resetGesture();
 				return;
 			}
-			if (dy <= DRAG_LOCK_PX) {
+			if (dy > CANCEL_OPPOSITE_PX && !allowDown) {
+				resetGesture();
 				return;
 			}
-			dragging = true;
-			startY = touch.clientY - DRAG_LOCK_PX;
+
+			if (dy > 0 && allowDown && !startedInTitleBar && !isModalBodyAtEdge(node, e.target, backdrop, 'top')) {
+				allowDown = false;
+			}
+			if (dy < 0 && allowUp && !isModalBodyAtEdge(node, e.target, backdrop, 'bottom')) {
+				allowUp = false;
+			}
+			if (!allowDown && !allowUp) {
+				resetGesture();
+				return;
+			}
+
+			if (allowDown && dy > DRAG_LOCK_PX) {
+				dragDirection = 'down';
+				startY = touch.clientY - DRAG_LOCK_PX;
+			} else if (allowUp && dy < -DRAG_LOCK_PX) {
+				dragDirection = 'up';
+				startY = touch.clientY + DRAG_LOCK_PX;
+			} else {
+				return;
+			}
+
 			if (backdrop) {
 				backdrop.dataset.swipeClosing = 'true';
 				backdrop.style.transition = 'none';
@@ -290,7 +456,8 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		lastY = touch.clientY;
 		lastTime = now;
 
-		offsetY = Math.max(0, touch.clientY - startY);
+		const rawOffset = touch.clientY - startY;
+		offsetY = dragDirection === 'down' ? Math.max(0, rawOffset) : Math.min(0, rawOffset);
 		node.style.transform = `translate3d(0, ${offsetY}px, 0)`;
 		if (backdrop) {
 			const ratio = computeBackdropOpacityRatio(offsetY, modalHeight);
@@ -300,14 +467,21 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 
 	function handleTouchEnd(e: TouchEvent) {
 		if (!tracking || animatingClose) return;
-		if (!dragging) {
+		if (!dragDirection) {
 			resetGesture();
 			return;
 		}
 		if (e.touches.length > 0) return;
 
-		if (computeSwipeDismissDecision({ offsetY, velocityY, modalHeight })) {
-			slideOutAndClose();
+		if (
+			computeSwipeDismissDecision({
+				offsetY,
+				velocityY,
+				modalHeight,
+				direction: dragDirection
+			})
+		) {
+			slideOutAndClose(dragDirection);
 		} else {
 			snapBack();
 		}
@@ -315,7 +489,7 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 
 	function handleTouchCancel() {
 		if (!tracking || animatingClose) return;
-		if (dragging) {
+		if (dragDirection) {
 			snapBack();
 		} else {
 			resetGesture();
@@ -330,7 +504,7 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 	return {
 		update(nextParams: ModalSwipeCloseParams) {
 			params = nextParams;
-			if (params.enabled === false && (tracking || dragging) && !animatingClose) {
+			if (params.enabled === false && (tracking || dragDirection !== null) && !animatingClose) {
 				clearTimer();
 				clearInlineStyles();
 				resetGesture();
@@ -338,7 +512,9 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		},
 		destroy() {
 			clearTimer();
-			clearInlineStyles();
+			if (!animatingClose) {
+				clearInlineStyles();
+			}
 			node.removeEventListener('touchstart', handleTouchStart);
 			node.removeEventListener('touchmove', handleTouchMove);
 			node.removeEventListener('touchend', handleTouchEnd);

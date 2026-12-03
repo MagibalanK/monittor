@@ -62,6 +62,7 @@ export const users = pgTable('users', {
 	launchOverviewView: text('launch_overview_view').notNull().default('donut'),
 	themeMode: text('theme_mode').notNull().default('system'),
 	backgroundStyle: text('background_style').notNull().default('plain'),
+	todaySwipeAction: boolean('today_swipe_action').notNull().default(false),
 
 	// Active Semester Context (Spec Section 2.2)
 	activeSemesterId: uuid('active_semester_id').references((): AnyPgColumn => semesters.id, {

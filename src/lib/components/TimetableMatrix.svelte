@@ -38,7 +38,7 @@
 		formatWeekRange,
 		getWeekDays,
 	} from "$lib/utils/dates";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import {
 		computeAnchoredPosition,
 		dismissOnOutside,
@@ -1108,12 +1108,13 @@
 		<form
 			onsubmit={submitComp}
 			use:modalSwipeClose={{ onClose: () => (compTarget = null) }}
-			transition:scale={{
+			in:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
+			out:modalExitTransition
 			class="paper-card w-full max-w-sm p-5 space-y-4 bg-[#FFFDF8]"
 		>
 			<div data-modal-titlebar class="flex items-start justify-between gap-2">

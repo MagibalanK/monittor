@@ -25,6 +25,7 @@ const { execute, db } = vi.hoisted(() => {
 		launchOverviewView: 'donut',
 		themeMode: 'system',
 		backgroundStyle: 'plain',
+		todaySwipeAction: false,
 		activeSemesterId: null,
 		createdAt: new Date('2026-11-26T00:00:00.000Z')
 	};
@@ -155,6 +156,9 @@ describe('generated migration', () => {
 		expect(sql).toContain(`ALTER TABLE "users" ADD COLUMN "last_client_surface" text;`);
 		expect(sql).toContain(`ALTER TABLE "users" ADD COLUMN "pwa_installed_at" timestamp with time zone;`);
 		expect(sql).toContain(`ALTER TABLE "users" ADD COLUMN "last_seen_at" timestamp with time zone;`);
+		expect(sql).toContain(
+			`ALTER TABLE "users" ADD COLUMN "today_swipe_action" boolean DEFAULT false NOT NULL;`
+		);
 	});
 
 	it('keeps schema.ts tables and columns in sync with the latest migration snapshot', () => {

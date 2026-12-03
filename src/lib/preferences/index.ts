@@ -2,7 +2,7 @@ import type { BackgroundStyle, OverviewViewMode, ThemeMode } from '$lib/types';
 
 export type { BackgroundStyle, OverviewViewMode, ThemeMode } from '$lib/types';
 
-/** The seven saved choices that make up a user's Preferences. */
+/** The saved choices that make up a user's Preferences. */
 export interface UserPreferences {
 	excludeWeekends: boolean;
 	defaultThreshold: number;
@@ -11,6 +11,7 @@ export interface UserPreferences {
 	launchOverviewView: OverviewViewMode;
 	themeMode: ThemeMode;
 	backgroundStyle: BackgroundStyle;
+	todaySwipeAction: boolean;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -20,7 +21,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 	compactMode: true,
 	launchOverviewView: 'donut',
 	themeMode: 'system',
-	backgroundStyle: 'plain'
+	backgroundStyle: 'plain',
+	todaySwipeAction: false
 };
 
 export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
@@ -58,6 +60,7 @@ export interface PreferencesSource {
 	launchOverviewView?: string | null;
 	themeMode?: string | null;
 	backgroundStyle?: string | null;
+	todaySwipeAction?: boolean | null;
 }
 
 /** Converts stored values into the DTO, tolerating unknown enums and bad thresholds. */
@@ -81,7 +84,8 @@ export function fromUserRow(row: PreferencesSource | null | undefined): UserPref
 			row?.backgroundStyle,
 			BACKGROUND_STYLES,
 			DEFAULT_PREFERENCES.backgroundStyle
-		)
+		),
+		todaySwipeAction: row?.todaySwipeAction ?? DEFAULT_PREFERENCES.todaySwipeAction
 	};
 }
 
@@ -91,7 +95,12 @@ export type ParsePatchResult =
 	| { ok: true; patch: PreferencePatch }
 	| { ok: false; message: string };
 
-const BOOLEAN_KEYS = ['excludeWeekends', 'defaultOdIsPresent', 'compactMode'] as const;
+const BOOLEAN_KEYS = [
+	'excludeWeekends',
+	'defaultOdIsPresent',
+	'compactMode',
+	'todaySwipeAction'
+] as const;
 
 function readEnum(
 	body: Record<string, unknown>,

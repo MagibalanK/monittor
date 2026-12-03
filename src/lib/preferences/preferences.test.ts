@@ -12,6 +12,7 @@ import {
 
 describe('Preferences defaults and row conversion', () => {
 	it('falls back to defaults when there is no user', () => {
+		expect(DEFAULT_PREFERENCES.todaySwipeAction).toBe(false);
 		expect(fromUserRow(null)).toEqual(DEFAULT_PREFERENCES);
 	});
 
@@ -24,7 +25,8 @@ describe('Preferences defaults and row conversion', () => {
 				compactMode: false,
 				launchOverviewView: 'mystery',
 				themeMode: 'sepia',
-				backgroundStyle: 'unknown'
+				backgroundStyle: 'unknown',
+				todaySwipeAction: true
 			})
 		).toEqual({
 			excludeWeekends: false,
@@ -33,7 +35,8 @@ describe('Preferences defaults and row conversion', () => {
 			compactMode: false,
 			launchOverviewView: 'donut',
 			themeMode: 'system',
-			backgroundStyle: 'plain'
+			backgroundStyle: 'plain',
+			todaySwipeAction: true
 		});
 	});
 
@@ -99,7 +102,8 @@ describe('Preferences patch validation', () => {
 				compactMode: false,
 				launchOverviewView: 'detailed',
 				themeMode: 'dark',
-				backgroundStyle: 'plain'
+				backgroundStyle: 'plain',
+				todaySwipeAction: true
 			})
 		).toEqual({
 			ok: true,
@@ -110,7 +114,8 @@ describe('Preferences patch validation', () => {
 				compactMode: false,
 				launchOverviewView: 'detailed',
 				themeMode: 'dark',
-				backgroundStyle: 'plain'
+				backgroundStyle: 'plain',
+				todaySwipeAction: true
 			}
 		});
 	});
@@ -121,6 +126,7 @@ describe('Preferences patch validation', () => {
 				excludeWeekends: 'yes',
 				defaultThreshold: Number.NaN,
 				compactMode: null,
+				todaySwipeAction: 'yes',
 				themeMode: 'dark'
 			})
 		).toEqual({ ok: true, patch: { themeMode: 'dark' } });

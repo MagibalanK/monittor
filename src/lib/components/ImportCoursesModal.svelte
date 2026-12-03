@@ -13,7 +13,7 @@
 	} from "$lib/utils/courseImport";
 	import type { RawCourseDTO } from "$lib/types";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
@@ -110,12 +110,13 @@
 >
 	<div
 		use:modalSwipeClose={{ onClose }}
-		transition:scale={{
+		in:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
+		out:modalExitTransition
 		class="course-modal-card paper-card w-full max-w-2xl bg-[#FFFDF8] p-5 sm:p-6 space-y-4"
 	>
 		<div

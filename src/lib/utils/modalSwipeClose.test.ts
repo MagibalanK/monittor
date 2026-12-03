@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	canTouchStartSwipe,
+	canTouchStartSwipeDirections,
 	computeBackdropOpacityRatio,
 	computeSwipeDismissDecision,
 	isFullScreenRect,
+	modalExitTransition,
 	modalSwipeClose
 } from './modalSwipeClose';
 
@@ -31,7 +33,9 @@ class FakeElement extends FakeNode {
 		transition: '',
 		transform: '',
 		opacity: '',
-		backgroundColor: ''
+		backgroundColor: '',
+		overflow: '',
+		pointerEvents: ''
 	};
 	private listeners = new Map<string, Set<(e: unknown) => void>>();
 
@@ -127,7 +131,9 @@ function setupFakeEnvironment(
 		documentElement: { clientWidth: vw, clientHeight: vh }
 	});
 	vi.stubGlobal('getComputedStyle', (el: FakeElement) => ({
-		overflowY: el.overflowY
+		overflowY: el.overflowY,
+		opacity: el.style.opacity || '1',
+		transform: el.style.transform || 'none'
 	}));
 }
 
@@ -178,11 +184,22 @@ describe('modalSwipeClose pure helpers', () => {
 		expect(computeSwipeDismissDecision({ offsetY: 45, velocityY: 0.6, modalHeight: 800 })).toBe(true);
 		// Fast flick under 40px does not accidentally dismiss on micro-jostle
 		expect(computeSwipeDismissDecision({ offsetY: 25, velocityY: 0.9, modalHeight: 800 })).toBe(false);
+
+		// Symmetric upward swipe thresholds (negative offsetY & velocityY)
+		expect(computeSwipeDismissDecision({ offsetY: -140, velocityY: -0.1, modalHeight: 800 })).toBe(true);
+		expect(computeSwipeDismissDecision({ offsetY: -130, velocityY: -0.1, modalHeight: 800 })).toBe(false);
+		expect(
+			computeSwipeDismissDecision({ offsetY: -45, velocityY: -0.6, modalHeight: 800, direction: 'up' })
+		).toBe(true);
+		expect(
+			computeSwipeDismissDecision({ offsetY: -25, velocityY: -0.9, modalHeight: 800, direction: 'up' })
+		).toBe(false);
 	});
 
 	it('computes bounded backdrop opacity ratio', () => {
 		expect(computeBackdropOpacityRatio(0, 800)).toBe(1);
 		expect(computeBackdropOpacityRatio(340, 800)).toBeCloseTo(0.5, 5);
+		expect(computeBackdropOpacityRatio(-340, 800)).toBeCloseTo(0.5, 5);
 		expect(computeBackdropOpacityRatio(1000, 800)).toBe(0.15);
 	});
 
@@ -205,6 +222,54 @@ describe('modalSwipeClose pure helpers', () => {
 		expect(canTouchStartSwipe({ ...base, enabled: false, startedInTitleBar: true })).toBe(false);
 		expect(canTouchStartSwipe({ ...base, isTouchCapable: false, startedInTitleBar: true })).toBe(false);
 		expect(canTouchStartSwipe({ ...base, blockedControl: true, startedInTitleBar: true })).toBe(false);
+
+		expect(
+			canTouchStartSwipeDirections({
+				isTouchCapable: true,
+				enabled: true,
+				fullScreen: true,
+				startedInTitleBar: false,
+				atTop: true,
+				atBottom: false,
+				blockedControl: false
+			})
+		).toEqual({ allowDown: true, allowUp: false });
+
+		expect(
+			canTouchStartSwipeDirections({
+				isTouchCapable: true,
+				enabled: true,
+				fullScreen: true,
+				startedInTitleBar: false,
+				atTop: false,
+				atBottom: true,
+				blockedControl: false
+			})
+		).toEqual({ allowDown: false, allowUp: true });
+
+		expect(
+			canTouchStartSwipeDirections({
+				isTouchCapable: true,
+				enabled: true,
+				fullScreen: true,
+				startedInTitleBar: true,
+				atTop: false,
+				atBottom: true,
+				blockedControl: false
+			})
+		).toEqual({ allowDown: true, allowUp: true });
+
+		expect(
+			canTouchStartSwipeDirections({
+				isTouchCapable: true,
+				enabled: true,
+				fullScreen: true,
+				startedInTitleBar: false,
+				atTop: true,
+				atBottom: true,
+				blockedControl: false
+			})
+		).toEqual({ allowDown: true, allowUp: true });
 	});
 });
 
@@ -316,27 +381,124 @@ describe('modalSwipeClose Svelte action', () => {
 		action.destroy();
 	});
 
-	it('disarms for the rest of a touch if user first scrolls down (finger moves up)', () => {
+	it('disarms for the rest of a touch if user first scrolls opposite the armed edge', () => {
 		vi.useFakeTimers();
 		setupFakeEnvironment({ viewportWidth: 390, viewportHeight: 844, touchCapable: true });
 
 		const body = new FakeElement();
-		const card = new FakeElement({ offsetWidth: 390, offsetHeight: 844 }, [body]);
+		const scroller = new FakeElement(
+			{
+				overflowY: 'auto',
+				scrollHeight: 1200,
+				clientHeight: 700,
+				scrollTop: 0
+			},
+			[body]
+		);
+		const card = new FakeElement({ offsetWidth: 390, offsetHeight: 844 }, [scroller]);
 		new FakeElement({}, [card]);
 
 		const onClose = vi.fn();
 		const action = modalSwipeClose(card as unknown as HTMLElement, { onClose });
 
+		// At top (not at bottom): moving finger up scrolls down, so pulling back down stays disarmed
 		dispatchTouchStart(card, body, 120, 300);
-		// User initially moves finger upward (-12px) to scroll down
 		dispatchTouchMove(card, body, 120, 288);
-		// Then drags back down far past origin without lifting finger
-		const prevent = dispatchTouchMove(card, body, 120, 520);
+		const preventDown = dispatchTouchMove(card, body, 120, 520);
 		dispatchTouchEnd(card);
 		vi.advanceTimersByTime(200);
 
-		expect(prevent).not.toHaveBeenCalled();
+		expect(preventDown).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
+
+		// At bottom (not at top): moving finger down scrolls up, so pushing back up stays disarmed
+		scroller.scrollTop = 500;
+		dispatchTouchStart(card, body, 120, 300);
+		dispatchTouchMove(card, body, 120, 312);
+		const preventUp = dispatchTouchMove(card, body, 120, 100);
+		dispatchTouchEnd(card);
+		vi.advanceTimersByTime(200);
+
+		expect(preventUp).not.toHaveBeenCalled();
+		expect(onClose).not.toHaveBeenCalled();
+
+		action.destroy();
+	});
+
+	it('slides up and closes when swiped up from the bottom edge of a full-screen modal', () => {
+		vi.useFakeTimers();
+		setupFakeEnvironment({ viewportWidth: 390, viewportHeight: 844, touchCapable: true });
+
+		const row = new FakeElement();
+		const scroller = new FakeElement(
+			{
+				overflowY: 'auto',
+				scrollHeight: 1200,
+				clientHeight: 700,
+				scrollTop: 250
+			},
+			[row]
+		);
+		const card = new FakeElement({ offsetWidth: 390, offsetHeight: 844 }, [scroller]);
+		const backdrop = new FakeElement({}, [card]);
+
+		const onClose = vi.fn();
+		const action = modalSwipeClose(card as unknown as HTMLElement, { onClose });
+
+		// In middle (scrollTop = 250): swiping up scrolls normally, does not dismiss
+		dispatchTouchStart(card, row, 120, 600);
+		const pMiddle = dispatchTouchMove(card, row, 120, 350);
+		dispatchTouchEnd(card);
+		expect(pMiddle).not.toHaveBeenCalled();
+		expect(card.style.transform).toBe('');
+
+		// Fully scrolled to bottom (scrollTop + clientHeight === scrollHeight): swipe up dismisses
+		scroller.scrollTop = 500;
+		dispatchTouchStart(card, row, 120, 600);
+		const pLock = dispatchTouchMove(card, row, 120, 588);
+		expect(pLock).toHaveBeenCalledTimes(1);
+		expect(backdrop.dataset.swipeClosing).toBe('true');
+
+		vi.advanceTimersByTime(100);
+		dispatchTouchMove(card, row, 120, 420);
+		expect(card.style.transform).toBe('translate3d(0, -178px, 0)');
+		expect(backdrop.style.backgroundColor).toContain('rgba(17, 24, 39,');
+
+		dispatchTouchEnd(card);
+		expect(card.style.transform).toBe('translate3d(0, -868px, 0)');
+		expect(card.dataset.modalSwipedClosed).toBe('up');
+		expect(onClose).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime(190);
+		expect(onClose).toHaveBeenCalledTimes(1);
+		expect(backdrop.dataset.swipeClosing).toBeUndefined();
+
+		action.destroy();
+	});
+
+	it('snaps back cleanly when swiped up below threshold on a non-scrolling full-screen modal', () => {
+		vi.useFakeTimers();
+		setupFakeEnvironment({ viewportWidth: 390, viewportHeight: 844, touchCapable: true });
+
+		const body = new FakeElement();
+		const card = new FakeElement({ offsetWidth: 390, offsetHeight: 844 }, [body]);
+		const backdrop = new FakeElement({}, [card]);
+
+		const onClose = vi.fn();
+		const action = modalSwipeClose(card as unknown as HTMLElement, { onClose });
+
+		dispatchTouchStart(card, body, 120, 500);
+		dispatchTouchMove(card, body, 120, 485);
+		vi.advanceTimersByTime(400);
+		dispatchTouchMove(card, body, 120, 455);
+		dispatchTouchEnd(card);
+
+		expect(onClose).not.toHaveBeenCalled();
+		expect(card.style.transform).toBe('translate3d(0, 0, 0)');
+		expect(backdrop.dataset.swipeClosing).toBeUndefined();
+
+		vi.advanceTimersByTime(190);
+		expect(card.style.transform).toBe('');
 
 		action.destroy();
 	});
@@ -394,5 +556,50 @@ describe('modalSwipeClose Svelte action', () => {
 		expect(card3.style.transform).toBe('');
 
 		a3.destroy();
+	});
+});
+
+describe('modalExitTransition', () => {
+	it('slides full-screen modals downward on regular close (buttons, Escape, backdrop click)', () => {
+		setupFakeEnvironment({ viewportWidth: 390, viewportHeight: 844, touchCapable: false });
+
+		const card = new FakeElement({ offsetWidth: 390, offsetHeight: 844 });
+		const backdrop = new FakeElement({}, [card]);
+
+		const config = modalExitTransition(card as unknown as HTMLElement);
+		expect(config.duration).toBe(190);
+		expect(backdrop.style.overflow).toBe('hidden');
+		expect(backdrop.style.pointerEvents).toBe('none');
+		expect(card.style.pointerEvents).toBe('none');
+		expect(config.css?.(1, 0)).toContain('translate3d(0, 0px, 0)');
+		expect(config.css?.(0, 1)).toContain('translate3d(0, 868px, 0)');
+	});
+
+	it('skips exit slide-down animation when modal was already dismissed via swipe', () => {
+		setupFakeEnvironment({ viewportWidth: 390, viewportHeight: 844, touchCapable: true });
+
+		const card = new FakeElement({
+			offsetWidth: 390,
+			offsetHeight: 844,
+			dataset: { modalSwipedClosed: 'up' }
+		});
+		new FakeElement({}, [card]);
+
+		const config = modalExitTransition(card as unknown as HTMLElement);
+		expect(config.duration).toBe(0);
+		expect(config.css?.(0, 1)).toBe('opacity: 0;');
+	});
+
+	it('falls back to scale exit transition when modal is not full-screen', () => {
+		setupFakeEnvironment({ viewportWidth: 1024, viewportHeight: 768, touchCapable: false });
+
+		const card = new FakeElement({ offsetWidth: 448, offsetHeight: 520 });
+		new FakeElement({}, [card]);
+
+		const config = modalExitTransition(card as unknown as HTMLElement, { duration: 180 });
+		expect(config.duration).toBe(180);
+		expect(config.css?.(1, 0)).toContain('scale(1)');
+		expect(config.css?.(0, 1)).toContain('scale(0.94)');
+		expect(config.css?.(0, 1)).toContain('opacity: 0');
 	});
 });

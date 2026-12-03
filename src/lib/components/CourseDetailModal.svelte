@@ -28,8 +28,8 @@
 		stepNumericValue,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
-import { lockScroll } from "$lib/utils/scrollLock";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	const FORECAST_MAX_CLASSES = 500;
@@ -265,12 +265,13 @@ import { lockScroll } from "$lib/utils/scrollLock";
 	<div
 		bind:this={modalEl}
 		use:modalSwipeClose={{ onClose }}
-		transition:scale={{
+		in:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
+		out:modalExitTransition
 		class="paper-card w-full bg-[#FFFDF8] p-5 sm:p-6 transition-[max-width] duration-300 {forecastMode
 			? `max-w-4xl forecast-modal ${forecastOverflowsHeight ? 'forecast-modal-overflows' : ''}`
 			: 'max-w-2xl'}"

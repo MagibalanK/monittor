@@ -27,6 +27,7 @@
 		todayClasses,
 		activeSemester,
 		hasCourses,
+		swipeEnabled = false,
 		onMark,
 		onUnmark,
 		onReschedule,
@@ -42,6 +43,7 @@
 		todayClasses: CalendarSlotItem[];
 		activeSemester: SemesterDTO | null;
 		hasCourses: boolean;
+		swipeEnabled?: boolean;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
 		onUnmark: (slot: CalendarSlotItem) => void;
 		onReschedule: (slot: CalendarSlotItem, targetDate: string) => void;
@@ -88,9 +90,9 @@
 			</div>
 		</div>
 
-		{#if activeSemester || (todayClasses.length > 0 && !$isDesktopHover)}
+		{#if activeSemester || (swipeEnabled && todayClasses.length > 0 && !$isDesktopHover)}
 			<div class="flex items-center gap-2 ml-auto shrink-0">
-				{#if todayClasses.length > 0 && !$isDesktopHover}
+				{#if swipeEnabled && todayClasses.length > 0 && !$isDesktopHover}
 					{#if $isTouchScreen}
 						<button
 							type="button"
@@ -199,7 +201,7 @@
 			{#each todayClasses as slot, index (`${slot.scheduleId}:${slot.date}`)}
 				<div
 					data-guide-today-first={index === 0 ? "true" : undefined}
-					use:observeGuideTarget={index === 0
+					use:observeGuideTarget={swipeEnabled && index === 0
 						? { kind: "today", slot }
 						: null}
 					class="w-fit max-w-full"
@@ -207,6 +209,7 @@
 					<SwipeActionCard
 						{slot}
 						compact={true}
+						{swipeEnabled}
 						{onMark}
 						{onUnmark}
 						{onReschedule}

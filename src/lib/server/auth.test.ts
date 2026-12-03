@@ -70,6 +70,7 @@ function seedUserRow(overrides: Record<string, unknown> = {}) {
 				launchOverviewView: 'donut',
 				themeMode: 'system',
 				backgroundStyle: 'plain',
+				todaySwipeAction: false,
 				activeSemesterId: null,
 				...overrides
 			}

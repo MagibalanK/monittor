@@ -7,7 +7,7 @@
 	import { buildHistoryTimeline } from "$lib/activities/timeline";
 	import type { HistoryState } from "$lib/stores/history";
 	import { portal } from "$lib/utils/portal";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
 	let {
@@ -57,12 +57,13 @@
 >
 	<div
 		use:modalSwipeClose={{ onClose }}
-		transition:scale={{
+		in:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
+		out:modalExitTransition
 		class="paper-card w-full max-w-lg bg-[#FFFDF8] p-5 sm:p-6 space-y-4"
 		role="dialog"
 		aria-modal="true"

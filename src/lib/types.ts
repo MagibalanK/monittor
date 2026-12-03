@@ -24,6 +24,7 @@ export interface AuthUser {
 	launchOverviewView: OverviewViewMode;
 	themeMode: ThemeMode;
 	backgroundStyle: BackgroundStyle;
+	todaySwipeAction: boolean;
 	activeSemesterId: string | null;
 }
 

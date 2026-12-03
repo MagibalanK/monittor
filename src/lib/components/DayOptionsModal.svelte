@@ -26,7 +26,7 @@
 		formatShortDate,
 		getDayOfWeekFromIso,
 	} from "$lib/utils/dates";
-	import { modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
@@ -155,12 +155,13 @@
 >
 	<div
 		use:modalSwipeClose={{ onClose }}
-		transition:scale={{
+		in:scale={{
 			start: 0.94,
 			duration: 180,
 			opacity: 0,
 			easing: cubicOut,
 		}}
+		out:modalExitTransition={{ duration: 180 }}
 		class="paper-card w-full max-w-sm bg-[#FFFDF8] p-5 space-y-4"
 		role="dialog"
 		aria-modal="true"

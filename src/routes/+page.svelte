@@ -249,7 +249,7 @@
 	);
 
 	$effect(() => {
-		setTouchEligible($isTouchScreen);
+		setTouchEligible($isTouchScreen && $userPreferences.todaySwipeAction);
 	});
 
 	$effect(() => {
@@ -1104,6 +1104,7 @@
 				todayClasses={view.todayClasses}
 				{activeSemester}
 				hasCourses={view.courses.length > 0}
+				swipeEnabled={$userPreferences.todaySwipeAction}
 				onMark={handleMark}
 				onUnmark={handleUnmark}
 				onReschedule={handleReschedule}

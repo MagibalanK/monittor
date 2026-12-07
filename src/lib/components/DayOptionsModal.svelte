@@ -91,11 +91,11 @@
 	});
 
 	const statusSummaryClass = $derived.by(() => {
-		if (isAllStatus("ATTENDED")) return "bg-[#DCFCE7] text-emerald-900";
-		if (isAllStatus("ABSENT")) return "bg-[#FEE2E2] text-rose-900";
-		if (isAllStatus("OD")) return "bg-[#FEF3C7] text-amber-900";
-		if (isAllStatus("CANCELLED")) return "bg-gray-200 text-gray-800";
-		return "bg-gray-100 text-gray-700";
+		if (isAllStatus("ATTENDED")) return "bg-present-soft text-present-ink";
+		if (isAllStatus("ABSENT")) return "bg-absent-soft text-absent-ink";
+		if (isAllStatus("OD")) return "bg-od-soft text-od-ink";
+		if (isAllStatus("CANCELLED")) return "bg-surface-track text-ink-strong";
+		return "bg-surface-subtle-hover text-ink-secondary";
 	});
 
 	function triggerBulkMark(status: AttendanceStatus) {
@@ -147,7 +147,7 @@
 	use:lockScroll
 	data-day-options-modal
 	transition:fade={{ duration: 150 }}
-	class="fixed inset-0 z-[10000] bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -162,7 +162,7 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition={{ duration: 180 }}
-		class="paper-card w-full max-w-sm bg-[#FFFDF8] p-5 space-y-4"
+		class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
@@ -172,10 +172,10 @@
 		<div data-modal-titlebar class="flex items-start justify-between gap-3 pb-3">
 			<div class="flex items-start gap-2.5 min-w-0">
 				<span
-					class="w-8 h-8 rounded-xl border-[1.5px] border-gray-800 bg-[#F3EDE0] flex items-center justify-center shrink-0 mt-0.5"
+					class="w-8 h-8 rounded-xl border-[1.5px] border-edge bg-surface-warm flex items-center justify-center shrink-0 mt-0.5"
 				>
 					<CalendarDays
-						class="w-4 h-4 text-gray-900"
+						class="w-4 h-4 text-ink"
 						aria-hidden="true"
 					/>
 				</span>
@@ -183,17 +183,17 @@
 					<div class="flex items-center gap-2 flex-wrap">
 						<h3
 							id="day-options-title"
-							class="text-base font-extrabold text-gray-900 leading-tight"
+							class="text-base font-extrabold text-ink leading-tight"
 						>
 							{dayLabel}
 						</h3>
 						<span
-							class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-800 whitespace-nowrap {statusSummaryClass}"
+							class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-edge whitespace-nowrap {statusSummaryClass}"
 						>
 							{statusSummary}
 						</span>
 					</div>
-					<p class="text-xs font-medium text-gray-600 mt-1">
+					<p class="text-xs font-medium text-ink-muted mt-1">
 						{formattedDate} • {slots.length}
 						{slots.length === 1 ? "class" : "classes"}
 					</p>
@@ -205,7 +205,7 @@
 					<button
 						type="button"
 						onclick={handleLocalUndo}
-						class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
 						title="Undo"
 						aria-label="Undo last change"
 					>
@@ -215,7 +215,7 @@
 				<button
 					type="button"
 					onclick={onClose}
-					class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
 					aria-label="Close day options"
 				>
 					<X class="w-4 h-4" />
@@ -234,8 +234,8 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(
 						'ATTENDED',
 					)
-						? 'bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950'
-						: 'bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+						? 'bg-present hover:bg-present-hover text-present-ink'
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
 				>
 					<Check class="w-4 h-4 shrink-0" strokeWidth={2.5} />
 					<span>All Present</span>
@@ -249,8 +249,8 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(
 						'ABSENT',
 					)
-						? 'bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950'
-						: 'bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+						? 'bg-absent hover:bg-absent-hover text-absent-ink'
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
 				>
 					<X class="w-4 h-4 shrink-0" strokeWidth={2.5} />
 					<span>All Absent</span>
@@ -264,8 +264,8 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(
 						'OD',
 					)
-						? 'bg-[#FDE047] hover:bg-[#facc15] text-amber-950'
-						: 'bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+						? 'bg-od hover:bg-od-hover text-od-ink'
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
 				>
 					<Sprout class="w-4 h-4 shrink-0" />
 					<span>All OD</span>
@@ -279,8 +279,8 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(
 						'CANCELLED',
 					)
-						? 'striped-cancelled text-gray-900'
-						: 'bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+						? 'striped-cancelled text-ink'
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
 				>
 					<Ban class="w-4 h-4 shrink-0" />
 					<span>All Cancelled</span>
@@ -292,7 +292,7 @@
 					<button
 						type="button"
 						onclick={triggerBulkUnmark}
-						class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
+						class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
 					>
 						<Eraser class="w-3.5 h-3.5 shrink-0" />
 						<span>Unmark All</span>
@@ -306,9 +306,9 @@
 			<div class="flex items-center justify-between gap-2">
 				<label
 					for="day-note-input"
-					class="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-600"
+					class="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-muted"
 				>
-					<StickyNote class="w-3.5 h-3.5 text-gray-700" />
+					<StickyNote class="w-3.5 h-3.5 text-ink-secondary" />
 					<span>Day Note</span>
 				</label>
 				{#if noteDraft.length > 0}
@@ -318,7 +318,7 @@
 							noteDraft = "";
 							noteInputEl?.focus();
 						}}
-						class="text-[11px] font-bold text-gray-500 hover:text-gray-900 cursor-pointer"
+						class="text-[11px] font-bold text-ink-subtle hover:text-ink-hover cursor-pointer"
 					>
 						Clear text
 					</button>
@@ -338,14 +338,14 @@
 					}
 				}}
 				placeholder="Note for this whole day (event, holiday, exam prep...)"
-				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs text-gray-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-gray-800 resize-y min-h-[72px] max-h-40"
+				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-edge resize-y min-h-[72px] max-h-40"
 			></textarea>
 
 			<div class="flex items-center justify-between gap-2">
 				<span
 					class="text-[10px] font-mono-num {isNoteTooLong
-						? 'text-rose-700 font-bold'
-						: 'text-gray-500'}"
+						? 'text-absent-text font-bold'
+						: 'text-ink-subtle'}"
 				>
 					{trimmedNote.length}/{MAX_CLASS_NOTE_LENGTH}
 					{#if isNoteDirty && isNoteTooLong}
@@ -355,7 +355,7 @@
 				<button
 					type="submit"
 					disabled={isNoteDirty && isNoteTooLong}
-					class="paper-btn px-4 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 disabled:opacity-40 disabled:cursor-not-allowed"
+					class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink disabled:opacity-40 disabled:cursor-not-allowed"
 				>
 					Done
 				</button>

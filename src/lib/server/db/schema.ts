@@ -15,6 +15,7 @@ import {
 	uuid,
 	type AnyPgColumn
 } from 'drizzle-orm/pg-core';
+import { DEFAULT_COURSE_COLOR } from '../../theme';
 
 // ==============================================================================
 // 1. ENUMS (Strict Type Safety matching Spec)
@@ -61,7 +62,7 @@ export const users = pgTable('users', {
 	compactMode: boolean('compact_mode').notNull().default(true),
 	launchOverviewView: text('launch_overview_view').notNull().default('donut'),
 	themeMode: text('theme_mode').notNull().default('system'),
-	backgroundStyle: text('background_style').notNull().default('plain'),
+	darkPalette: text('dark_palette').notNull().default('graphite'),
 	todaySwipeAction: boolean('today_swipe_action').notNull().default(false),
 
 	// Active Semester Context (Spec Section 2.2)
@@ -116,7 +117,7 @@ export const courses = pgTable(
 			.notNull()
 			.references(() => semesters.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
-		color: text('color').notNull().default('#86EFAC'),
+		color: text('color').notNull().default(DEFAULT_COURSE_COLOR),
 		iconSvg: text('icon_svg').default('book-open'),
 		threshold: numeric('threshold', { precision: 5, scale: 2 }).notNull().default('75.00'),
 		odIsPresent: boolean('od_is_present').notNull().default(false),

@@ -1,4 +1,5 @@
 import { MASCOT_VIEWBOX, buildMascotSvgMarkup } from '$lib/branding/monittorBrand';
+import { DARK_THEME, LIGHT_THEME } from '$lib/theme';
 
 const BYPASSED_PATH_PREFIXES = ['/auth', '/api'] as const;
 
@@ -66,30 +67,30 @@ export function buildOfflineHtml(): string {
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-	<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
-	<meta name="theme-color" content="#13161f" media="(prefers-color-scheme: dark)" />
+	<meta name="theme-color" content="${LIGHT_THEME.canvas.themeColor}" media="(prefers-color-scheme: light)" />
+	<meta name="theme-color" content="${DARK_THEME.canvas.themeColor}" media="(prefers-color-scheme: dark)" />
 	<link rel="icon" href="/monittor-favicon.svg" type="image/svg+xml" />
 	<title>Offline • Monittor</title>
 	<style>
 		:root {
 			color-scheme: light dark;
-			--bg: #fbfbfd;
-			--card: #ffffff;
-			--ink: #1f2937;
-			--muted: #6b7280;
-			--border: #1f2937;
-			--mint: #86efac;
-			--mint-hover: #4ade80;
+			--bg: ${LIGHT_THEME.canvas.bg};
+			--card: ${LIGHT_THEME.surface.card};
+			--ink: ${LIGHT_THEME.ink.strong};
+			--muted: ${LIGHT_THEME.ink.subtle};
+			--border: ${LIGHT_THEME.border.card};
+			--mint: ${LIGHT_THEME.present.fill};
+			--mint-hover: ${LIGHT_THEME.present.hover};
 		}
 		@media (prefers-color-scheme: dark) {
 			:root {
-				--bg: #13161f;
-				--card: #1b1f2b;
-				--ink: #edf1f7;
-				--muted: #9ba8bd;
-				--border: #464f69;
-				--mint: #2b5e47;
-				--mint-hover: #367358;
+				--bg: ${DARK_THEME.canvas.bg};
+				--card: ${DARK_THEME.surface.card};
+				--ink: ${DARK_THEME.ink.primary};
+				--muted: ${DARK_THEME.ink.muted};
+				--border: ${DARK_THEME.border.card};
+				--mint: ${DARK_THEME.present.fill};
+				--mint-hover: ${DARK_THEME.present.hover};
 			}
 		}
 		* { box-sizing: border-box; }

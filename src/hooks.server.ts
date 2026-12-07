@@ -5,6 +5,24 @@ import {
 	resolveSession,
 	SESSION_COOKIE_NAME
 } from '$lib/server/auth';
+import {
+	DARK_THEME,
+	DARK_THEME_BLUE,
+	DARK_THEME_OLED,
+	LIGHT_THEME,
+	buildThemeCss
+} from '$lib/theme';
+
+const HEAD_THEME_STYLE = `<style id="monittor-theme">${buildThemeCss()}</style>`;
+
+function injectThemeTokens(html: string): string {
+	return html
+		.replace('%monittor.theme.style%', HEAD_THEME_STYLE)
+		.replaceAll('%monittor.theme.light%', LIGHT_THEME.canvas.themeColor)
+		.replaceAll('%monittor.theme.dark%', DARK_THEME.canvas.themeColor)
+		.replaceAll('%monittor.theme.dark.midnight%', DARK_THEME_BLUE.canvas.themeColor)
+		.replaceAll('%monittor.theme.dark.obsidian%', DARK_THEME_OLED.canvas.themeColor);
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const dbReady = isDatabaseConfigured();
@@ -30,5 +48,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	return resolve(event);
+	return resolve(event, {
+		transformPageChunk: ({ html }) => injectThemeTokens(html)
+	});
 };

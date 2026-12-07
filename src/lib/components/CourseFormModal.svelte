@@ -206,7 +206,7 @@
 <div
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="course-modal-backdrop fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="course-modal-backdrop fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -222,19 +222,19 @@
 		use:modalSwipeClose={{ onClose }}
 		in:scale={{ start: 0.94, duration: 200, opacity: 0, easing: cubicOut }}
 		out:modalExitTransition
-		class="course-modal-card paper-card w-full max-w-lg bg-[#FFFDF8] p-5 sm:p-6 space-y-4"
+		class="course-modal-card paper-card w-full max-w-lg bg-surface-raised p-5 sm:p-6 space-y-4"
 	>
 		<div
 			data-modal-titlebar
-			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-gray-300"
+			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
 		>
-			<h2 class="text-lg font-extrabold text-gray-900">
+			<h2 class="text-lg font-extrabold text-ink">
 				{course ? "Edit Course & Schedule" : "Add New Course"}
 			</h2>
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+				class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
 				aria-label="Close course modal"
 			>
 				<X class="w-4 h-4" />
@@ -243,7 +243,7 @@
 
 		{#if errorMessage}
 			<div
-				class="p-3 rounded-xl bg-rose-50 border border-rose-700 text-xs font-bold text-rose-900"
+				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
 			>
 				{errorMessage}
 			</div>
@@ -252,7 +252,7 @@
 		<div>
 			<label
 				for="course-name"
-				class="block text-xs font-extrabold text-gray-800 mb-1"
+				class="block text-xs font-extrabold text-ink-strong mb-1"
 			>
 				Course Name
 			</label>
@@ -274,12 +274,12 @@
 				use:focusOnMount={!course}
 				placeholder="e.g. CS301 Operating Systems"
 				required
-				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gray-800/20"
+				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-focus-halo"
 			/>
 		</div>
 
 		<div>
-			<span class="block text-xs font-extrabold text-gray-800 mb-1.5"
+			<span class="block text-xs font-extrabold text-ink-strong mb-1.5"
 				>Pastel Card Color</span
 			>
 			<div class="flex flex-wrap items-center gap-2">
@@ -287,9 +287,9 @@
 					<button
 						type="button"
 						onclick={() => (color = swatch.hex)}
-						class="w-8 h-8 rounded-xl border-[1.5px] border-gray-800 {color.toLowerCase() ===
+						class="w-8 h-8 rounded-xl border-[1.5px] border-edge {color.toLowerCase() ===
 						swatch.hex.toLowerCase()
-							? 'ring-2 ring-gray-900 ring-offset-2'
+							? 'ring-2 ring-ink-ring ring-offset-2 ring-offset-surface-raised'
 							: ''}"
 						style="background-color: {getThemedCourseColor(
 							swatch.hex,
@@ -303,7 +303,7 @@
 		</div>
 
 		<div>
-			<span class="block text-xs font-extrabold text-gray-800 mb-1.5"
+			<span class="block text-xs font-extrabold text-ink-strong mb-1.5"
 				>Course Icon</span
 			>
 			<div class="flex flex-wrap gap-1.5">
@@ -311,16 +311,16 @@
 					<button
 						type="button"
 						onclick={() => (iconSvg = key)}
-						class="w-9 h-9 rounded-xl border-[1.5px] border-gray-800 flex items-center justify-center transition-colors {iconSvg ===
+						class="w-9 h-9 rounded-xl border-[1.5px] border-edge flex items-center justify-center transition-colors {iconSvg ===
 						key
-							? 'ring-2 ring-gray-900 ring-offset-1'
-							: 'bg-white opacity-70 hover:opacity-100'}"
+							? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised'
+							: 'bg-surface opacity-70 hover:opacity-100'}"
 						style={iconSvg === key
 							? `background-color: ${getThemedCourseColor(color, $resolvedTheme === 'dark')};`
 							: ""}
 						aria-label="Icon {key}"
 					>
-						<CourseIcon name={key} class="w-4 h-4 text-gray-900" />
+						<CourseIcon name={key} class="w-4 h-4 text-ink" />
 					</button>
 				{/each}
 			</div>
@@ -330,7 +330,7 @@
 			<div>
 				<label
 					for="course-threshold"
-					class="block text-xs font-extrabold text-gray-800 mb-1"
+					class="block text-xs font-extrabold text-ink-strong mb-1"
 				>
 					Required Threshold (%)
 				</label>
@@ -368,20 +368,20 @@
 						threshold = next;
 						thresholdText = String(next);
 					}}
-					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-sm font-mono-num font-bold"
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-sm font-mono-num font-bold"
 				/>
 			</div>
 
 			<div class="flex items-end">
 				<label
-					class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-[#FAF6EE] cursor-pointer"
+					class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface-muted cursor-pointer"
 				>
 					<input
 						type="checkbox"
 						bind:checked={odIsPresent}
-						class="w-4 h-4 accent-emerald-600"
+						class="w-4 h-4 accent-present-accent"
 					/>
-					<span class="text-xs font-extrabold text-gray-900"
+					<span class="text-xs font-extrabold text-ink"
 						>Count OD as Present</span
 					>
 				</label>
@@ -390,20 +390,20 @@
 
 		<div class="space-y-2">
 			<div class="flex items-center justify-between">
-				<span class="text-xs font-extrabold text-gray-800"
+				<span class="text-xs font-extrabold text-ink-strong"
 					>Weekly Repeating Classes</span
 				>
 				<button
 					type="button"
 					onclick={addScheduleRow}
-					class="paper-btn px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-gray-900 text-[11px] font-extrabold inline-flex items-center gap-1"
+					class="paper-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-ink text-[11px] font-extrabold inline-flex items-center gap-1"
 				>
 					<Plus class="w-3 h-3" /> Add Slot
 				</button>
 			</div>
 
 			{#if schedules.length === 0}
-				<p class="text-[11px] text-gray-500 italic">
+				<p class="text-[11px] text-ink-subtle italic">
 					No weekly repeating slots
 				</p>
 			{:else}
@@ -413,11 +413,11 @@
 				>
 					{#each schedules as slot, idx (slot)}
 						<div
-							class="flex flex-wrap min-[460px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-gray-300 bg-[#FAF6EE]"
+							class="flex flex-wrap min-[460px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-edge-subtle bg-surface-muted"
 						>
 							<select
 								bind:value={slot.day}
-								class="order-1 px-2 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-bold"
+								class="order-1 px-2 py-1.5 rounded-lg border border-edge bg-surface text-xs font-bold"
 							>
 								{#each DAYS_ORDER as d}
 									<option value={d}
@@ -432,14 +432,14 @@
 									type="time"
 									bind:value={slot.startTime}
 									title="Start time (optional)"
-									class="px-2 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
+									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-xs font-mono-num"
 								/>
-								<span class="text-xs text-gray-500">to</span>
+								<span class="text-xs text-ink-subtle">to</span>
 								<input
 									type="time"
 									bind:value={slot.endTime}
 									title="End time (optional)"
-									class="px-2 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
+									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-xs font-mono-num"
 								/>
 							</div>
 							<div
@@ -448,7 +448,7 @@
 								<button
 									type="button"
 									onclick={() => cloneScheduleRow(idx)}
-									class="p-1.5 rounded-lg hover:bg-white text-gray-700"
+									class="p-1.5 rounded-lg hover:bg-surface-hover text-ink-secondary"
 									title="Clone slot"
 									aria-label="Clone slot"
 								>
@@ -457,7 +457,7 @@
 								<button
 									type="button"
 									onclick={() => removeScheduleRow(idx)}
-									class="p-1.5 rounded-lg hover:bg-white text-gray-700"
+									class="p-1.5 rounded-lg hover:bg-surface-hover text-ink-secondary"
 									title="Remove slot"
 									aria-label="Remove slot"
 								>
@@ -471,14 +471,14 @@
 		</div>
 
 		<div
-			class="pt-3 border-t border-dashed border-gray-300 flex flex-wrap items-center justify-between gap-2"
+			class="pt-3 border-t border-dashed border-edge-subtle flex flex-wrap items-center justify-between gap-2"
 		>
 			{#if course && onDelete}
 				{#if !confirmDelete}
 					<button
 						type="button"
 						onclick={() => (confirmDelete = true)}
-						class="px-3 py-2 rounded-xl border border-rose-300 text-xs font-bold text-rose-700 hover:bg-rose-50 inline-flex items-center gap-1"
+						class="px-3 py-2 rounded-xl border border-absent-border-soft text-xs font-bold text-absent-text hover:bg-absent-subtle inline-flex items-center gap-1"
 					>
 						<Trash2 class="w-3.5 h-3.5" /> Delete Course
 					</button>
@@ -487,14 +487,14 @@
 						<button
 							type="button"
 							onclick={handleDelete}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-[#FDA4AF] text-xs font-extrabold text-rose-950"
+							class="paper-btn px-3 py-1.5 rounded-xl bg-absent text-xs font-extrabold text-absent-ink"
 						>
 							Confirm Delete
 						</button>
 						<button
 							type="button"
 							onclick={() => (confirmDelete = false)}
-							class="text-xs font-bold text-gray-600 px-2"
+							class="text-xs font-bold text-ink-muted px-2"
 						>
 							Keep
 						</button>
@@ -508,13 +508,13 @@
 				<button
 					type="button"
 					onclick={onClose}
-					class="paper-btn px-3.5 py-2 rounded-xl bg-white text-xs font-bold"
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-xs font-bold"
 				>
 					Cancel
 				</button>
 				<button
 					type="submit"
-					class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+					class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
 				>
 					{course ? "Save Changes" : "Create Course"}
 				</button>

@@ -38,7 +38,7 @@ export interface AdminUserSummary {
 	undoneActivityCount: number;
 	activeSessionCount: number;
 	themeMode: string;
-	backgroundStyle: string;
+	darkPalette: string;
 	launchOverviewView: string;
 	compactMode: boolean;
 	excludeWeekends: boolean;
@@ -257,7 +257,7 @@ export async function getAdminDashboardData(
 				compactMode: users.compactMode,
 				launchOverviewView: users.launchOverviewView,
 				themeMode: users.themeMode,
-				backgroundStyle: users.backgroundStyle,
+				darkPalette: users.darkPalette,
 				activeSemesterId: users.activeSemesterId,
 				lastClientSurface: users.lastClientSurface,
 				pwaInstalledAt: users.pwaInstalledAt,
@@ -473,7 +473,7 @@ export async function getAdminDashboardData(
 			undoneActivityCount,
 			activeSessionCount,
 			themeMode: row.themeMode,
-			backgroundStyle: row.backgroundStyle,
+			darkPalette: row.darkPalette,
 			launchOverviewView: row.launchOverviewView,
 			compactMode: row.compactMode,
 			excludeWeekends: row.excludeWeekends,

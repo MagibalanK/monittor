@@ -46,17 +46,17 @@
 						class="h-9 sm:h-10 w-auto"
 					/>
 				</div>
-				<p class="text-sm text-gray-600">
+				<p class="text-sm text-ink-muted">
 					Your attendance so you bunk without stress
 				</p>
 			</div>
 
 			{#if !data.dbConfigured}
 				<div
-					class="rounded-xl border-[1.5px] border-amber-800 bg-amber-50 p-3.5 text-xs text-amber-950 flex gap-2.5 items-start"
+					class="rounded-xl border-[1.5px] border-warning-border bg-warning-bg p-3.5 text-xs text-od-ink flex gap-2.5 items-start"
 				>
 					<AlertTriangle
-						class="w-4 h-4 shrink-0 mt-0.5 text-amber-700"
+						class="w-4 h-4 shrink-0 mt-0.5 text-od-text"
 					/>
 					<div>
 						<p class="font-bold">
@@ -64,12 +64,12 @@
 						</p>
 						<p class="mt-0.5 leading-relaxed">
 							Add your PostgreSQL <code
-								class="font-mono-num bg-amber-100 px-1 rounded"
+								class="font-mono-num bg-warning-chip px-1 rounded"
 								>DATABASE_URL</code
 							>
 							and OAuth keys to
 							<code
-								class="font-mono-num bg-amber-100 px-1 rounded"
+								class="font-mono-num bg-warning-chip px-1 rounded"
 								>.env</code
 							> to sign in.
 						</p>
@@ -79,10 +79,10 @@
 
 			{#if errorMessage}
 				<div
-					class="rounded-xl border-[1.5px] border-rose-800 bg-rose-50 p-3.5 text-xs text-rose-950 flex gap-2.5 items-start"
+					class="rounded-xl border-[1.5px] border-absent-border bg-absent-subtle p-3.5 text-xs text-absent-ink flex gap-2.5 items-start"
 				>
 					<AlertTriangle
-						class="w-4 h-4 shrink-0 mt-0.5 text-rose-700"
+						class="w-4 h-4 shrink-0 mt-0.5 text-absent-text"
 					/>
 					<p class="font-medium leading-relaxed">{errorMessage}</p>
 				</div>
@@ -93,12 +93,13 @@
 				<a
 					href="/auth/google"
 					rel="external"
-					class="paper-btn w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-white hover:bg-[#EFF6FF] text-gray-900 font-bold text-sm"
+					class="paper-btn w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-surface hover:bg-info-subtle text-ink font-bold text-sm"
 				>
 					<span class="flex items-center gap-3">
 						<span
-							class="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-gray-800 flex items-center justify-center shrink-0"
+							class="w-8 h-8 rounded-lg bg-info-subtle border border-edge flex items-center justify-center shrink-0"
 						>
+							<!-- Official Google OAuth trademark mark -->
 							<svg
 								class="w-4 h-4"
 								viewBox="0 0 24 24"
@@ -130,22 +131,22 @@
 					</span>
 				</a>
 				<div class="relative flex items-center py-1">
-					<div class="grow border-t border-gray-300"></div>
+					<div class="grow border-t border-edge-subtle"></div>
 					<span
-						class="mx-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+						class="mx-3 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle"
 					>
 						or
 					</span>
-					<div class="grow border-t border-gray-300"></div>
+					<div class="grow border-t border-edge-subtle"></div>
 				</div>
 				<a
 					href="/auth/dauth"
 					rel="external"
-					class="paper-btn w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-white hover:bg-[#d9ffe8] text-gray-900 font-bold text-sm"
+					class="paper-btn w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-surface hover:bg-present-soft text-ink font-bold text-sm"
 				>
 					<span class="flex items-center gap-3">
 						<span
-							class="w-8 h-8 rounded-lg bg-white border border-gray-800 flex items-center justify-center shrink-0 overflow-hidden"
+							class="w-8 h-8 rounded-lg bg-surface border border-edge flex items-center justify-center shrink-0 overflow-hidden"
 						>
 							<img
 								src="/dauth.png"
@@ -158,7 +159,7 @@
 								>Continue with DAuth</span
 							>
 							<span
-								class="block text-[11px] font-medium text-gray-700"
+								class="block text-[11px] font-medium text-ink-secondary"
 							>
 								(@nitt.edu)
 							</span>
@@ -170,20 +171,20 @@
 
 		{#if !data.googleConfigured || !data.dauthConfigured}
 			<div
-				class="paper-card-sm bg-[#FFFDF8] p-4 text-[11px] text-gray-600 space-y-1.5"
+				class="paper-card-sm bg-surface-raised p-4 text-[11px] text-ink-muted space-y-1.5"
 			>
-				<p class="font-bold text-gray-800">
+				<p class="font-bold text-ink-strong">
 					OAuth Callback URLs for Setup:
 				</p>
 				<p>
 					DAuth: <code
-						class="font-mono-num bg-gray-100 px-1.5 py-0.5 rounded select-all"
+						class="font-mono-num bg-surface-subtle-hover px-1.5 py-0.5 rounded select-all"
 						>{data.dauthRedirectUri}</code
 					>
 				</p>
 				<p>
 					Google: <code
-						class="font-mono-num bg-gray-100 px-1.5 py-0.5 rounded select-all"
+						class="font-mono-num bg-surface-subtle-hover px-1.5 py-0.5 rounded select-all"
 						>{data.googleRedirectUri}</code
 					>
 				</p>

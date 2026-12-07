@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	BACKGROUND_STYLES,
+	DARK_PALETTE_CHOICES,
 	DEFAULT_PREFERENCES,
 	OVERVIEW_VIEWS,
 	THEME_MODES,
@@ -13,6 +13,7 @@ import {
 describe('Preferences defaults and row conversion', () => {
 	it('falls back to defaults when there is no user', () => {
 		expect(DEFAULT_PREFERENCES.todaySwipeAction).toBe(false);
+		expect(DEFAULT_PREFERENCES.darkPalette).toBe('graphite');
 		expect(fromUserRow(null)).toEqual(DEFAULT_PREFERENCES);
 	});
 
@@ -25,7 +26,7 @@ describe('Preferences defaults and row conversion', () => {
 				compactMode: false,
 				launchOverviewView: 'mystery',
 				themeMode: 'sepia',
-				backgroundStyle: 'unknown',
+				darkPalette: 'neon',
 				todaySwipeAction: true
 			})
 		).toEqual({
@@ -35,7 +36,7 @@ describe('Preferences defaults and row conversion', () => {
 			compactMode: false,
 			launchOverviewView: 'donut',
 			themeMode: 'system',
-			backgroundStyle: 'plain',
+			darkPalette: 'graphite',
 			todaySwipeAction: true
 		});
 	});
@@ -46,16 +47,17 @@ describe('Preferences defaults and row conversion', () => {
 				defaultThreshold: 42.5,
 				launchOverviewView: 'detailed',
 				themeMode: 'dark',
-				backgroundStyle: 'plain'
+				darkPalette: 'obsidian'
 			})
 		).toEqual({
 			...DEFAULT_PREFERENCES,
 			defaultThreshold: 42.5,
 			launchOverviewView: 'detailed',
 			themeMode: 'dark',
-			backgroundStyle: 'plain'
+			darkPalette: 'obsidian'
 		});
 		expect(fromUserRow({ themeMode: 'system' }).themeMode).toBe('system');
+		expect(fromUserRow({ darkPalette: 'midnight' }).darkPalette).toBe('midnight');
 	});
 
 	it('uses the default threshold when a row value is not numeric', () => {
@@ -81,14 +83,14 @@ describe('Preferences threshold rule', () => {
 		expect(normalizeEnum('system', THEME_MODES, DEFAULT_PREFERENCES.themeMode)).toBe('system');
 		expect(normalizeEnum('sepia', THEME_MODES, DEFAULT_PREFERENCES.themeMode)).toBe('system');
 		expect(
+			normalizeEnum('obsidian', DARK_PALETTE_CHOICES, DEFAULT_PREFERENCES.darkPalette)
+		).toBe('obsidian');
+		expect(
+			normalizeEnum('neon', DARK_PALETTE_CHOICES, DEFAULT_PREFERENCES.darkPalette)
+		).toBe('graphite');
+		expect(
 			normalizeEnum('detailed', OVERVIEW_VIEWS, DEFAULT_PREFERENCES.launchOverviewView)
 		).toBe('detailed');
-		expect(
-			normalizeEnum('gradient', BACKGROUND_STYLES, DEFAULT_PREFERENCES.backgroundStyle)
-		).toBe('gradient');
-		expect(
-			normalizeEnum('striped', BACKGROUND_STYLES, DEFAULT_PREFERENCES.backgroundStyle)
-		).toBe('plain');
 	});
 });
 
@@ -102,7 +104,7 @@ describe('Preferences patch validation', () => {
 				compactMode: false,
 				launchOverviewView: 'detailed',
 				themeMode: 'dark',
-				backgroundStyle: 'plain',
+				darkPalette: 'midnight',
 				todaySwipeAction: true
 			})
 		).toEqual({
@@ -114,7 +116,7 @@ describe('Preferences patch validation', () => {
 				compactMode: false,
 				launchOverviewView: 'detailed',
 				themeMode: 'dark',
-				backgroundStyle: 'plain',
+				darkPalette: 'midnight',
 				todaySwipeAction: true
 			}
 		});
@@ -135,7 +137,7 @@ describe('Preferences patch validation', () => {
 	it.each([
 		['launchOverviewView', 'grid'],
 		['themeMode', 'sepia'],
-		['backgroundStyle', 'striped']
+		['darkPalette', 'neon']
 	])('rejects an invalid provided %s', (field, value) => {
 		const result = parsePatch({ [field]: value });
 		expect(result.ok).toBe(false);

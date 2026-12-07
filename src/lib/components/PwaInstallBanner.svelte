@@ -13,7 +13,7 @@
 	<!-- {#if true} -->
 	<div
 		transition:slide={{ duration: 180 }}
-		class="paper-card-sm bg-[#FFFDF8] p-3 sm:px-4 sm:py-3 flex flex-col gap-2"
+		class="paper-card-sm bg-surface-raised p-3 sm:px-4 sm:py-3 flex flex-col gap-2"
 		role="region"
 		aria-label="Install Monittor web app"
 	>
@@ -24,11 +24,11 @@
 				</div>
 				<div class="min-w-0">
 					<p
-						class="text-xs font-extrabold text-gray-900 leading-tight"
+						class="text-xs font-extrabold text-ink leading-tight"
 					>
 						Install Monittor app
 					</p>
-					<p class="text-[11px] text-gray-600 leading-snug mt-0.5">
+					<p class="text-[11px] text-ink-muted leading-snug mt-0.5">
 						Add to your home screen for quick access.
 					</p>
 				</div>
@@ -39,7 +39,7 @@
 					type="button"
 					onclick={() => void triggerPwaInstall()}
 					disabled={$pwaInstallState.installing}
-					class="paper-btn px-3 py-1.5 rounded-xl bg-[#86EFAC] hover:bg-[#4ade80] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5 disabled:opacity-50"
+					class="paper-btn px-3 py-1.5 rounded-xl bg-present hover:bg-present-hover text-xs font-extrabold text-ink inline-flex items-center gap-1.5 disabled:opacity-50"
 				>
 					<Download class="w-3.5 h-3.5" />
 					<span
@@ -52,7 +52,7 @@
 				<button
 					type="button"
 					onclick={dismissPwaInstallBanner}
-					class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+					class="p-1.5 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover transition-colors"
 					aria-label="Remind me tomorrow"
 					title="Remind me tomorrow"
 				>
@@ -63,7 +63,7 @@
 
 		{#if $pwaInstallState.manualHint}
 			<p
-				class="text-[11px] font-semibold text-gray-700 bg-[#FAF6EE] border border-gray-300 rounded-lg px-2.5 py-1.5"
+				class="text-[11px] font-semibold text-ink-secondary bg-surface-muted border border-edge-subtle rounded-lg px-2.5 py-1.5"
 			>
 				{$pwaInstallState.manualHint}
 			</p>

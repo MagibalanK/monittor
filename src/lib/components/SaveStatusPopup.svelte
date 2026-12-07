@@ -46,19 +46,19 @@
 >
 	{#if $saveStatus.status === "error"}
 		<div
-			class="paper-card max-w-xs sm:max-w-sm bg-[#FFE4E6] border-rose-900 p-3.5 space-y-2.5"
+			class="paper-card max-w-xs sm:max-w-sm bg-absent-soft border-absent-border p-3.5 space-y-2.5"
 			role="alert"
 		>
 			<div class="flex items-start gap-2.5">
-				<AlertTriangle class="w-4 h-4 text-rose-800 shrink-0 mt-0.5" />
+				<AlertTriangle class="w-4 h-4 text-absent-strong shrink-0 mt-0.5" />
 				<div class="min-w-0">
-					<p class="text-xs font-extrabold text-rose-950">
+					<p class="text-xs font-extrabold text-absent-ink">
 						Failed to save
 					</p>
-					<p class="text-[11px] text-rose-900 mt-0.5 wrap-break">
+					<p class="text-[11px] text-absent-strong mt-0.5 wrap-break">
 						{$saveStatus.errorMessage}
 					</p>
-					<p class="text-[11px] font-bold text-rose-950 mt-1">
+					<p class="text-[11px] font-bold text-absent-ink mt-1">
 						Please refresh the page
 					</p>
 				</div>
@@ -67,7 +67,7 @@
 				<button
 					type="button"
 					onclick={() => window.location.reload()}
-					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-xs font-extrabold text-gray-900"
+					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-absent-subtle text-xs font-extrabold text-ink"
 				>
 					<RefreshCw class="w-3.5 h-3.5" /> Refresh
 				</button>
@@ -75,14 +75,14 @@
 		</div>
 	{:else if $saveStatus.status === "saving"}
 		<span
-			class="inline-flex items-baseline text-xs font-bold text-gray-600 select-none"
+			class="inline-flex items-baseline text-xs font-bold text-ink-muted select-none"
 		>
 			<span>Saving</span><span class="save-dots" aria-hidden="true"
 				><span>.</span><span>.</span><span>.</span></span
 			>
 		</span>
 	{:else}
-		<span class="text-xs font-bold text-emerald-700 select-none">Saved</span
+		<span class="text-xs font-bold text-present-text select-none">Saved</span
 		>
 	{/if}
 </div>

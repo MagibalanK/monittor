@@ -1,6 +1,7 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { clampThreshold, DEFAULT_PREFERENCES } from '$lib/preferences';
 import { courses, semesters, type CourseRow } from '$lib/server/db/schema';
+import { DEFAULT_COURSE_COLOR } from '$lib/theme';
 import type { RawCourseDTO } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import type { DayOfWeek } from '$lib/utils/calculations';
@@ -74,7 +75,7 @@ function courseValues(
 	return {
 		semesterId,
 		name,
-		color: trimmed(input.color, '#86EFAC'),
+		color: trimmed(input.color, DEFAULT_COURSE_COLOR),
 		iconSvg: trimmed(input.iconSvg, 'book-open'),
 		threshold: threshold(input.threshold, defaults.defaultThreshold),
 		odIsPresent:

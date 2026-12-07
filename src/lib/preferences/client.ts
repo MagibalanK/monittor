@@ -1,7 +1,8 @@
 import { get } from 'svelte/store';
 import { systemPrefersDark, userPreferences } from '$lib/stores/preferences';
 import { enqueueDbSave } from '$lib/stores/saveStatus';
-import type { ThemeMode } from '$lib/types';
+import { DARK_THEME_CHROME_COLORS, THEME_CHROME_COLORS } from '$lib/theme';
+import type { DarkPaletteId, ThemeMode } from '$lib/types';
 import {
 	DEFAULT_PREFERENCES,
 	STORAGE_KEYS,
@@ -13,10 +14,8 @@ import {
 
 export type ResolvedTheme = 'light' | 'dark';
 
-export const THEME_COLORS: Record<ResolvedTheme, string> = {
-	light: '#fbfbfd',
-	dark: '#13161f'
-};
+export const THEME_COLORS: Record<ResolvedTheme, string> = THEME_CHROME_COLORS;
+export const DARK_THEME_COLORS: Record<DarkPaletteId, string> = DARK_THEME_CHROME_COLORS;
 
 export interface StorageLike {
 	getItem(key: string): string | null;
@@ -40,7 +39,7 @@ export interface ClientPreferencesOptions {
 	documentElement?: DocumentElementLike | null;
 	matchMedia?: MatchMediaLike | null;
 	enqueueSave?: (task: () => Promise<unknown>) => void;
-	onThemeResolved?: (resolved: ResolvedTheme) => void;
+	onThemeResolved?: (resolved: ResolvedTheme, darkPalette: DarkPaletteId) => void;
 }
 
 export interface ClientPreferencesAdapter {
@@ -78,25 +77,27 @@ function defaultMatchMedia(): MatchMediaLike | null {
 	}
 }
 
-function updateThemeColorMeta(resolved: ResolvedTheme) {
+function updateThemeColorMeta(resolved: ResolvedTheme, darkPalette: DarkPaletteId) {
 	if (typeof document === 'undefined') return;
-	document
-		.querySelector('meta[name="theme-color"]')
-		?.setAttribute('content', THEME_COLORS[resolved]);
+	const color =
+		resolved === 'dark' ? (DARK_THEME_COLORS[darkPalette] ?? THEME_COLORS.dark) : THEME_COLORS.light;
+	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
 }
 
 function applyToDom(
 	prefs: UserPreferences,
 	dom: DocumentElementLike | null,
 	systemDark: boolean,
-	onThemeResolved?: (resolved: ResolvedTheme) => void
+	onThemeResolved?: (resolved: ResolvedTheme, darkPalette: DarkPaletteId) => void
 ) {
 	const resolved = resolveThemeMode(prefs.themeMode, systemDark);
-	onThemeResolved?.(resolved);
+	onThemeResolved?.(resolved, prefs.darkPalette);
 	if (!dom) return;
-	dom.classList.toggle('dark', resolved === 'dark');
+	const isDark = resolved === 'dark';
+	dom.classList.toggle('dark', isDark);
+	dom.classList.toggle('dark-midnight', isDark && prefs.darkPalette === 'midnight');
+	dom.classList.toggle('dark-obsidian', isDark && prefs.darkPalette === 'obsidian');
 	dom.style.colorScheme = resolved;
-	dom.classList.toggle('plain-bg', prefs.backgroundStyle === 'plain');
 }
 
 function readFromStorage(storage: StorageLike | null): UserPreferences {
@@ -104,7 +105,7 @@ function readFromStorage(storage: StorageLike | null): UserPreferences {
 	try {
 		return fromUserRow({
 			themeMode: storage.getItem(STORAGE_KEYS.themeMode),
-			backgroundStyle: storage.getItem(STORAGE_KEYS.backgroundStyle),
+			darkPalette: storage.getItem(STORAGE_KEYS.darkPalette),
 			launchOverviewView: storage.getItem(STORAGE_KEYS.launchOverviewView)
 		});
 	} catch {
@@ -116,7 +117,7 @@ function writeToStorage(prefs: UserPreferences, storage: StorageLike | null) {
 	if (!storage) return;
 	try {
 		storage.setItem(STORAGE_KEYS.themeMode, prefs.themeMode);
-		storage.setItem(STORAGE_KEYS.backgroundStyle, prefs.backgroundStyle);
+		storage.setItem(STORAGE_KEYS.darkPalette, prefs.darkPalette);
 		storage.setItem(STORAGE_KEYS.launchOverviewView, prefs.launchOverviewView);
 	} catch {
 		// ignore storage write failures
@@ -127,7 +128,7 @@ function clearStorage(storage: StorageLike | null) {
 	if (!storage) return;
 	try {
 		storage.removeItem(STORAGE_KEYS.themeMode);
-		storage.removeItem(STORAGE_KEYS.backgroundStyle);
+		storage.removeItem(STORAGE_KEYS.darkPalette);
 		storage.removeItem(STORAGE_KEYS.launchOverviewView);
 	} catch {
 		// ignore storage failures

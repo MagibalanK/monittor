@@ -131,7 +131,7 @@
 			<button
 				type="button"
 				onclick={() => (menuOpen = !menuOpen)}
-				class="account-btn paper-btn flex items-center rounded-xl bg-white hover:bg-[#EFF6FF] text-gray-900"
+				class="account-btn paper-btn flex items-center rounded-xl bg-surface hover:bg-info-subtle text-ink"
 				aria-expanded={menuOpen}
 				aria-label="Open profile menu"
 			>
@@ -139,23 +139,23 @@
 					<img
 						src={user.avatarUrl}
 						alt={user.name ?? user.email}
-						class="avatar rounded-lg object-cover border border-gray-800 shrink-0"
+						class="avatar rounded-lg object-cover border border-edge shrink-0"
 					/>
 				{:else}
 					<span
-						class="avatar avatar-initials rounded-lg bg-[#C4B5FD] border border-gray-800 flex items-center justify-center font-extrabold text-gray-900 shrink-0"
+						class="avatar avatar-initials rounded-lg bg-forecast border border-edge flex items-center justify-center font-extrabold text-ink shrink-0"
 					>
 						{initials}
 					</span>
 				{/if}
 				<span
-					class="account-name hidden md:block text-xs font-bold text-gray-900 truncate"
+					class="account-name hidden md:block text-xs font-bold text-ink truncate"
 				>
 					{user.name ?? user.email.split("@")[0]}
 				</span>
 				<ChevronDown
 					strokeWidth={2.25}
-					class="w-4 h-4 shrink-0 text-gray-900"
+					class="w-4 h-4 shrink-0 text-ink"
 				/>
 			</button>
 
@@ -167,7 +167,7 @@
 						opacity: 0,
 						easing: cubicOut,
 					}}
-					class="paper-card origin-top-right absolute right-0 top-[calc(100%+8px)] w-64 p-2 z-50 bg-[#FFFDF8]"
+					class="paper-card origin-top-right absolute right-0 top-[calc(100%+8px)] w-64 p-2 z-50 bg-surface-raised"
 				>
 					<div class="py-1.5 space-y-1">
 						{#if activeSemester}
@@ -177,7 +177,7 @@
 									menuOpen = false;
 									onOpenNewCourse();
 								}}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<BookPlus class="w-4 h-4" />
 								Add Course
@@ -191,7 +191,7 @@
 									menuOpen = false;
 									onOpenImportCourses();
 								}}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<ArrowDownToLine class="w-4 h-4" />
 								Import Courses
@@ -204,7 +204,7 @@
 								menuOpen = false;
 								onOpenNotes();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 						>
 							<StickyNote class="w-4 h-4" />
 							Notes
@@ -216,7 +216,7 @@
 								menuOpen = false;
 								onOpenPreferences();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 						>
 							<SlidersHorizontal class="w-4 h-4" />
 							Settings
@@ -228,7 +228,7 @@
 								menuOpen = false;
 								onOpenSemesters();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 						>
 							<CalendarRange class="w-4 h-4" />
 							Semesters
@@ -238,7 +238,7 @@
 							<a
 								href="/admin"
 								onclick={() => (menuOpen = false)}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<Shield class="w-4 h-4" />
 								Admin
@@ -246,17 +246,17 @@
 						{/if}
 					</div>
 
-					<div class="pt-1 border-t border-dashed border-gray-300">
-						<div class="px-3 py-2.5 border-dashed border-gray-300">
+					<div class="pt-1 border-t border-dashed border-edge-subtle">
+						<div class="px-3 py-2.5 border-dashed border-edge-subtle">
 							<div class="flex items-center gap-2">
 								<!-- <p
-									class="text-xs font-extrabold text-gray-900 truncate"
+									class="text-xs font-extrabold text-ink truncate"
 								>
 									{user.name ?? "Student"}
 								</p> -->
 							</div>
 							<p
-								class="text-[11px] text-gray-600 truncate mt-0.5"
+								class="text-[11px] text-ink-muted truncate mt-0.5"
 							>
 								{user.email}
 							</p>
@@ -268,7 +268,7 @@
 						>
 							<button
 								type="submit"
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<LogOut class="w-4 h-4" />
 								Logout
@@ -289,15 +289,10 @@
 		inset: 0;
 		z-index: -1;
 		pointer-events: none;
-		background-color: #fbfbfd;
-		border-bottom: 1px solid #d1d5db;
+		background-color: var(--t-canvas-bg);
+		border-bottom: 1px solid var(--t-border-subtle);
 		opacity: 0;
 		transition: opacity 200ms ease;
-	}
-
-	:global(html.dark) .top-header::before {
-		background-color: #13161f;
-		border-bottom-color: #363e54;
 	}
 
 	.header-spacer {

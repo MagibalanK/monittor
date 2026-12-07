@@ -56,11 +56,7 @@
 	}
 
 	.monittor-brand-fill {
-		fill: #25d366;
+		fill: var(--t-brand);
 		transition: fill 150ms ease;
-	}
-
-	:global(html.dark) .monittor-brand-fill {
-		fill: #1daa64;
 	}
 </style>

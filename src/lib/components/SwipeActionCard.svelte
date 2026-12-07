@@ -56,22 +56,22 @@
 	function statusText(status: SlotDisplayStatus) {
 		switch (status) {
 			case 'ATTENDED':
-				return { label: 'Present', color: 'text-emerald-700' };
+				return { label: 'Present', color: 'text-present-text' };
 			case 'ABSENT':
-				return { label: 'Absent', color: 'text-rose-700' };
+				return { label: 'Absent', color: 'text-absent-text' };
 			case 'OD':
-				return { label: 'On Duty', color: 'text-amber-700' };
+				return { label: 'On Duty', color: 'text-od-text' };
 			case 'CANCELLED':
-				return { label: 'Cancelled', color: 'text-gray-600' };
+				return { label: 'Cancelled', color: 'text-ink-muted' };
 			default:
-				return { label: 'No Data', color: 'text-gray-500' };
+				return { label: 'No Data', color: 'text-ink-subtle' };
 		}
 	}
 
 	const statusDisplay = $derived(statusText(slot.status));
 	const hasNote = $derived(Boolean(slot.note && slot.note.trim().length > 0));
 	const cardSurfaceClass = $derived(
-		`paper-card-sm relative overflow-hidden group ${compact ? 'px-2.5 py-2' : 'p-3'} ${slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-white'} ${menuOpen ? 'ring-2 ring-gray-900 ring-offset-1' : ''}`,
+		`paper-card-sm relative overflow-hidden group ${compact ? 'px-2.5 py-2' : 'p-3'} ${slot.status === 'CANCELLED' ? 'striped-cancelled opacity-85' : 'bg-surface'} ${menuOpen ? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised' : ''}`,
 	);
 
 	function readCurrentTranslateY(el: HTMLElement | null): number {
@@ -212,13 +212,13 @@
 <div bind:this={cardEl} class="relative select-none" data-slot-card="{slot.scheduleId}:{slot.date}">
 	{#if swipeEnabled && !$isDesktopHover && swipeIntent === 'ATTENDED'}
 		<div
-			class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#86EFAC] border border-gray-800 text-[10px] font-extrabold text-emerald-950 flex items-center gap-1 whitespace-nowrap"
+			class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-present border border-edge text-[10px] font-extrabold text-present-ink flex items-center gap-1 whitespace-nowrap"
 		>
 			<ArrowUp class="w-3 h-3" /> Present
 		</div>
 	{:else if swipeEnabled && !$isDesktopHover && swipeIntent === 'ABSENT'}
 		<div
-			class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-[#FDA4AF] border border-gray-800 text-[10px] font-extrabold text-rose-950 flex items-center gap-1 whitespace-nowrap"
+			class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-absent border border-edge text-[10px] font-extrabold text-absent-ink flex items-center gap-1 whitespace-nowrap"
 		>
 			<ArrowDown class="w-3 h-3" /> Absent
 		</div>
@@ -229,26 +229,26 @@
 			<!-- Row 1: Course Icon + Course Name + Start Time (or inline (comp) if no time) -->
 			<div class="flex items-center gap-2 min-w-0">
 				<span
-					class="{compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
+					class="{compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-lg border border-edge flex items-center justify-center shrink-0"
 					style="background-color: {getThemedCourseColor(slot.courseColor, $resolvedTheme === 'dark')};"
 				>
-					<CourseIcon name={slot.courseIcon} class="{compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-gray-900" />
+					<CourseIcon name={slot.courseIcon} class="{compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-ink" />
 				</span>
 
 				<div class="flex items-baseline justify-between gap-1.5 min-w-0 flex-1">
 					<div class="flex items-baseline gap-1 min-w-0">
 						<p
-							class="text-xs font-extrabold text-gray-900 truncate {slot.status === 'CANCELLED' ? 'line-through' : ''}"
+							class="text-xs font-extrabold text-ink truncate {slot.status === 'CANCELLED' ? 'line-through' : ''}"
 						>
 							{slot.courseName}
 						</p>
 						{#if !slot.startTime && slot.scheduleType === 'AD_HOC'}
-							<span class="shrink-0 text-[10px] font-bold text-gray-600">(comp)</span>
+							<span class="shrink-0 text-[10px] font-bold text-ink-muted">(comp)</span>
 						{/if}
 					</div>
 
 					{#if slot.startTime}
-						<span class="shrink-0 text-[10px] text-gray-600 font-mono-num font-semibold">
+						<span class="shrink-0 text-[10px] text-ink-muted font-mono-num font-semibold">
 							{formatTimeShort(slot.startTime)}
 						</span>
 					{/if}
@@ -266,11 +266,11 @@
 				{#if (slot.startTime && slot.scheduleType === 'AD_HOC') || hasNote}
 					<div class="flex items-center gap-1 shrink-0">
 						{#if slot.startTime && slot.scheduleType === 'AD_HOC'}
-							<span class="text-[10px] font-bold text-gray-600">(comp)</span>
+							<span class="text-[10px] font-bold text-ink-muted">(comp)</span>
 						{/if}
 						{#if hasNote}
 							<span title="Has note" class="inline-flex items-center">
-								<StickyNote class="w-3 h-3 text-gray-700" aria-hidden="true" />
+								<StickyNote class="w-3 h-3 text-ink-secondary" aria-hidden="true" />
 							</span>
 						{/if}
 					</div>
@@ -290,7 +290,7 @@
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ATTENDED')}
-					class="flex items-center justify-center bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950 font-extrabold text-sm leading-none cursor-pointer"
+					class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold text-sm leading-none cursor-pointer"
 					title="Mark Present"
 					aria-label="Mark {slot.courseName} Present"
 				>
@@ -299,7 +299,7 @@
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ABSENT')}
-					class="flex items-center justify-center bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold text-sm leading-none cursor-pointer"
+					class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold text-sm leading-none cursor-pointer"
 					title="Mark Absent"
 					aria-label="Mark {slot.courseName} Absent"
 				>
@@ -309,7 +309,7 @@
 					type="button"
 					onpointerdown={() => (menuOpenOnDown = menuOpen)}
 					onclick={() => (menuOpen = !menuOpenOnDown)}
-					class="flex items-center justify-center bg-[#FFFDF8] hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
+					class="flex items-center justify-center bg-surface-raised hover:bg-od-highlight text-ink cursor-pointer"
 					title="Other options"
 					aria-label="More options for {slot.courseName}"
 				>
@@ -337,7 +337,7 @@
 			style={swipeEnabled
 				? `transform: translate3d(0, ${dragY}px, 0); touch-action: pan-x; will-change: transform; transition: ${isDragging ? 'background-color 150ms ease' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease'};`
 				: undefined}
-			class="{cardSurfaceClass} cursor-pointer transition-colors hover:bg-[#FFFBEB]"
+			class="{cardSurfaceClass} cursor-pointer transition-colors hover:bg-surface-muted-hover"
 		>
 			{@render cardBody()}
 		</div>

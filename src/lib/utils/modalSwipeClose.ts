@@ -1,6 +1,40 @@
 import { cubicOut } from 'svelte/easing';
 import { scale, type TransitionConfig } from 'svelte/transition';
 import { detectTouchScreen } from '$lib/stores/inputMode';
+import { type DarkPaletteId, LIGHT_THEME, getThemePalette } from '$lib/theme';
+
+function readBackdropColorTokens(): { rgb: string; maxAlpha: number } {
+	if (typeof document === 'undefined' || !document.documentElement) {
+		return {
+			rgb: LIGHT_THEME.surface.backdropRgb,
+			maxAlpha: LIGHT_THEME.surface.backdropAlpha
+		};
+	}
+	const classList = document.documentElement.classList;
+	const isDark = Boolean(classList?.contains('dark'));
+	const darkPalette: DarkPaletteId = classList?.contains('dark-obsidian')
+		? 'obsidian'
+		: classList?.contains('dark-midnight')
+			? 'midnight'
+			: 'graphite';
+	const fallback = getThemePalette(isDark, darkPalette).surface;
+	if (
+		typeof getComputedStyle !== 'function' ||
+		typeof Element === 'undefined' ||
+		!(document.documentElement instanceof Element)
+	) {
+		return { rgb: fallback.backdropRgb, maxAlpha: fallback.backdropAlpha };
+	}
+	const styles = getComputedStyle(document.documentElement);
+	if (typeof styles?.getPropertyValue !== 'function') {
+		return { rgb: fallback.backdropRgb, maxAlpha: fallback.backdropAlpha };
+	}
+	const rgb = styles.getPropertyValue('--t-backdrop-rgb').trim() || fallback.backdropRgb;
+	const parsedAlpha = Number(styles.getPropertyValue('--t-backdrop-alpha').trim());
+	const maxAlpha =
+		Number.isFinite(parsedAlpha) && parsedAlpha > 0 ? parsedAlpha : fallback.backdropAlpha;
+	return { rgb, maxAlpha };
+}
 
 export type ModalSwipeDirection = 'down' | 'up';
 
@@ -317,10 +351,11 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		const signedTravelY = direction === 'up' ? -travelY : travelY;
 		const backdrop = getBackdrop();
 		if (backdrop) {
+			const { rgb } = readBackdropColorTokens();
 			backdrop.style.overflow = 'hidden';
 			backdrop.style.pointerEvents = 'none';
 			backdrop.style.transition = `background-color ${ANIMATION_MS}ms ease-out`;
-			backdrop.style.backgroundColor = 'rgba(17, 24, 39, 0)';
+			backdrop.style.backgroundColor = `rgba(${rgb}, 0)`;
 		}
 		node.style.transition = `transform ${ANIMATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
 		node.style.transform = `translate3d(0, ${signedTravelY}px, 0)`;
@@ -461,7 +496,8 @@ export function modalSwipeClose(node: HTMLElement, initialParams: ModalSwipeClos
 		node.style.transform = `translate3d(0, ${offsetY}px, 0)`;
 		if (backdrop) {
 			const ratio = computeBackdropOpacityRatio(offsetY, modalHeight);
-			backdrop.style.backgroundColor = `rgba(17, 24, 39, ${(0.45 * ratio).toFixed(3)})`;
+			const { rgb, maxAlpha } = readBackdropColorTokens();
+			backdrop.style.backgroundColor = `rgba(${rgb}, ${(maxAlpha * ratio).toFixed(3)})`;
 		}
 	}
 

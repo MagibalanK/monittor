@@ -68,7 +68,6 @@ describe('client Preferences hydration adapter', () => {
 
 		const prefs = adapter.hydrate({
 			themeMode: 'dark',
-			backgroundStyle: 'plain',
 			launchOverviewView: 'detailed',
 			defaultThreshold: '120'
 		});
@@ -77,16 +76,15 @@ describe('client Preferences hydration adapter', () => {
 			...DEFAULT_PREFERENCES,
 			defaultThreshold: 100,
 			launchOverviewView: 'detailed',
-			themeMode: 'dark',
-			backgroundStyle: 'plain'
+			themeMode: 'dark'
 		});
 		expect(get(userPreferences)).toEqual(prefs);
 		expect(storage.data.get(STORAGE_KEYS.themeMode)).toBe('dark');
-		expect(storage.data.get(STORAGE_KEYS.backgroundStyle)).toBe('plain');
 		expect(storage.data.get(STORAGE_KEYS.launchOverviewView)).toBe('detailed');
 		expect(dom.toggles).toEqual([
 			['dark', true],
-			['plain-bg', true]
+			['dark-midnight', false],
+			['dark-obsidian', false]
 		]);
 		expect(dom.style.colorScheme).toBe('dark');
 	});
@@ -94,7 +92,6 @@ describe('client Preferences hydration adapter', () => {
 	it('hydrates unauthenticated users from storage without writing to it', () => {
 		const initial = {
 			[STORAGE_KEYS.themeMode]: 'dark',
-			[STORAGE_KEYS.backgroundStyle]: 'plain',
 			[STORAGE_KEYS.launchOverviewView]: 'detailed'
 		};
 		const storage = fakeStorage(initial);
@@ -107,22 +104,21 @@ describe('client Preferences hydration adapter', () => {
 		const expected = {
 			...DEFAULT_PREFERENCES,
 			launchOverviewView: 'detailed',
-			themeMode: 'dark',
-			backgroundStyle: 'plain'
+			themeMode: 'dark'
 		};
 		expect(adapter.hydrate(null)).toEqual(expected);
 		expect(get(userPreferences)).toEqual(expected);
 		expect([...storage.data].sort()).toEqual(Object.entries(initial).sort());
 		expect(dom.toggles).toEqual([
 			['dark', true],
-			['plain-bg', true]
+			['dark-midnight', false],
+			['dark-obsidian', false]
 		]);
 	});
 
 	it('tolerates unknown enum values stored by an older client', () => {
 		const storage = fakeStorage({
 			[STORAGE_KEYS.themeMode]: 'sepia',
-			[STORAGE_KEYS.backgroundStyle]: 'striped',
 			[STORAGE_KEYS.launchOverviewView]: 'grid'
 		});
 		const adapter = createClientPreferencesAdapter({
@@ -156,9 +152,10 @@ describe('client Preferences hydration adapter', () => {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(get(userPreferences)).toEqual(before);
 		expect(storage.data.get(STORAGE_KEYS.themeMode)).toBe(DEFAULT_PREFERENCES.themeMode);
-		expect(dom.toggles.slice(-2)).toEqual([
+		expect(dom.toggles.slice(-3)).toEqual([
 			['dark', false],
-			['plain-bg', true]
+			['dark-midnight', false],
+			['dark-obsidian', false]
 		]);
 		expect(get(saveStatus).status).toBe('error');
 		expect(get(saveStatus).errorMessage).toBe('Neon timeout');
@@ -181,7 +178,7 @@ describe('client Preferences hydration adapter', () => {
 	it('resets the store, DOM and storage to defaults', () => {
 		const storage = fakeStorage({
 			[STORAGE_KEYS.themeMode]: 'dark',
-			[STORAGE_KEYS.backgroundStyle]: 'gradient',
+			[STORAGE_KEYS.darkPalette]: 'obsidian',
 			[STORAGE_KEYS.launchOverviewView]: 'detailed'
 		});
 		const dom = fakeDom();
@@ -194,8 +191,11 @@ describe('client Preferences hydration adapter', () => {
 		expect(adapter.reset()).toEqual(DEFAULT_PREFERENCES);
 		expect(get(userPreferences)).toEqual(DEFAULT_PREFERENCES);
 		expect(storage.data.size).toBe(0);
-		expect(dom.toggles.at(-2)).toEqual(['dark', false]);
-		expect(dom.toggles.at(-1)).toEqual(['plain-bg', true]);
+		expect(dom.toggles.slice(-3)).toEqual([
+			['dark', false],
+			['dark-midnight', false],
+			['dark-obsidian', false]
+		]);
 	});
 
 	it('resolves system theme from OS preference and reacts to OS theme changes', () => {
@@ -209,13 +209,21 @@ describe('client Preferences hydration adapter', () => {
 
 		adapter.hydrate({ themeMode: 'system' });
 		expect(get(resolvedTheme)).toBe('dark');
-		expect(dom.toggles.at(-2)).toEqual(['dark', true]);
+		expect(dom.toggles.slice(-3)).toEqual([
+			['dark', true],
+			['dark-midnight', false],
+			['dark-obsidian', false]
+		]);
 		expect(dom.style.colorScheme).toBe('dark');
 
 		// OS switches to light -> DOM and resolvedTheme update automatically
 		media.setMatches(false);
 		expect(get(resolvedTheme)).toBe('light');
-		expect(dom.toggles.at(-2)).toEqual(['dark', false]);
+		expect(dom.toggles.slice(-3)).toEqual([
+			['dark', false],
+			['dark-midnight', false],
+			['dark-obsidian', false]
+		]);
 		expect(dom.style.colorScheme).toBe('light');
 
 		// Explicit light/dark preference ignores OS changes
@@ -223,6 +231,46 @@ describe('client Preferences hydration adapter', () => {
 		media.setMatches(false);
 		expect(get(resolvedTheme)).toBe('dark');
 		expect(dom.style.colorScheme).toBe('dark');
+	});
+
+	it('applies and persists midnight and obsidian dark palette classes only while dark is active', () => {
+		const storage = fakeStorage();
+		const dom = fakeDom();
+		const events: Array<[string, string]> = [];
+		const adapter = createClientPreferencesAdapter({
+			storage,
+			documentElement: dom.documentElement,
+			matchMedia: fakeMatchMedia(false),
+			onThemeResolved: (resolved, palette) => events.push([resolved, palette])
+		});
+
+		adapter.hydrate({ themeMode: 'dark', darkPalette: 'midnight' });
+		expect(storage.data.get(STORAGE_KEYS.darkPalette)).toBe('midnight');
+		expect(dom.toggles.slice(-3)).toEqual([
+			['dark', true],
+			['dark-midnight', true],
+			['dark-obsidian', false]
+		]);
+
+		adapter.update({ darkPalette: 'obsidian' });
+		expect(storage.data.get(STORAGE_KEYS.darkPalette)).toBe('obsidian');
+		expect(dom.toggles.slice(-3)).toEqual([
+			['dark', true],
+			['dark-midnight', false],
+			['dark-obsidian', true]
+		]);
+
+		adapter.update({ themeMode: 'light' });
+		expect(dom.toggles.slice(-3)).toEqual([
+			['dark', false],
+			['dark-midnight', false],
+			['dark-obsidian', false]
+		]);
+		expect(events).toEqual([
+			['dark', 'midnight'],
+			['dark', 'obsidian'],
+			['light', 'obsidian']
+		]);
 	});
 
 	it('notifies theme resolution on hydrate, update, reset, and OS theme change', () => {

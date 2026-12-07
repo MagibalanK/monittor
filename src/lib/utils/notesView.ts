@@ -66,15 +66,15 @@ export function slotStatusBadge(status: SlotDisplayStatus): {
 } {
 	switch (status) {
 		case 'ATTENDED':
-			return { label: 'Present', classes: 'bg-[#86EFAC] text-emerald-950' };
+			return { label: 'Present', classes: 'bg-present text-present-ink' };
 		case 'ABSENT':
-			return { label: 'Absent', classes: 'bg-[#FDA4AF] text-rose-950' };
+			return { label: 'Absent', classes: 'bg-absent text-absent-ink' };
 		case 'OD':
-			return { label: 'On Duty', classes: 'bg-[#FDE047] text-amber-950' };
+			return { label: 'On Duty', classes: 'bg-od text-od-ink' };
 		case 'CANCELLED':
-			return { label: 'Cancelled', classes: 'striped-cancelled text-gray-800' };
+			return { label: 'Cancelled', classes: 'striped-cancelled text-ink-strong' };
 		default:
-			return { label: 'No Data', classes: 'bg-gray-100 text-gray-600' };
+			return { label: 'No Data', classes: 'bg-surface-subtle-hover text-ink-muted' };
 	}
 }
 
@@ -83,25 +83,25 @@ export function dayStatusBadge(slots: readonly CalendarSlotItem[]): {
 	classes: string;
 } {
 	if (slots.length === 0) {
-		return { label: 'No classes', classes: 'bg-gray-100 text-gray-600' };
+		return { label: 'No classes', classes: 'bg-surface-subtle-hover text-ink-muted' };
 	}
 	const first = slots[0].status;
 	if (first !== 'NO_DATA' && slots.every((s) => s.status === first)) {
 		switch (first) {
 			case 'ATTENDED':
-				return { label: 'All Present', classes: 'bg-[#86EFAC] text-emerald-950' };
+				return { label: 'All Present', classes: 'bg-present text-present-ink' };
 			case 'ABSENT':
-				return { label: 'All Absent', classes: 'bg-[#FDA4AF] text-rose-950' };
+				return { label: 'All Absent', classes: 'bg-absent text-absent-ink' };
 			case 'OD':
-				return { label: 'All OD', classes: 'bg-[#FDE047] text-amber-950' };
+				return { label: 'All OD', classes: 'bg-od text-od-ink' };
 			case 'CANCELLED':
-				return { label: 'All Cancelled', classes: 'striped-cancelled text-gray-800' };
+				return { label: 'All Cancelled', classes: 'striped-cancelled text-ink-strong' };
 		}
 	}
 	const markedCount = slots.filter((s) => s.status !== 'NO_DATA').length;
 	return {
 		label: `${markedCount}/${slots.length} marked`,
-		classes: 'bg-gray-100 text-gray-600'
+		classes: 'bg-surface-subtle-hover text-ink-muted'
 	};
 }
 

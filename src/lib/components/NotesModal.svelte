@@ -635,7 +635,7 @@
 <div
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4 overscroll-contain"
+	class="fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4 overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget && !hasChildModal) onClose();
 	}}
@@ -650,7 +650,7 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="notes-modal-card paper-card w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col bg-[#FFFDF8] p-4 sm:p-6 overflow-hidden"
+		class="notes-modal-card paper-card w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col bg-surface-raised p-4 sm:p-6 overflow-hidden"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
@@ -659,16 +659,16 @@
 		<!-- Header -->
 		<div
 			data-modal-titlebar
-			class="shrink-0 flex items-center justify-between gap-3 pb-3 border-b border-dashed border-gray-300"
+			class="shrink-0 flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
 		>
 			<div class="min-w-0">
 				<h2
 					id="notes-modal-title"
-					class="text-lg font-extrabold text-gray-900 leading-tight truncate"
+					class="text-lg font-extrabold text-ink leading-tight truncate"
 				>
 					Notes
 				</h2>
-				<p class="text-[11px] text-gray-600 truncate">
+				<p class="text-[11px] text-ink-muted truncate">
 					{selectedSemester?.name ?? "No active semester"}
 				</p>
 			</div>
@@ -679,7 +679,7 @@
 						value={selectedSemesterId ?? ""}
 						onchange={handleSemesterChange}
 						aria-label="Filter by semester"
-						class="px-2.5 py-1.5 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-bold text-gray-900 max-w-36 sm:max-w-44"
+						class="px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-bold text-ink max-w-36 sm:max-w-44"
 					>
 						{#each semesters as sem (sem.id)}
 							<option value={sem.id}>{sem.name}</option>
@@ -690,7 +690,7 @@
 				<button
 					type="button"
 					onclick={onClose}
-					class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100 shrink-0"
+					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover shrink-0"
 					aria-label="Close notes"
 				>
 					<X class="w-4 h-4" />
@@ -703,20 +703,20 @@
 			<div class="shrink-0 pt-3 pb-2 space-y-2.5">
 				<div class="relative">
 					<Search
-						class="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+						class="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
 					/>
 					<input
 						type="text"
 						bind:value={searchQuery}
 						placeholder="Search notes, courses, or dates..."
 						aria-label="Search notes"
-						class="w-full pl-8 pr-8 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-800"
+						class="w-full pl-8 pr-8 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs text-ink focus:outline-none focus:ring-2 focus:ring-edge"
 					/>
 					{#if searchQuery.length > 0}
 						<button
 							type="button"
 							onclick={() => (searchQuery = "")}
-							class="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-gray-500 hover:text-gray-900 cursor-pointer"
+							class="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-ink-subtle hover:text-ink-hover cursor-pointer"
 							aria-label="Clear search"
 						>
 							<X class="w-3.5 h-3.5" />
@@ -733,8 +733,8 @@
 							onclick={() => (selectedFilter = "ALL")}
 							class="paper-btn shrink-0 whitespace-nowrap px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition-colors cursor-pointer {selectedFilter ===
 							'ALL'
-								? 'bg-[#FDE047] text-gray-900 dark-neutral-active'
-								: 'bg-white hover:bg-gray-100 text-gray-700'}"
+								? 'bg-od text-ink dark-neutral-active'
+								: 'bg-surface hover:bg-surface-subtle-hover text-ink-secondary'}"
 						>
 							All <span
 								class="font-mono-num text-[10px] opacity-75"
@@ -752,14 +752,14 @@
 										? "ALL"
 										: "DAY")}
 								class="paper-btn shrink-0 whitespace-nowrap px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer {daySelected
-									? 'bg-[#FEF3C7] text-gray-900 dark-neutral-active'
-									: 'bg-white hover:bg-gray-100 text-gray-800'}"
+									? 'bg-od-soft text-ink dark-neutral-active'
+									: 'bg-surface hover:bg-surface-subtle-hover text-ink-strong'}"
 							>
 								<span
-									class="w-3.5 h-3.5 rounded border border-gray-800 bg-[#F3EDE0] flex items-center justify-center shrink-0"
+									class="w-3.5 h-3.5 rounded border border-edge bg-surface-warm flex items-center justify-center shrink-0"
 								>
 									<CalendarDays
-										class="w-2.5 h-2.5 text-gray-900"
+										class="w-2.5 h-2.5 text-ink"
 									/>
 								</span>
 								<span>Day Notes</span>
@@ -785,19 +785,19 @@
 										? "ALL"
 										: course.courseId)}
 								class="paper-btn shrink-0 whitespace-nowrap px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer {selected
-									? 'text-gray-900'
-									: 'bg-white hover:bg-gray-100 text-gray-800'}"
+									? 'text-ink'
+									: 'bg-surface hover:bg-surface-subtle-hover text-ink-strong'}"
 								style={selected
 									? `background-color: ${chipColor};`
 									: undefined}
 							>
 								<span
-									class="w-3.5 h-3.5 rounded border border-gray-800 flex items-center justify-center shrink-0"
+									class="w-3.5 h-3.5 rounded border border-edge flex items-center justify-center shrink-0"
 									style="background-color: {chipColor};"
 								>
 									<CourseIcon
 										name={course.courseIcon}
-										class="w-2.5 h-2.5 text-gray-900"
+										class="w-2.5 h-2.5 text-ink"
 									/>
 								</span>
 								<span class="truncate max-w-40">
@@ -821,13 +821,13 @@
 		>
 			{#if isLoadingSelected}
 				<div class="py-12 text-center">
-					<p class="text-xs font-bold text-gray-500">
+					<p class="text-xs font-bold text-ink-subtle">
 						Loading notes...
 					</p>
 				</div>
 			{:else if loadError}
 				<div class="py-10 text-center space-y-2.5">
-					<p class="text-xs font-extrabold text-rose-700">
+					<p class="text-xs font-extrabold text-absent-text">
 						{loadError}
 					</p>
 					{#if selectedSemesterId}
@@ -835,7 +835,7 @@
 							type="button"
 							onclick={() =>
 								loadSemesterIntoModal(selectedSemesterId)}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 cursor-pointer"
+							class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink cursor-pointer"
 						>
 							Retry
 						</button>
@@ -844,26 +844,26 @@
 			{:else if allEntries.length === 0}
 				<div class="py-8 sm:py-10 text-center space-y-3">
 					<div
-						class="w-12 h-12 mx-auto rounded-2xl border-[1.5px] border-gray-800 flex items-center justify-center"
+						class="w-12 h-12 mx-auto rounded-2xl border-[1.5px] border-edge flex items-center justify-center"
 					>
-						<StickyNote class="w-6 h-6 text-gray-700" />
+						<StickyNote class="w-6 h-6 text-ink-secondary" />
 					</div>
 					<div class="space-y-1 max-w-sm mx-auto">
-						<h3 class="text-sm font-extrabold text-gray-900">
+						<h3 class="text-sm font-extrabold text-ink">
 							No notes in {selectedSemester?.name ??
 								"this semester"} yet
 						</h3>
-						<p class="text-xs text-gray-600 leading-relaxed">
+						<p class="text-xs text-ink-muted leading-relaxed">
 							Open any class or tap a day header in the Time
 							Table, tap
-							<span class="font-bold text-gray-800">More</span>,
+							<span class="font-bold text-ink-strong">More</span>,
 							and save a note — it will show up here.
 						</p>
 					</div>
 				</div>
 			{:else if filteredEntries.length === 0}
 				<div class="py-10 text-center space-y-2.5">
-					<p class="text-xs font-extrabold text-gray-800">
+					<p class="text-xs font-extrabold text-ink-strong">
 						No notes match your filter
 					</p>
 					<button
@@ -872,7 +872,7 @@
 							searchQuery = "";
 							selectedFilter = "ALL";
 						}}
-						class="paper-btn px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 cursor-pointer"
+						class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink cursor-pointer"
 					>
 						Reset filters
 					</button>
@@ -885,12 +885,12 @@
 						<section class="space-y-2">
 							<div class="flex items-center gap-2.5 px-0.5">
 								<h3
-									class="text-xs font-extrabold text-gray-600 font-mono-num shrink-0"
+									class="text-xs font-extrabold text-ink-muted font-mono-num shrink-0"
 								>
 									{shortDate}, {DAY_FULL_LABELS[dayOfWeek]}
 								</h3>
 								<div
-									class="flex-1 border-t border-dashed border-gray-300"
+									class="flex-1 border-t border-dashed border-edge-subtle"
 									aria-hidden="true"
 								></div>
 							</div>
@@ -918,33 +918,33 @@
 		entry.kind === "day"
 			? `Delete day note for ${shortDate}`
 			: `Delete note for ${entry.slot.courseName} on ${shortDate}`}
-	<article class="paper-card-sm bg-[#FFFDF8] p-3.5 sm:p-4 space-y-2.5">
+	<article class="paper-card-sm bg-surface-raised p-3.5 sm:p-4 space-y-2.5">
 		<div class="flex items-start justify-between gap-2">
 			{#if entry.kind === "day"}
 				{@const badge = dayStatusBadge(entry.slots)}
 				<div class="flex items-center gap-2.5 min-w-0 flex-1">
 					<span
-						class="w-7 h-7 rounded-lg border border-gray-800 bg-[#F3EDE0] flex items-center justify-center shrink-0"
+						class="w-7 h-7 rounded-lg border border-edge bg-surface-warm flex items-center justify-center shrink-0"
 					>
-						<CalendarDays class="w-3.5 h-3.5 text-gray-900" />
+						<CalendarDays class="w-3.5 h-3.5 text-ink" />
 					</span>
 
 					<div class="min-w-0">
 						<div class="flex flex-wrap items-center gap-1.5">
 							<h4
-								class="text-xs font-extrabold text-gray-900 truncate"
+								class="text-xs font-extrabold text-ink truncate"
 							>
 								Day Note
 							</h4>
 							<span
-								class="px-2 py-0.5 rounded-full border border-gray-800 text-[10px] font-extrabold leading-none {badge.classes}"
+								class="px-2 py-0.5 rounded-full border border-edge text-[10px] font-extrabold leading-none {badge.classes}"
 							>
 								{badge.label}
 							</span>
 						</div>
 						{#if entry.slots.length > 0}
 							<p
-								class="text-[11px] font-medium text-gray-600 mt-0.5 font-mono-num"
+								class="text-[11px] font-medium text-ink-muted mt-0.5 font-mono-num"
 							>
 								{entry.slots.length}
 								{entry.slots.length === 1 ? "class" : "classes"}
@@ -961,30 +961,30 @@
 				)}
 				<div class="flex items-center gap-2.5 min-w-0 flex-1">
 					<span
-						class="w-7 h-7 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
+						class="w-7 h-7 rounded-lg border border-edge flex items-center justify-center shrink-0"
 						style="background-color: {courseColor};"
 					>
 						<CourseIcon
 							name={slot.courseIcon}
-							class="w-3.5 h-3.5 text-gray-900"
+							class="w-3.5 h-3.5 text-ink"
 						/>
 					</span>
 
 					<div class="min-w-0">
 						<div class="flex flex-wrap items-center gap-1.5">
 							<h4
-								class="text-xs font-extrabold text-gray-900 truncate"
+								class="text-xs font-extrabold text-ink truncate"
 							>
 								{slot.courseName}
 							</h4>
 							<span
-								class="px-2 py-0.5 rounded-full border border-gray-800 text-[10px] font-extrabold leading-none {badge.classes}"
+								class="px-2 py-0.5 rounded-full border border-edge text-[10px] font-extrabold leading-none {badge.classes}"
 							>
 								{badge.label}
 							</span>
 							{#if slot.scheduleType === "AD_HOC"}
 								<span
-									class="text-[10px] font-bold text-gray-600"
+									class="text-[10px] font-bold text-ink-muted"
 								>
 									(comp)
 								</span>
@@ -992,7 +992,7 @@
 						</div>
 						{#if slot.startTime}
 							<p
-								class="text-[11px] font-medium text-gray-600 mt-0.5 font-mono-num"
+								class="text-[11px] font-medium text-ink-muted mt-0.5 font-mono-num"
 							>
 								{formatTimeShort(slot.startTime)}
 							</p>
@@ -1005,7 +1005,7 @@
 				<button
 					type="button"
 					onclick={() => openModalForEntry(entry)}
-					class="p-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors cursor-pointer"
+					class="p-1.5 rounded-lg text-ink-muted hover:text-ink-hover hover:bg-surface-subtle-hover transition-colors cursor-pointer"
 					title={entry.kind === "day"
 						? "Edit day note or attendance"
 						: "Edit note or attendance"}
@@ -1020,7 +1020,7 @@
 						activeModal = null;
 						pendingDeleteKey = entry.id;
 					}}
-					class="notes-delete-btn p-1.5 rounded-lg text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+					class="notes-delete-btn p-1.5 rounded-lg transition-colors cursor-pointer"
 					title="Delete note"
 					aria-label={deleteAriaLabel}
 				>
@@ -1030,10 +1030,10 @@
 		</div>
 
 		<div
-			class="w-full text-left rounded-xl border border-gray-800/40 bg-[#FEFCE8] px-3 py-2.5"
+			class="w-full text-left rounded-xl border border-edge-soft bg-od-subtle px-3 py-2.5"
 		>
 			<p
-				class="text-xs leading-relaxed font-medium text-gray-900 whitespace-pre-wrap break-words"
+				class="text-xs leading-relaxed font-medium text-ink whitespace-pre-wrap break-words"
 			>
 				{entry.note}
 			</p>
@@ -1083,7 +1083,7 @@
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-[10000] bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+		class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget) pendingDeleteKey = null;
 		}}
@@ -1096,7 +1096,7 @@
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			class="paper-card w-full max-w-sm bg-[#FFFDF8] p-5 space-y-4"
+			class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
@@ -1106,25 +1106,25 @@
 				<div class="min-w-0">
 					<h3
 						id="delete-note-title"
-						class="text-base font-extrabold text-gray-900 leading-tight"
+						class="text-base font-extrabold text-ink leading-tight"
 					>
 						{pendingDeleteEntry.kind === "day"
 							? "Delete day note?"
 							: "Delete note?"}
 					</h3>
-					<p class="text-xs text-gray-600 mt-1.5 leading-relaxed">
+					<p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
 						{#if pendingDeleteEntry.kind === "day"}
 							Remove the day note for
-							<span class="font-bold text-gray-800 font-mono-num">
+							<span class="font-bold text-ink-strong font-mono-num">
 								{deleteDate}
 							</span>?
 						{:else}
 							Remove the note for
-							<span class="font-bold text-gray-800">
+							<span class="font-bold text-ink-strong">
 								{pendingDeleteEntry.slot.courseName}
 							</span>
 							on
-							<span class="font-bold text-gray-800 font-mono-num">
+							<span class="font-bold text-ink-strong font-mono-num">
 								{deleteDate}
 							</span>?
 						{/if}
@@ -1133,7 +1133,7 @@
 				<button
 					type="button"
 					onclick={() => (pendingDeleteKey = null)}
-					class="p-1 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0"
+					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0"
 					aria-label="Close delete confirmation"
 				>
 					<X class="w-4 h-4" />
@@ -1144,14 +1144,14 @@
 				<button
 					type="button"
 					onclick={() => (pendingDeleteKey = null)}
-					class="paper-btn px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF6EE] text-xs font-bold text-gray-800"
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-xs font-bold text-ink-strong"
 				>
 					Cancel
 				</button>
 				<button
 					type="button"
 					onclick={() => confirmDeleteNote(pendingDeleteEntry)}
-					class="paper-btn px-4 py-2 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950"
+					class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink"
 				>
 					Delete
 				</button>

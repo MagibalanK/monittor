@@ -148,7 +148,7 @@
 <div
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 		else if (confirmDeleteId) confirmDeleteId = null;
@@ -169,19 +169,19 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="paper-card w-full max-w-xl bg-[#FFFDF8] p-5 sm:p-6 space-y-5"
+		class="paper-card w-full max-w-xl bg-surface-raised p-5 sm:p-6 space-y-5"
 	>
 		<div
 			data-modal-titlebar
-			class="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
+			class="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
 		>
 			<div class="flex items-center gap-2">
-				<h2 class="text-lg font-extrabold text-gray-900">Semesters</h2>
+				<h2 class="text-lg font-extrabold text-ink">Semesters</h2>
 			</div>
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+				class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
 				aria-label="Close Semesters"
 			>
 				<X class="w-4 h-4" />
@@ -190,7 +190,7 @@
 
 		{#if errorMessage}
 			<div
-				class="p-3 rounded-xl bg-rose-50 border border-rose-700 text-xs font-bold text-rose-900"
+				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
 			>
 				{errorMessage}
 			</div>
@@ -198,7 +198,7 @@
 
 		<div class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
 			{#if semesters.length === 0}
-				<p class="text-xs text-gray-500 text-center py-3">
+				<p class="text-xs text-ink-subtle text-center py-3">
 					Add your first semester below!
 				</p>
 			{:else}
@@ -207,21 +207,21 @@
 						<div class="flex items-center gap-2">
 							<p
 								class="text-sm font-extrabold {isActive
-									? 'text-emerald-700'
-									: 'text-gray-900'}"
+									? 'text-present-text'
+									: 'text-ink'}"
 							>
 								{sem.name}
 							</p>
 							{#if isActive}
 								<span
-									class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white text-gray-900 border border-gray-800"
+									class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge"
 								>
 									Active
 								</span>
 							{/if}
 						</div>
 						<p
-							class="text-[11px] font-mono-num text-gray-600 mt-0.5"
+							class="text-[11px] font-mono-num text-ink-muted mt-0.5"
 						>
 							{formatDateDDMMYYYY(sem.startDate)} → {formatDateDDMMYYYY(sem.endDate)}
 						</p>
@@ -235,7 +235,7 @@
 									e.stopPropagation();
 									handleDeleteConfirmed(sem.id);
 								}}
-								class="paper-btn px-2.5 py-1 rounded-lg bg-[#FDA4AF] hover:bg-[#fb7185] text-[11px] font-extrabold text-rose-950 whitespace-nowrap"
+								class="paper-btn px-2.5 py-1 rounded-lg bg-absent hover:bg-absent-hover text-[11px] font-extrabold text-absent-ink whitespace-nowrap"
 							>
 								Confirm delete?
 							</button>
@@ -246,7 +246,7 @@
 									e.stopPropagation();
 									startEdit(sem);
 								}}
-								class="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-gray-800 text-gray-700"
+								class="p-1.5 rounded-lg hover:bg-surface-hover border border-transparent hover:border-edge-hover text-ink-secondary"
 								title="Rename or edit dates"
 							>
 								<Pencil class="w-3.5 h-3.5" />
@@ -257,7 +257,7 @@
 									e.stopPropagation();
 									confirmDeleteId = sem.id;
 								}}
-								class="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-gray-800 text-gray-700"
+								class="p-1.5 rounded-lg hover:bg-surface-hover border border-transparent hover:border-edge-hover text-ink-secondary"
 								title="Delete semester"
 							>
 								<Trash2 class="w-3.5 h-3.5" />
@@ -269,7 +269,7 @@
 				{#each semesters as sem (sem.id)}
 					{@const isActive = activeSemester?.id === sem.id}
 					<div
-						class="paper-card-sm overflow-hidden bg-[#FAF6EE]"
+						class="paper-card-sm overflow-hidden bg-surface-muted"
 					>
 						{#if editingId === sem.id}
 							<form onsubmit={handleEdit} class="p-3 space-y-2">
@@ -290,7 +290,7 @@
 									}}
 									maxlength={60}
 									required
-									class="w-full px-2.5 py-1.5 rounded-lg border border-gray-800 bg-white text-xs font-bold"
+									class="w-full px-2.5 py-1.5 rounded-lg border border-edge bg-surface text-xs font-bold"
 								/>
 								<div class="grid grid-cols-2 gap-2">
 									<input
@@ -299,7 +299,7 @@
 										min="1970-01-01"
 										max="2100-12-31"
 										required
-										class="px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
+										class="px-2 py-1 rounded-lg border border-edge bg-surface text-xs font-mono-num"
 									/>
 									<input
 										type="date"
@@ -307,20 +307,20 @@
 										min="1970-01-01"
 										max="2100-12-31"
 										required
-										class="px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num"
+										class="px-2 py-1 rounded-lg border border-edge bg-surface text-xs font-mono-num"
 									/>
 								</div>
 								<div class="flex justify-end gap-2">
 									<button
 										type="button"
 										onclick={() => (editingId = null)}
-										class="px-2.5 py-1 rounded-lg text-xs font-bold text-gray-600"
+										class="px-2.5 py-1 rounded-lg text-xs font-bold text-ink-muted"
 									>
 										Cancel
 									</button>
 									<button
 										type="submit"
-										class="paper-btn px-3 py-1 rounded-lg bg-[#86EFAC] text-xs font-extrabold"
+										class="paper-btn px-3 py-1 rounded-lg bg-present text-xs font-extrabold"
 									>
 										Save
 									</button>
@@ -355,7 +355,7 @@
 										onActivate(sem.id);
 									}
 								}}
-								class="sem-inactive-row p-3 flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors"
+								class="p-3 flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-surface-subtle-hover"
 								title="Click to set {sem.name} as active"
 							>
 								{@render semesterRow(sem, isActive)}
@@ -372,14 +372,14 @@
 					<button
 						type="button"
 						onclick={openCreateForm}
-						class="paper-btn px-3.5 py-2 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+						class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
 					>
 						<Plus class="w-3.5 h-3.5" /> Add Sem
 					</button>
 					<button
 						type="button"
 						onclick={onClose}
-						class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+						class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
 					>
 						Done
 					</button>
@@ -388,7 +388,7 @@
 				<form onsubmit={handleCreate} class="space-y-3">
 					<div class="flex items-center justify-between">
 						<p
-							class="text-xs font-extrabold uppercase tracking-wider text-gray-700"
+							class="text-xs font-extrabold uppercase tracking-wider text-ink-secondary"
 						>
 							Add New Semester
 						</p>
@@ -398,7 +398,7 @@
 								showCreateForm = false;
 								errorMessage = null;
 							}}
-							class="text-xs font-bold text-gray-600 hover:text-gray-900"
+							class="text-xs font-bold text-ink-muted hover:text-ink-hover"
 						>
 							Cancel
 						</button>
@@ -423,12 +423,12 @@
 							use:focusOnMount
 							placeholder="e.g. Odd Sem 2026"
 							required
-							class="sm:col-span-3 px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-bold"
+							class="sm:col-span-3 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-bold"
 						/>
 						<div>
 							<label
 								for="sem-start"
-								class="block text-[10px] font-bold text-gray-600 mb-1"
+								class="block text-[10px] font-bold text-ink-muted mb-1"
 							>
 								Start Date
 							</label>
@@ -439,13 +439,13 @@
 								min="1970-01-01"
 								max="2100-12-31"
 								required
-								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono-num"
+								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
 							/>
 						</div>
 						<div>
 							<label
 								for="sem-end"
-								class="block text-[10px] font-bold text-gray-600 mb-1"
+								class="block text-[10px] font-bold text-ink-muted mb-1"
 							>
 								End Date
 							</label>
@@ -456,13 +456,13 @@
 								min="1970-01-01"
 								max="2100-12-31"
 								required
-								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono-num"
+								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
 							/>
 						</div>
 						<div class="flex items-end">
 							<button
 								type="submit"
-								class="paper-btn w-full py-2 px-3 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900 inline-flex items-center justify-center gap-1"
+								class="paper-btn w-full py-2 px-3 rounded-xl bg-present text-xs font-extrabold text-ink inline-flex items-center justify-center gap-1"
 							>
 								<Plus class="w-3.5 h-3.5" /> Add
 							</button>
@@ -473,13 +473,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	.sem-inactive-row:hover {
-		background-color: #f3f4f6;
-	}
-
-	:global(html.dark) .sem-inactive-row:hover {
-		background-color: #1d2230;
-	}
-</style>

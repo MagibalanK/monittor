@@ -186,8 +186,8 @@
 				: 'menu-item-anim-down'} paper-btn pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(
 				'ATTENDED',
 			)
-				? 'pill-shadow-pressed bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950'
-				: 'pill-shadow bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+				? 'pill-shadow-pressed bg-present hover:bg-present-hover text-present-ink'
+				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
 			aria-pressed={isAllStatus("ATTENDED")}
 		>
 			<Check class="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
@@ -204,8 +204,8 @@
 				: 'menu-item-anim-down'} paper-btn pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(
 				'ABSENT',
 			)
-				? 'pill-shadow-pressed bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950'
-				: 'pill-shadow bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+				? 'pill-shadow-pressed bg-absent hover:bg-absent-hover text-absent-ink'
+				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
 			aria-pressed={isAllStatus("ABSENT")}
 		>
 			<X class="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
@@ -222,8 +222,8 @@
 				: 'menu-item-anim-down'} paper-btn pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(
 				'CANCELLED',
 			)
-				? 'pill-shadow-pressed striped-cancelled text-gray-900'
-				: 'pill-shadow bg-white hover:bg-gray-100 text-gray-900'} text-xs font-extrabold"
+				? 'pill-shadow-pressed striped-cancelled text-ink'
+				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
 			aria-pressed={isAllStatus("CANCELLED")}
 		>
 			<Ban class="w-3.5 h-3.5 shrink-0" />
@@ -236,7 +236,7 @@
 			style="--stagger: {staggerOf(3)};"
 			class="{pos.placedAbove
 				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900"
+				: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
 		>
 			<Ellipsis class="w-3.5 h-3.5 shrink-0" />
 			<span>More</span>
@@ -249,17 +249,17 @@
 				style="--stagger: {staggerOf(4)};"
 				class="{pos.placedAbove
 					? 'menu-item-anim-up'
-					: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full text-left px-2.5 py-2 rounded-xl bg-[#FEFCE8] hover:bg-[#FEF08A] text-gray-900 space-y-0.5 cursor-pointer"
+					: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full text-left px-2.5 py-2 rounded-xl bg-od-subtle hover:bg-od-highlight text-ink space-y-0.5 cursor-pointer"
 				title="View or edit day note"
 			>
 				<div
-					class="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-gray-700"
+					class="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-ink-secondary"
 				>
 					<StickyNote class="w-3 h-3 shrink-0" />
 					<span>Day Note</span>
 				</div>
 				<p
-					class="text-[11px] leading-snug font-medium text-gray-800 whitespace-pre-wrap break-words max-h-24 overflow-y-auto"
+					class="text-[11px] leading-snug font-medium text-ink-strong whitespace-pre-wrap break-words max-h-24 overflow-y-auto"
 				>
 					{dayNote}
 				</p>

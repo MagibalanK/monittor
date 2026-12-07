@@ -24,7 +24,7 @@ const { execute, db } = vi.hoisted(() => {
 		compactMode: true,
 		launchOverviewView: 'donut',
 		themeMode: 'system',
-		backgroundStyle: 'plain',
+		darkPalette: 'graphite',
 		todaySwipeAction: false,
 		activeSemesterId: null,
 		createdAt: new Date('2026-11-26T00:00:00.000Z')
@@ -159,6 +159,10 @@ describe('generated migration', () => {
 		expect(sql).toContain(
 			`ALTER TABLE "users" ADD COLUMN "today_swipe_action" boolean DEFAULT false NOT NULL;`
 		);
+		expect(sql).toContain(
+			`ALTER TABLE "users" ADD COLUMN "dark_palette" text DEFAULT 'graphite' NOT NULL;`
+		);
+		expect(sql).toContain(`ALTER TABLE "users" DROP COLUMN "background_style";`);
 	});
 
 	it('keeps schema.ts tables and columns in sync with the latest migration snapshot', () => {

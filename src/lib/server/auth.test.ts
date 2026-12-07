@@ -69,7 +69,7 @@ function seedUserRow(overrides: Record<string, unknown> = {}) {
 				compactMode: true,
 				launchOverviewView: 'donut',
 				themeMode: 'system',
-				backgroundStyle: 'plain',
+				darkPalette: 'graphite',
 				todaySwipeAction: false,
 				activeSemesterId: null,
 				...overrides
@@ -141,13 +141,15 @@ describe('session resolution cache', () => {
 
 		updateCachedSessionUser('token-a', cookies, false, {
 			...initial,
-			themeMode: 'dark'
+			themeMode: 'dark',
+			darkPalette: 'obsidian'
 		});
 		const afterPref = await resolveSession(cookies, 'token-a', {
 			useCache: true,
 			isSecure: false
 		});
 		expect(afterPref?.themeMode).toBe('dark');
+		expect(afterPref?.darkPalette).toBe('obsidian');
 		expect(state.selectCalls).toBe(1);
 
 		await invalidateSessionToken('token-a');

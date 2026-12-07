@@ -27,7 +27,7 @@
 	use:portal
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-[10000] bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -42,7 +42,7 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="paper-card w-full max-w-sm bg-[#FFFDF8] p-5 space-y-4"
+		class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
@@ -56,11 +56,11 @@
 				<div>
 					<h3
 						id="undo-today-title"
-						class="text-base font-extrabold text-gray-900 leading-tight"
+						class="text-base font-extrabold text-ink leading-tight"
 					>
 						Undo all of today's changes?
 					</h3>
-					<p class="text-xs text-gray-600 mt-1.5 leading-relaxed">
+					<p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
 						This will revert every change made since 12:00 AM today
 						and clear your undo/redo history. <strong
 							>This cannot be undone.</strong
@@ -71,7 +71,7 @@
 			<button
 				type="button"
 				onclick={onClose}
-				class="p-1 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0"
+				class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0"
 				aria-label="Close warning dialog"
 			>
 				<X class="w-4 h-4" />
@@ -82,7 +82,7 @@
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF6EE] text-xs font-bold text-gray-800"
+				class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-xs font-bold text-ink-strong"
 			>
 				Cancel
 			</button>
@@ -93,7 +93,7 @@
 					onClose();
 					onConfirm();
 				}}
-				class="paper-btn px-4 py-2 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950 disabled:opacity-50"
+				class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink disabled:opacity-50"
 			>
 				Yes, Undo Today
 			</button>

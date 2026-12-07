@@ -103,22 +103,13 @@
 	.top-loading-track {
 		top: env(safe-area-inset-top, 0px);
 		height: 3px;
-		background-color: rgba(134, 239, 172, 0.25);
-	}
-
-	:global(html.dark) .top-loading-track {
-		background-color: rgba(43, 94, 71, 0.35);
+		background-color: var(--t-loading-track);
 	}
 
 	.top-loading-bar {
-		background-color: #4ade80;
-		box-shadow: 0 0 6px rgba(74, 222, 128, 0.35);
+		background-color: var(--t-loading-bar);
+		box-shadow: 0 0 6px var(--t-loading-glow);
 		transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-
-	:global(html.dark) .top-loading-bar {
-		background-color: #6ee7b7;
-		box-shadow: 0 0 6px rgba(110, 231, 183, 0.3);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

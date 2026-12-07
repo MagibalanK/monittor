@@ -607,7 +607,7 @@
 	<!-- 1. Gray Background Layer (Absent / No-data) -->
 	<path
 		d={seg.trackPath}
-		fill={isDark ? "#31384E" : "#E5E7EB"}
+		fill="var(--t-chart-grid)"
 		fill-rule="evenodd"
 	/>
 
@@ -635,19 +635,19 @@
 {#snippet courseBunksSummary(course: CourseDTO)}
 	<div>
 		{#if course.stats.totalConducted === 0}
-			<span class="text-xs font-semibold text-gray-500">
+			<span class="text-xs font-semibold text-ink-subtle">
 				No classes yet ✌😔
 			</span>
 		{:else if course.stats.bunks.type === "bunks_left"}
-			<span class="text-xs font-extrabold text-emerald-700">
+			<span class="text-xs font-extrabold text-present-text">
 				Bunks left: {course.stats.bunks.count}
 			</span>
 		{:else if course.stats.bunks.impossible}
-			<span class="text-xs font-extrabold text-rose-700">
+			<span class="text-xs font-extrabold text-absent-text">
 				Cannot reach {course.threshold}%
 			</span>
 		{:else}
-			<span class="text-xs font-extrabold text-rose-700">
+			<span class="text-xs font-extrabold text-absent-text">
 				To recover: {course.stats.bunks.count}
 			</span>
 		{/if}
@@ -658,7 +658,7 @@
 	{@const courseColor = getThemedCourseColor(course.color, isDark)}
 	{@const { attendedPct, odTotalPct } = getBarPercents(course)}
 	<span
-		class="absolute inset-x-0 bottom-0 h-1 bg-gray-200 pointer-events-none overflow-hidden"
+		class="absolute inset-x-0 bottom-0 h-1 bg-surface-track pointer-events-none overflow-hidden"
 		style="opacity: {opacity};"
 		aria-hidden="true"
 	>
@@ -671,7 +671,7 @@
 			style="width: {attendedPct}%; background-color: {courseColor};"
 		></span>
 		<span
-			class="block absolute inset-y-0 w-0.5 bg-gray-900/70"
+			class="block absolute inset-y-0 w-0.5 bg-threshold-tick"
 			style="left: {course.threshold}%;"
 		></span>
 	</span>
@@ -680,7 +680,7 @@
 <section class="space-y-2.5">
 	<div class="flex flex-wrap items-center justify-between gap-3 px-0.5">
 		<h2
-			class="text-lg font-extrabold tracking-tight text-gray-900 leading-tight"
+			class="text-lg font-extrabold tracking-tight text-ink leading-tight"
 		>
 			Attendance Overview
 		</h2>
@@ -689,7 +689,7 @@
 			<button
 				type="button"
 				onclick={toggleView}
-				class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5F3FF] text-xs font-extrabold text-gray-900"
+				class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-forecast-subtle text-xs font-extrabold text-ink"
 			>
 				{#if detailedView}
 					<Donut class="w-3.5 h-3.5" /> Donut
@@ -721,7 +721,7 @@
 			>
 				<div class="relative h-4">
 					<p
-						class="text-[11px] font-bold uppercase tracking-wider text-gray-500 absolute top-0 whitespace-nowrap"
+						class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle absolute top-0 whitespace-nowrap"
 						style="left: {(1 - t) *
 							50}%; transform: translateX({-50 * (1 - t)}%);"
 					>
@@ -730,12 +730,12 @@
 				</div>
 				<div class="relative inline-flex items-baseline">
 					<span
-						class="text-3xl font-extrabold font-mono-num text-gray-900"
+						class="text-3xl font-extrabold font-mono-num text-ink"
 					>
 						{globalStats.percentage.toFixed(1)}%
 					</span>
 					<span
-						class="text-xs font-mono-num font-bold text-gray-600 absolute left-full bottom-1 ml-2 whitespace-nowrap"
+						class="text-xs font-mono-num font-bold text-ink-muted absolute left-full bottom-1 ml-2 whitespace-nowrap"
 						style="opacity: {Math.max(0, (t - 0.45) / 0.45)};"
 					>
 						{globalStats.totalPresent} / {globalStats.totalConducted}
@@ -743,7 +743,7 @@
 					</span>
 				</div>
 				<p
-					class="text-[11px] font-mono-num font-bold text-gray-600 text-center"
+					class="text-[11px] font-mono-num font-bold text-ink-muted text-center"
 					style="opacity: {Math.max(0, 1 - t * 2.2)};"
 				>
 					{globalStats.totalPresent} / {globalStats.totalConducted}
@@ -788,7 +788,7 @@
 								class="flex items-center gap-2 min-w-0 flex-1"
 							>
 								<span
-									class="border border-gray-800 flex items-center justify-center shrink-0"
+									class="border border-edge flex items-center justify-center shrink-0"
 									style="width: {iconSz}px; height: {iconSz}px; border-radius: {iconRad}px; background-color: {courseColor};"
 								>
 									<span
@@ -799,12 +799,12 @@
 									>
 										<CourseIcon
 											name={course.iconSvg}
-											class="w-3.5 h-3.5 text-gray-900"
+											class="w-3.5 h-3.5 text-ink"
 										/>
 									</span>
 								</span>
 								<span
-									class="text-gray-900 truncate min-w-0"
+									class="text-ink truncate min-w-0"
 									style="font-size: {12 +
 										2 * t}px; line-height: {16 +
 										4 * t}px; font-weight: {Math.round(
@@ -814,11 +814,11 @@
 									{course.name}
 								</span>
 								<span
-									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-gray-800 shrink-0 {course
+									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-edge shrink-0 {course
 										.stats.totalConducted > 0 &&
 									course.stats.percentage < course.threshold
-										? 'bg-[#FDA4AF] text-rose-950'
-										: 'bg-white text-gray-900'}"
+										? 'bg-absent text-absent-ink'
+										: 'bg-surface text-ink'}"
 									style="opacity: {morphDetailOpacity};"
 								>
 									{course.stats.percentage.toFixed(1)}%
@@ -826,7 +826,7 @@
 							</div>
 
 							<div
-								class="text-xs font-mono-num font-bold text-gray-700 shrink-0"
+								class="text-xs font-mono-num font-bold text-ink-secondary shrink-0"
 								style="opacity: {morphDetailOpacity};"
 							>
 								<span
@@ -849,7 +849,7 @@
 											>{course.name}</span
 										>
 										<span
-											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-gray-500 shrink-0"
+											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-ink-subtle shrink-0"
 										>
 											<span
 												>{course.stats.totalPresent}/{course
@@ -859,20 +859,20 @@
 											{#if course.stats.totalConducted > 0}
 												{#if course.stats.bunks.type === "bunks_left"}
 													<span
-														class="font-sans font-extrabold text-emerald-700"
+														class="font-sans font-extrabold text-present-text"
 													>
 														• Bunks: {course.stats
 															.bunks.count}
 													</span>
 												{:else if course.stats.bunks.impossible}
 													<span
-														class="font-sans font-extrabold text-rose-700"
+														class="font-sans font-extrabold text-absent-text"
 													>
 														• Cannot reach {course.threshold}%
 													</span>
 												{:else}
 													<span
-														class="font-sans font-extrabold text-rose-700"
+														class="font-sans font-extrabold text-absent-text"
 													>
 														• Recover: {course.stats
 															.bunks.count}
@@ -882,7 +882,7 @@
 										</span>
 									</div>
 									<span
-										class="text-xs font-mono-num font-extrabold text-gray-800 shrink-0"
+										class="text-xs font-mono-num font-extrabold text-ink-strong shrink-0"
 									>
 										{course.stats.percentage.toFixed(0)}%
 									</span>
@@ -891,7 +891,7 @@
 						</div>
 
 						<div
-							class="relative h-4 w-full rounded-full bg-gray-200 border-[1.5px] border-gray-800 overflow-hidden shrink-0"
+							class="relative h-4 w-full rounded-full bg-surface-track border-[1.5px] border-edge overflow-hidden shrink-0"
 							style="opacity: {hasDonutArc ? 0 : morphDetailOpacity};"
 						>
 							{#if !hasDonutArc}
@@ -904,7 +904,7 @@
 									style="width: {attendedPct}%; background-color: {courseColor};"
 								></div>
 								<div
-									class="absolute inset-y-0 w-0.5 bg-gray-900/70"
+									class="absolute inset-y-0 w-0.5 bg-threshold-tick"
 									style="left: {course.threshold}%;"
 								></div>
 							{/if}
@@ -916,7 +916,7 @@
 						>
 							{@render courseBunksSummary(course)}
 							<ChevronRight
-								class="w-4 h-4 text-gray-600 shrink-0"
+								class="w-4 h-4 text-ink-muted shrink-0"
 							/>
 						</div>
 
@@ -939,7 +939,7 @@
 			{#snippet morphItemLayers(item: MorphRenderItem)}
 				<path
 					d={item.fullPath}
-					fill={isDark ? "#31384E" : "#E5E7EB"}
+					fill="var(--t-chart-grid)"
 				/>
 				<g clip-path="url(#morph-clip-{item.seg.course.id})">
 					{#if item.odPath}
@@ -967,7 +967,7 @@
 					<path
 						d={item.fullPath}
 						fill="none"
-						stroke={isDark ? "#47506A" : "#1f2937"}
+						stroke="var(--t-border-strong)"
 						stroke-opacity={t}
 						stroke-width={borderW}
 						stroke-linejoin="round"
@@ -982,9 +982,7 @@
 						y={item.bar.y + 1.5}
 						width="2"
 						height={Math.max(0, item.bar.h - 3)}
-						fill={isDark
-							? "rgba(241, 245, 249, 0.85)"
-							: "rgba(17, 24, 39, 0.7)"}
+						fill="var(--t-chart-threshold-tick)"
 						opacity={thresholdOpacity}
 					/>
 				{/if}
@@ -1025,7 +1023,7 @@
 		{#if detailedView && courses.length > 0}
 			<div
 				bind:this={headerOverallEl}
-				class="mb-4 pb-3 border-b border-dashed border-gray-300"
+				class="mb-4 pb-3 border-b border-dashed border-edge-subtle"
 				style="opacity: {isMorphing ? 0 : 1};"
 			>
 				<button
@@ -1035,18 +1033,18 @@
 					aria-label="Switch back to donut chart"
 				>
 					<p
-						class="text-[11px] font-bold uppercase tracking-wider text-gray-500"
+						class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle"
 					>
 						Overall Attendance
 					</p>
 					<div class="flex items-baseline gap-2">
 						<span
-							class="text-3xl font-extrabold font-mono-num text-gray-900"
+							class="text-3xl font-extrabold font-mono-num text-ink"
 						>
 							{globalStats.percentage.toFixed(1)}%
 						</span>
 						<span
-							class="text-xs font-mono-num font-bold text-gray-600"
+							class="text-xs font-mono-num font-bold text-ink-muted"
 						>
 							{globalStats.totalPresent} / {globalStats.totalConducted}
 							classes
@@ -1058,9 +1056,9 @@
 
 		{#if courses.length === 0}
 			<div
-				class="rounded-xl border border-dashed border-gray-300 bg-[#FAF6EE] p-8 text-center"
+				class="rounded-xl border border-dashed border-edge-subtle bg-surface-muted p-8 text-center"
 			>
-				<p class="text-xs font-bold text-gray-600">
+				<p class="text-xs font-bold text-ink-muted">
 					Add courses in your active semester to see attendance charts
 				</p>
 			</div>
@@ -1145,7 +1143,7 @@
 								<path
 									d={topDonutSegment.trackPath}
 									fill="none"
-									stroke={isDark ? "#FFFFFF" : "#1f2937"}
+									stroke="var(--t-chart-locked-arc-stroke)"
 									stroke-width={ARC_BORDER_W}
 									stroke-linejoin="round"
 								/>
@@ -1222,17 +1220,17 @@
 								class="flex flex-col items-center justify-center px-8"
 							>
 								<span
-									class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate max-w-30"
+									class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle truncate max-w-30"
 								>
 									{activeCourse.name}
 								</span>
 								<span
-									class="text-3xl font-extrabold font-mono-num text-gray-900 leading-tight"
+									class="text-3xl font-extrabold font-mono-num text-ink leading-tight"
 								>
 									{activeCourse.stats.percentage.toFixed(1)}%
 								</span>
 								<span
-									class="text-[11px] font-mono-num font-bold text-gray-600"
+									class="text-[11px] font-mono-num font-bold text-ink-muted"
 								>
 									{activeCourse.stats.totalPresent} / {activeCourse
 										.stats.totalConducted}
@@ -1247,17 +1245,17 @@
 								aria-label="Expand donut chart to detailed course breakdown"
 							>
 								<span
-									class="text-[11px] font-bold uppercase tracking-wider text-gray-500"
+									class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle"
 								>
 									Overall
 								</span>
 								<span
-									class="text-3xl font-extrabold font-mono-num text-gray-900 leading-tight"
+									class="text-3xl font-extrabold font-mono-num text-ink leading-tight"
 								>
 									{globalStats.percentage.toFixed(1)}%
 								</span>
 								<span
-									class="text-[11px] font-mono-num font-bold text-gray-600"
+									class="text-[11px] font-mono-num font-bold text-ink-muted"
 								>
 									{globalStats.totalPresent} / {globalStats.totalConducted}
 								</span>
@@ -1299,18 +1297,18 @@
 										class="flex items-center gap-2 min-w-0"
 									>
 										<span
-											class="w-3.5 h-3.5 rounded-md border border-gray-800 shrink-0"
+											class="w-3.5 h-3.5 rounded-md border border-edge shrink-0"
 											style="background-color: {getThemedCourseColor(
 												course.color,
 												isDark,
 											)};"
 										></span>
 										<span
-											class="text-xs font-bold text-gray-900 truncate"
+											class="text-xs font-bold text-ink truncate"
 											>{course.name}</span
 										>
 										<span
-											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-gray-500 shrink-0"
+											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-ink-subtle shrink-0"
 										>
 											<span
 												>{course.stats.totalPresent}/{course
@@ -1320,20 +1318,20 @@
 											{#if course.stats.totalConducted > 0}
 												{#if course.stats.bunks.type === "bunks_left"}
 													<span
-														class="font-sans font-extrabold text-emerald-700"
+														class="font-sans font-extrabold text-present-text"
 													>
 														• Bunks: {course.stats
 															.bunks.count}
 													</span>
 												{:else if course.stats.bunks.impossible}
 													<span
-														class="font-sans font-extrabold text-rose-700"
+														class="font-sans font-extrabold text-absent-text"
 													>
 														• Cannot reach {course.threshold}%
 													</span>
 												{:else}
 													<span
-														class="font-sans font-extrabold text-rose-700"
+														class="font-sans font-extrabold text-absent-text"
 													>
 														• Recover: {course.stats
 															.bunks.count}
@@ -1343,7 +1341,7 @@
 										</span>
 									</span>
 									<span
-										class="text-xs font-mono-num font-extrabold text-gray-800 shrink-0"
+										class="text-xs font-mono-num font-extrabold text-ink-strong shrink-0"
 									>
 										{course.stats.percentage.toFixed(0)}%
 									</span>
@@ -1382,7 +1380,7 @@
 								onSelectCourse(course);
 							}
 						}}
-						class="paper-card-sm w-full max-w-md p-3.5 sm:p-4 hover:bg-[#FAF6EE] cursor-pointer flex flex-col justify-start gap-2 relative"
+						class="paper-card-sm w-full max-w-md p-3.5 sm:p-4 hover:bg-surface-muted-hover cursor-pointer flex flex-col justify-start gap-2 relative"
 					>
 						<!-- Above Bar: Course Name & Percentage (Left) | Attended / Conducted (Right) -->
 						<div class="flex items-center justify-between gap-2">
@@ -1390,31 +1388,31 @@
 								class="flex items-center gap-2 min-w-0 flex-1"
 							>
 								<span
-									class="w-7 h-7 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
+									class="w-7 h-7 rounded-lg border border-edge flex items-center justify-center shrink-0"
 									style="background-color: {courseColor};"
 								>
 									<CourseIcon
 										name={course.iconSvg}
-										class="w-3.5 h-3.5 text-gray-900"
+										class="w-3.5 h-3.5 text-ink"
 									/>
 								</span>
 								<span
-									class="text-sm font-extrabold text-gray-900 truncate min-w-0"
+									class="text-sm font-extrabold text-ink truncate min-w-0"
 									>{course.name}</span
 								>
 								<span
-									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-gray-800 shrink-0 {course
+									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-edge shrink-0 {course
 										.stats.totalConducted > 0 &&
 									course.stats.percentage < course.threshold
-										? 'bg-[#FDA4AF] text-rose-950'
-										: 'bg-white text-gray-900'}"
+										? 'bg-absent text-absent-ink'
+										: 'bg-surface text-ink'}"
 								>
 									{course.stats.percentage.toFixed(1)}%
 								</span>
 							</div>
 
 							<div
-								class="text-xs font-mono-num font-bold text-gray-700 shrink-0"
+								class="text-xs font-mono-num font-bold text-ink-secondary shrink-0"
 							>
 								<span
 									>{course.stats.totalPresent} / {course.stats
@@ -1426,7 +1424,7 @@
 						<!-- Horizontal Layered Progress Bar -->
 						<div
 							bind:this={barRefs[course.id]}
-							class="relative h-4 w-full rounded-full bg-gray-200 border-[1.5px] border-gray-800 overflow-hidden"
+							class="relative h-4 w-full rounded-full bg-surface-track border-[1.5px] border-edge overflow-hidden"
 						>
 							<!-- OD + Attended layer -->
 							<div
@@ -1440,7 +1438,7 @@
 							></div>
 							<!-- Threshold target marker -->
 							<div
-								class="absolute inset-y-0 w-0.5 bg-gray-900/70 z-30"
+								class="absolute inset-y-0 w-0.5 bg-threshold-tick z-30"
 								style="left: {course.threshold}%;"
 								title="Threshold: {course.threshold}%"
 							></div>
@@ -1453,7 +1451,7 @@
 							{@render courseBunksSummary(course)}
 
 							<ChevronRight
-								class="w-4 h-4 text-gray-600 shrink-0"
+								class="w-4 h-4 text-ink-muted shrink-0"
 							/>
 						</div>
 					</div>
@@ -1479,11 +1477,6 @@
 
 	.legend-btn:hover .legend-card,
 	.legend-card-active {
-		background-color: #faf6ee;
-	}
-
-	:global(html.dark) .legend-btn:hover .legend-card,
-	:global(html.dark) .legend-card-active {
-		background-color: #2c3347;
+		background-color: var(--t-surface-muted-hover);
 	}
 </style>

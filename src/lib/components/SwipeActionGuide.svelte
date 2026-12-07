@@ -208,12 +208,12 @@
 				<rect
 					width="100%"
 					height="100%"
-					fill="rgba(15, 23, 42, 0.56)"
+					fill="var(--t-guide-spotlight-mask)"
 					mask="url(#gesture-guide-spotlight-mask)"
 				/>
 			</svg>
 			<div
-				class="fixed pointer-events-none rounded-xl border-2 border-[#FDE047] dark-neutral-spotlight shadow-[0_0_0_2px_rgba(31,41,55,0.8)] animate-pulse"
+				class="fixed pointer-events-none rounded-xl border-2 dark-neutral-spotlight animate-pulse"
 				style="left: {spotlightRect.left -
 					5}px; top: {spotlightRect.top -
 					5}px; width: {spotlightRect.width +
@@ -222,7 +222,7 @@
 			></div>
 		{:else}
 			<div
-				class="fixed inset-0 bg-gray-900/55 backdrop-blur-[1px] pointer-events-none"
+				class="fixed inset-0 bg-spotlight-mask backdrop-blur-[1px] pointer-events-none"
 				aria-hidden="true"
 			></div>
 		{/if}
@@ -236,7 +236,7 @@
 				easing: cubicOut,
 			}}
 			style={popoverOffsetStyle}
-			class="paper-card relative z-10 w-full max-w-[356px] bg-[#FFFDF8] p-4 space-y-3"
+			class="paper-card relative z-10 w-full max-w-[356px] bg-surface-raised p-4 space-y-3"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
@@ -246,7 +246,7 @@
 			<div class="min-w-0">
 				<h3
 					id="gesture-guide-title"
-					class="text-sm font-extrabold text-gray-900 mt-1.5 leading-snug"
+					class="text-sm font-extrabold text-ink mt-1.5 leading-snug"
 				>
 					Quick Touch Actions on Cards
 				</h3>
@@ -256,7 +256,7 @@
 			<button
 				type="button"
 				onclick={handleStageClick}
-				class="w-full rounded-2xl border-[1.5px] border-gray-800 bg-[#FAF6EE] px-4 py-5 relative overflow-hidden flex flex-col items-center justify-center min-h-[172px] text-left cursor-pointer"
+				class="w-full rounded-2xl border-[1.5px] border-edge bg-surface-muted px-4 py-5 relative overflow-hidden flex flex-col items-center justify-center min-h-[172px] text-left cursor-pointer"
 				aria-label={isFinalStep
 					? "Replay current action demo"
 					: "Go to next action demo"}
@@ -271,7 +271,7 @@
 									class="absolute -top-7 left-1/2 -translate-x-1/2 z-20"
 								>
 									<div
-										class="guide-badge-up px-2.5 py-0.5 rounded-full bg-[#86EFAC] border border-gray-800 text-[10px] font-extrabold text-emerald-950 flex items-center gap-1 whitespace-nowrap"
+										class="guide-badge-up px-2.5 py-0.5 rounded-full bg-present border border-edge text-[10px] font-extrabold text-present-ink flex items-center gap-1 whitespace-nowrap"
 									>
 										<ArrowUp class="w-3 h-3" /> Present
 									</div>
@@ -281,7 +281,7 @@
 									class="absolute -bottom-7 left-1/2 -translate-x-1/2 z-20"
 								>
 									<div
-										class="guide-badge-down px-2.5 py-0.5 rounded-full bg-[#FDA4AF] border border-gray-800 text-[10px] font-extrabold text-rose-950 flex items-center gap-1 whitespace-nowrap"
+										class="guide-badge-down px-2.5 py-0.5 rounded-full bg-absent border border-edge text-[10px] font-extrabold text-absent-ink flex items-center gap-1 whitespace-nowrap"
 									>
 										<ArrowDown class="w-3 h-3" /> Absent
 									</div>
@@ -289,7 +289,7 @@
 							{/if}
 
 							<div
-								class="paper-card-sm px-2.5 py-2 bg-white relative {currentStep ===
+								class="paper-card-sm px-2.5 py-2 bg-surface relative {currentStep ===
 								'up'
 									? 'guide-card-up'
 									: currentStep === 'down'
@@ -301,7 +301,7 @@
 										class="flex items-center gap-2 min-w-0"
 									>
 										<span
-											class="w-6 h-6 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
+											class="w-6 h-6 rounded-lg border border-edge flex items-center justify-center shrink-0"
 											style="background-color: {getThemedCourseColor(
 												activeGuide.slot.courseColor,
 												$resolvedTheme === 'dark',
@@ -310,20 +310,20 @@
 											<CourseIcon
 												name={activeGuide.slot
 													.courseIcon}
-												class="w-3 h-3 text-gray-900"
+												class="w-3 h-3 text-ink"
 											/>
 										</span>
 										<div
 											class="flex items-baseline justify-between gap-1.5 min-w-0 flex-1"
 										>
 											<span
-												class="block text-xs font-extrabold text-gray-900 truncate"
+												class="block text-xs font-extrabold text-ink truncate"
 											>
 												{activeGuide.slot.courseName}
 											</span>
 											{#if activeGuide.slot.startTime}
 												<span
-													class="shrink-0 text-[10px] text-gray-600 font-mono-num font-semibold"
+													class="shrink-0 text-[10px] text-ink-muted font-mono-num font-semibold"
 												>
 													{formatTimeShort(
 														activeGuide.slot
@@ -338,7 +338,7 @@
 										class="flex items-center justify-between gap-2 relative h-5"
 									>
 										<span
-											class="guide-pill-default inline-block text-[11px] font-extrabold text-gray-500 {currentStep ===
+											class="guide-pill-default inline-block text-[11px] font-extrabold text-ink-subtle {currentStep ===
 												'up' || currentStep === 'down'
 												? 'guide-pill-fadeout'
 												: ''}"
@@ -347,13 +347,13 @@
 										</span>
 										{#if currentStep === "up"}
 											<span
-												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-emerald-700"
+												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-present-text"
 											>
 												Present
 											</span>
 										{:else if currentStep === "down"}
 											<span
-												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-rose-700"
+												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-absent-text"
 											>
 												Absent
 											</span>
@@ -366,7 +366,7 @@
 										class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
 									>
 										<div
-											class="guide-tap-ripple w-8 h-8 rounded-full border-2 border-gray-800 bg-[#FDE047]/60 dark-neutral-ripple"
+											class="guide-tap-ripple w-8 h-8 rounded-full border-2 border-edge dark-neutral-ripple"
 										></div>
 									</div>
 								{/if}
@@ -378,27 +378,27 @@
 									class="absolute left-1/2 -translate-x-1/2 -bottom-6 z-20"
 								>
 									<div
-										class="guide-menu-pop paper-card-sm bg-[#FFFDF8] p-1.5 flex flex-col items-stretch gap-1 shadow-sm w-20"
+										class="guide-menu-pop paper-card-sm bg-surface-raised p-1.5 flex flex-col items-stretch gap-1 shadow-sm w-20"
 									>
 										<div class="grid grid-cols-2 gap-1">
 											<span
-												class="aspect-square flex items-center justify-center rounded-md bg-[#DCFCE7] border border-gray-800 text-emerald-950"
+												class="aspect-square flex items-center justify-center rounded-md bg-present-soft border border-edge text-present-ink"
 											>
 												<Check class="w-3 h-3" strokeWidth={2.5} />
 											</span>
 											<span
-												class="aspect-square flex items-center justify-center rounded-md bg-[#FFE4E6] border border-gray-800 text-rose-950"
+												class="aspect-square flex items-center justify-center rounded-md bg-absent-soft border border-edge text-absent-ink"
 											>
 												<X class="w-3 h-3" strokeWidth={2.5} />
 											</span>
 										</div>
 										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface border border-edge text-[9px] font-extrabold text-ink"
 										>
 											<Ban class="w-2.5 h-2.5" /> Cancelled
 										</span>
 										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-gray-800 text-[9px] font-extrabold text-gray-900"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface border border-edge text-[9px] font-extrabold text-ink"
 										>
 											<Ellipsis class="w-2.5 h-2.5" /> More
 										</span>
@@ -415,7 +415,7 @@
 										: 'guide-finger-tap'}"
 								aria-hidden="true"
 							>
-								<Pointer class="w-4 h-4 text-gray-900" />
+								<Pointer class="w-4 h-4 text-ink" />
 							</div>
 						</div>
 				{/key}
@@ -423,21 +423,21 @@
 
 			<!-- Step Label -->
 			<div class="text-center">
-				<p class="text-xs font-extrabold text-gray-900">
+				<p class="text-xs font-extrabold text-ink">
 					{currentStepMeta.title}
 				</p>
 			</div>
 
 			<!-- Footer -->
 			<div class="flex items-center justify-between gap-2 pt-1">
-				<span class="text-[11px] font-mono-num text-gray-500 font-bold">
+				<span class="text-[11px] font-mono-num text-ink-subtle font-bold">
 					{currentStepIndex + 1} / {STEPS.length}
 				</span>
 				{#if isFinalStep}
 					<button
 						type="button"
 						onclick={() => dismissGestureGuide(true)}
-						class="paper-btn px-4 py-1.5 rounded-xl bg-[#86EFAC] hover:bg-[#4ade80] text-xs font-extrabold text-gray-900 shrink-0"
+						class="paper-btn px-4 py-1.5 rounded-xl bg-present hover:bg-present-hover text-xs font-extrabold text-ink shrink-0"
 					>
 						Got it
 					</button>
@@ -445,7 +445,7 @@
 					<button
 						type="button"
 						onclick={nextStep}
-						class="paper-btn dark-neutral-btn px-4 py-1.5 rounded-xl bg-[#FDE047] hover:bg-[#facc15] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1 shrink-0"
+						class="paper-btn dark-neutral-btn px-4 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0"
 					>
 						<span>Next</span>
 						<ArrowRight class="w-3.5 h-3.5" />
@@ -466,12 +466,12 @@
 		margin-left: -15px;
 		margin-top: -15px;
 		border-radius: 9999px;
-		border: 2px solid #1f2937;
-		background-color: rgba(254, 240, 138, 0.92);
+		border: 2px solid var(--t-guide-finger-border);
+		background-color: var(--t-guide-finger-bg);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+		box-shadow: 0 3px 10px var(--t-guide-finger-shadow);
 		z-index: 30;
 	}
 

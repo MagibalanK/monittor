@@ -1,9 +1,11 @@
+import { BRAND_COLORS } from '$lib/theme';
+
 /**
  * Canonical brand palette and SVG geometry derived from the light/dark
  * Monittor wordmark and mascot assets in static/.
  */
-export const BRAND_GREEN_LIGHT = '#25d366';
-export const BRAND_GREEN_DARK = '#1daa64';
+export const BRAND_GREEN_LIGHT = BRAND_COLORS.light;
+export const BRAND_GREEN_DARK = BRAND_COLORS.dark;
 
 export const MASCOT_WIDTH = 70.19;
 export const MASCOT_HEIGHT = 69.93;

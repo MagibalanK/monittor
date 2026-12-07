@@ -57,7 +57,7 @@
 	import { isTouchScreen } from "$lib/stores/inputMode";
 	import { clientPreferences } from "$lib/preferences/client";
 	import { syncDashboardPwaState } from "$lib/pwa/installPromptStore";
-	import { resolvedTheme, userPreferences } from "$lib/stores/preferences";
+	import { userPreferences } from "$lib/stores/preferences";
 	import { enqueueDbSave } from "$lib/stores/saveStatus";
 	import type {
 		AttendanceRecordDTO,
@@ -817,16 +817,16 @@
 
 		{#if dashboardError}
 			<div class="paper-card p-6 text-center space-y-3 my-4">
-				<p class="text-sm font-extrabold text-gray-900">
+				<p class="text-sm font-extrabold text-ink">
 					Couldn't load your dashboard
 				</p>
-				<p class="text-xs text-gray-600">
+				<p class="text-xs text-ink-muted">
 					{dashboardError}
 				</p>
 				<button
 					type="button"
 					onclick={handleRetryDashboard}
-					class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+					class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
 				>
 					Try again
 				</button>
@@ -834,7 +834,6 @@
 		{:else if !dashboardReady}
 			<DashboardSkeleton />
 		{:else if !activeSemester}
-			{@const isDark = $resolvedTheme === "dark"}
 			<div
 				class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
 			>
@@ -864,8 +863,8 @@
 						height="68"
 						rx="12"
 						transform="rotate(-6 60 54)"
-						fill={isDark ? "#1b1f2b" : "#F3EDE0"}
-						stroke={isDark ? "#464f69" : "#1f2937"}
+						fill="var(--t-empty-sheet-back)"
+						stroke="var(--t-border-card)"
 						stroke-width="1.75"
 					/>
 
@@ -876,21 +875,21 @@
 							y="20"
 							width="76"
 							height="68"
-							fill={isDark ? "#212636" : "#FFFFFF"}
+							fill="var(--t-surface-primary)"
 						/>
 						<rect
 							x="22"
 							y="20"
 							width="76"
 							height="20"
-							fill={isDark ? "#2b5e47" : "#86EFAC"}
+							fill="var(--t-present-fill)"
 						/>
 						<line
 							x1="22"
 							y1="40"
 							x2="98"
 							y2="40"
-							stroke={isDark ? "#4a5470" : "#1f2937"}
+							stroke="var(--t-border-button)"
 							stroke-width="1.75"
 						/>
 					</g>
@@ -901,7 +900,7 @@
 						height="68"
 						rx="12"
 						fill="none"
-						stroke={isDark ? "#4a5470" : "#1f2937"}
+						stroke="var(--t-border-button)"
 						stroke-width="1.75"
 					/>
 
@@ -912,8 +911,8 @@
 						width="6"
 						height="13"
 						rx="3"
-						fill={isDark ? "#31384e" : "#FAF6EE"}
-						stroke={isDark ? "#4a5470" : "#1f2937"}
+						fill="var(--t-empty-binder)"
+						stroke="var(--t-border-button)"
 						stroke-width="1.75"
 					/>
 					<rect
@@ -922,8 +921,8 @@
 						width="6"
 						height="13"
 						rx="3"
-						fill={isDark ? "#31384e" : "#FAF6EE"}
-						stroke={isDark ? "#4a5470" : "#1f2937"}
+						fill="var(--t-empty-binder)"
+						stroke="var(--t-border-button)"
 						stroke-width="1.75"
 					/>
 
@@ -936,8 +935,8 @@
 								width="16"
 								height="12"
 								rx="3"
-								fill={isDark ? "#272d40" : "#F8FAFC"}
-								stroke={isDark ? "#464f69" : "#CBD5E1"}
+								fill="var(--t-empty-slot-fill)"
+								stroke="var(--t-empty-slot-stroke)"
 								stroke-width="1.25"
 								stroke-dasharray="3 2"
 							/>
@@ -945,7 +944,7 @@
 					{/each}
 				</svg>
 
-				<p class="text-sm font-medium text-gray-600">
+				<p class="text-sm font-medium text-ink-muted">
 					Start by adding your first semester!
 				</p>
 
@@ -955,13 +954,12 @@
 						semesterModalInitialCreate = semesters.length === 0;
 						showSemesterModal = true;
 					}}
-					class="paper-btn mt-1 px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+					class="paper-btn mt-1 px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
 				>
 					<PlusCircle class="w-4 h-4" /> Add Semester
 				</button>
 			</div>
 		{:else if view.courses.length === 0}
-			{@const isDark = $resolvedTheme === "dark"}
 			<div class="flex justify-end px-0.5">
 				<button
 					type="button"
@@ -969,7 +967,7 @@
 						semesterModalInitialCreate = false;
 						showSemesterModal = true;
 					}}
-					class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-gray-700 hover:text-gray-900 max-w-32.5 sm:max-w-57.5"
+					class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-ink-secondary hover:text-ink-hover max-w-32.5 sm:max-w-57.5"
 					title="Manage Semesters"
 				>
 					<span class="truncate">
@@ -1008,39 +1006,39 @@
 						height="72"
 						rx="10"
 						transform="rotate(-6 60 52)"
-						fill={isDark ? "#1b1f2b" : "#F3EDE0"}
-						stroke={isDark ? "#464f69" : "#1f2937"}
+						fill="var(--t-empty-sheet-back)"
+						stroke="var(--t-border-card)"
 						stroke-width="1.75"
 					/>
 
-					<!-- Main notebook/course card + blue spine + yellow bookmark -->
+					<!-- Main notebook/course card + blue spine + bookmark -->
 					<g clip-path="url(#empty-course-clip)">
 						<rect
 							x="24"
 							y="16"
 							width="72"
 							height="72"
-							fill={isDark ? "#212636" : "#FFFFFF"}
+							fill="var(--t-surface-primary)"
 						/>
 						<rect
 							x="24"
 							y="16"
 							width="14"
 							height="72"
-							fill={isDark ? "#2b4c73" : "#93C5FD"}
+							fill="var(--t-info-fill)"
 						/>
 						<line
 							x1="38"
 							y1="16"
 							x2="38"
 							y2="88"
-							stroke={isDark ? "#4a5470" : "#1f2937"}
+							stroke="var(--t-border-button)"
 							stroke-width="1.75"
 						/>
 						<path
 							d="M 74 16 L 74 30 L 79 26 L 84 30 L 84 16 Z"
-							fill={isDark ? "#353e57" : "#FDE047"}
-							stroke={isDark ? "#4a5470" : "#1f2937"}
+							fill="var(--t-neutral-btn-bg)"
+							stroke="var(--t-border-button)"
 							stroke-width="1.5"
 							stroke-linejoin="round"
 						/>
@@ -1052,7 +1050,7 @@
 						height="72"
 						rx="10"
 						fill="none"
-						stroke={isDark ? "#4a5470" : "#1f2937"}
+						stroke="var(--t-border-button)"
 						stroke-width="1.75"
 					/>
 
@@ -1064,15 +1062,15 @@
 							width="40"
 							height="8"
 							rx="3"
-							fill={isDark ? "#272d40" : "#F8FAFC"}
-							stroke={isDark ? "#464f69" : "#CBD5E1"}
+							fill="var(--t-empty-slot-fill)"
+							stroke="var(--t-empty-slot-stroke)"
 							stroke-width="1.25"
 							stroke-dasharray="3 2"
 						/>
 					{/each}
 				</svg>
 
-				<p class="text-sm font-medium text-gray-600">
+				<p class="text-sm font-medium text-ink-muted">
 					Now lets add your courses
 				</p>
 
@@ -1082,7 +1080,7 @@
 					<button
 						type="button"
 						onclick={() => (showImportCoursesModal = true)}
-						class="paper-btn px-4 py-2 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+						class="paper-btn px-4 py-2 rounded-xl bg-info text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
 					>
 						<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
 					</button>
@@ -1092,7 +1090,7 @@
 							editingCourse = null;
 							showCourseFormModal = true;
 						}}
-						class="paper-btn px-4 py-2 rounded-xl bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5"
+						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
 					>
 						<PlusCircle class="w-4 h-4" /> Add Course Manually
 					</button>
@@ -1161,14 +1159,14 @@
 
 	<footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-3 mt-auto">
 		<div
-			class="border-t border-dashed border-gray-300 pt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center text-xs text-gray-500"
+			class="border-t border-dashed border-edge-subtle pt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center text-xs text-ink-subtle"
 		>
 			<p class="font-medium">Found bugs or have feedback?</p>
 			<a
 				href="https://github.com/MagibalanK"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="font-semibold text-gray-600 opacity-90 hover:opacity-100 hover:text-gray-900 transition-all underline-offset-4 hover:underline"
+				class="font-semibold text-ink-muted opacity-90 hover:opacity-100 hover:text-ink-hover transition-all underline-offset-4 hover:underline"
 				>GitHub</a
 			>
 		</div>

@@ -1,6 +1,7 @@
-import type { BackgroundStyle, OverviewViewMode, ThemeMode } from '$lib/types';
+import { DARK_PALETTE_IDS, DEFAULT_DARK_PALETTE } from '$lib/theme';
+import type { DarkPaletteId, OverviewViewMode, ThemeMode } from '$lib/types';
 
-export type { BackgroundStyle, OverviewViewMode, ThemeMode } from '$lib/types';
+export type { DarkPaletteId, OverviewViewMode, ThemeMode } from '$lib/types';
 
 /** The saved choices that make up a user's Preferences. */
 export interface UserPreferences {
@@ -10,7 +11,7 @@ export interface UserPreferences {
 	compactMode: boolean;
 	launchOverviewView: OverviewViewMode;
 	themeMode: ThemeMode;
-	backgroundStyle: BackgroundStyle;
+	darkPalette: DarkPaletteId;
 	todaySwipeAction: boolean;
 }
 
@@ -21,17 +22,17 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 	compactMode: true,
 	launchOverviewView: 'donut',
 	themeMode: 'system',
-	backgroundStyle: 'plain',
+	darkPalette: DEFAULT_DARK_PALETTE,
 	todaySwipeAction: false
 };
 
 export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
-export const BACKGROUND_STYLES: readonly BackgroundStyle[] = ['gradient', 'plain'];
+export const DARK_PALETTE_CHOICES: readonly DarkPaletteId[] = DARK_PALETTE_IDS;
 export const OVERVIEW_VIEWS: readonly OverviewViewMode[] = ['donut', 'detailed'];
 
 export const STORAGE_KEYS = {
 	themeMode: 'monittor.theme',
-	backgroundStyle: 'monittor.bgStyle',
+	darkPalette: 'monittor.darkPalette',
 	launchOverviewView: 'monittor.defaultOverviewView'
 } as const;
 
@@ -59,7 +60,7 @@ export interface PreferencesSource {
 	compactMode?: boolean | null;
 	launchOverviewView?: string | null;
 	themeMode?: string | null;
-	backgroundStyle?: string | null;
+	darkPalette?: string | null;
 	todaySwipeAction?: boolean | null;
 }
 
@@ -80,10 +81,10 @@ export function fromUserRow(row: PreferencesSource | null | undefined): UserPref
 			DEFAULT_PREFERENCES.launchOverviewView
 		),
 		themeMode: normalizeEnum(row?.themeMode, THEME_MODES, DEFAULT_PREFERENCES.themeMode),
-		backgroundStyle: normalizeEnum(
-			row?.backgroundStyle,
-			BACKGROUND_STYLES,
-			DEFAULT_PREFERENCES.backgroundStyle
+		darkPalette: normalizeEnum(
+			row?.darkPalette,
+			DARK_PALETTE_CHOICES,
+			DEFAULT_PREFERENCES.darkPalette
 		),
 		todaySwipeAction: row?.todaySwipeAction ?? DEFAULT_PREFERENCES.todaySwipeAction
 	};
@@ -104,7 +105,7 @@ const BOOLEAN_KEYS = [
 
 function readEnum(
 	body: Record<string, unknown>,
-	key: 'launchOverviewView' | 'themeMode' | 'backgroundStyle',
+	key: 'launchOverviewView' | 'themeMode' | 'darkPalette',
 	allowed: readonly string[],
 	patch: PreferencePatch
 ): boolean {
@@ -144,8 +145,8 @@ export function parsePatch(input: unknown): ParsePatchResult {
 	if (!readEnum(body, 'themeMode', THEME_MODES, patch)) {
 		return { ok: false, message: 'Invalid themeMode.' };
 	}
-	if (!readEnum(body, 'backgroundStyle', BACKGROUND_STYLES, patch)) {
-		return { ok: false, message: 'Invalid backgroundStyle.' };
+	if (!readEnum(body, 'darkPalette', DARK_PALETTE_CHOICES, patch)) {
+		return { ok: false, message: 'Invalid darkPalette.' };
 	}
 
 	return { ok: true, patch };

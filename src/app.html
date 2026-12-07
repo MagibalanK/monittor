@@ -4,7 +4,7 @@
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-	<meta name="theme-color" content="#fbfbfd" />
+	<meta name="theme-color" content="%monittor.theme.light%" />
 	<meta name="mobile-web-app-capable" content="yes" />
 	<meta name="apple-mobile-web-app-capable" content="yes" />
 	<meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -19,50 +19,63 @@
 	<link
 		href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
 		rel="stylesheet" />
+	%monittor.theme.style%
 	%sveltekit.head%
 	<script>
 		try {
 			var meta = document.querySelector('meta[name="monittor-prefs"]');
 			var raw = meta && meta.getAttribute('content');
-			var t, bg;
+			var t, dp;
 			if (raw) {
 				var p = JSON.parse(raw);
 				t =
 					p.themeMode === 'dark' || p.themeMode === 'light' || p.themeMode === 'system'
 						? p.themeMode
 						: 'system';
-				bg = p.backgroundStyle === 'gradient' ? 'gradient' : 'plain';
+				dp =
+					p.darkPalette === 'midnight' ||
+					p.darkPalette === 'obsidian' ||
+					p.darkPalette === 'graphite'
+						? p.darkPalette
+						: 'graphite';
 				var ov = p.launchOverviewView === 'detailed' ? 'detailed' : 'donut';
 				localStorage.setItem('monittor.theme', t);
-				localStorage.setItem('monittor.bgStyle', bg);
+				localStorage.setItem('monittor.darkPalette', dp);
 				localStorage.setItem('monittor.defaultOverviewView', ov);
 			} else {
 				t = localStorage.getItem('monittor.theme') || 'system';
-				bg = localStorage.getItem('monittor.bgStyle') || 'plain';
+				dp = localStorage.getItem('monittor.darkPalette') || 'graphite';
 			}
 			var isDark =
 				t === 'dark' ||
 				(t !== 'light' &&
 					typeof window.matchMedia === 'function' &&
 					window.matchMedia('(prefers-color-scheme: dark)').matches);
+			var root = document.documentElement;
 			if (isDark) {
-				document.documentElement.classList.add('dark');
-				document.documentElement.style.colorScheme = 'dark';
+				root.classList.add('dark');
+				root.classList.toggle('dark-midnight', dp === 'midnight');
+				root.classList.toggle('dark-obsidian', dp === 'obsidian');
+				root.style.colorScheme = 'dark';
 			} else {
-				document.documentElement.style.colorScheme = 'light';
+				root.classList.remove('dark-midnight', 'dark-obsidian');
+				root.style.colorScheme = 'light';
 			}
 			var themeMeta = document.querySelector('meta[name="theme-color"]');
 			if (themeMeta) {
-				themeMeta.setAttribute('content', isDark ? '#13161f' : '#fbfbfd');
-			}
-			if (bg === 'plain') {
-				document.documentElement.classList.add('plain-bg');
+				var darkColor =
+					dp === 'midnight'
+						? '%monittor.theme.dark.midnight%'
+						: dp === 'obsidian'
+							? '%monittor.theme.dark.obsidian%'
+							: '%monittor.theme.dark%';
+				themeMeta.setAttribute('content', isDark ? darkColor : '%monittor.theme.light%');
 			}
 		} catch (e) { }
 	</script>
 </head>
 
-<body data-sveltekit-preload-data="hover" class="paper-grid-bg min-h-screen text-gray-800">
+<body data-sveltekit-preload-data="hover" class="bg-canvas min-h-screen text-ink-strong">
 	<div style="display: contents">%sveltekit.body%</div>
 </body>
 

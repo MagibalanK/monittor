@@ -32,7 +32,7 @@
 	let containerEl = $state<HTMLDivElement | null>(null);
 
 	const menuItemClass =
-		"w-full px-3 py-1.5 rounded-lg text-xs font-extrabold text-gray-800 hover:bg-gray-100 flex items-center gap-2 transition-colors text-left disabled:opacity-50";
+		"w-full px-3 py-1.5 rounded-lg text-xs font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left disabled:opacity-50";
 </script>
 
 <svelte:window
@@ -82,7 +82,7 @@
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			class="paper-card-sm absolute top-full mt-2 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 bg-[#FFFDF8] p-1.5 whitespace-nowrap z-50 min-w-44 flex flex-col gap-1"
+			class="paper-card-sm absolute top-full mt-2 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 bg-surface-raised p-1.5 whitespace-nowrap z-50 min-w-44 flex flex-col gap-1"
 			role="menu"
 		>
 			{#if onOpenHistory}
@@ -98,7 +98,7 @@
 					<History class="w-3.5 h-3.5 shrink-0" />
 					<span>History</span>
 					<ChevronRight
-						class="w-3.5 h-3.5 shrink-0 text-gray-500 ml-auto"
+						class="w-3.5 h-3.5 shrink-0 text-ink-subtle ml-auto"
 					/>
 				</button>
 			{/if}
@@ -109,7 +109,7 @@
 					menuOpen = false;
 					onUndoToday();
 				}}
-				class="paper-btn w-full px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-xs font-extrabold text-gray-900 flex items-center justify-center gap-1.5 disabled:opacity-50"
+				class="paper-btn w-full px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink flex items-center justify-center gap-1.5 disabled:opacity-50"
 				role="menuitem"
 			>
 				<span>Undo today's changes</span>
@@ -117,12 +117,12 @@
 		</div>
 	{/if}
 
-	<div class="paper-card bg-[#FFFDF8] px-1 py-0.5 flex items-center gap-0.5">
+	<div class="paper-card bg-surface-raised px-1 py-0.5 flex items-center gap-0.5">
 		<button
 			type="button"
 			disabled={!canUndo || undoingToday}
 			onclick={onUndo}
-			class="p-1.5 rounded-xl text-gray-800 enabled:hover:bg-[#FAF6EE] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+			class="p-1.5 rounded-xl text-ink-strong enabled:hover:bg-surface-muted-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
 			title="Undo"
 			aria-label="Undo"
 		>
@@ -132,7 +132,7 @@
 		<button
 			type="button"
 			onclick={() => (menuOpen = !menuOpen)}
-			class="px-1 py-1.5 rounded-xl text-gray-700 hover:bg-[#FAF6EE] transition-colors"
+			class="px-1 py-1.5 rounded-xl text-ink-secondary hover:bg-surface-muted-hover transition-colors"
 			title="More undo options"
 			aria-label="More undo options"
 			aria-expanded={menuOpen}
@@ -144,7 +144,7 @@
 			type="button"
 			disabled={!canRedo || undoingToday}
 			onclick={onRedo}
-			class="p-1.5 rounded-xl text-gray-800 enabled:hover:bg-[#FAF6EE] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+			class="p-1.5 rounded-xl text-ink-strong enabled:hover:bg-surface-muted-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
 			title="Redo"
 			aria-label="Redo"
 		>

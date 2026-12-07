@@ -226,16 +226,16 @@
 	const isDark = $derived($resolvedTheme === "dark");
 
 	function pointFill(pt: TimelinePoint): string {
-		if (pt.isForecast) return isDark ? "#C4B5FD" : "#8B5CF6";
+		if (pt.isForecast) return "var(--t-chart-point-forecast)";
 		switch (pt.status as AttendanceStatus) {
 			case "ATTENDED":
-				return isDark ? "#6EE7B7" : "#22C55E";
+				return "var(--t-chart-point-attended)";
 			case "OD":
-				return isDark ? "#FDE047" : "#EAB308";
+				return "var(--t-chart-point-od)";
 			case "ABSENT":
-				return isDark ? "#FDA4AF" : "#EF4444";
+				return "var(--t-chart-point-absent)";
 			default:
-				return isDark ? "#94A3B8" : "#6B7280";
+				return "var(--t-chart-point-fallback)";
 		}
 	}
 </script>
@@ -249,7 +249,7 @@
 <div
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center overscroll-contain {forecastMode
+	class="fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center overscroll-contain {forecastMode
 		? `max-[419px]:px-0 min-[420px]:px-3 sm:px-5 ${forecastOverflowsHeight ? 'py-0 overflow-hidden' : 'py-3 sm:py-5 overflow-y-auto'}`
 		: 'p-3 sm:p-5 overflow-y-auto'}"
 	onclick={(e) => {
@@ -272,18 +272,18 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="paper-card w-full bg-[#FFFDF8] p-5 sm:p-6 transition-[max-width] duration-300 {forecastMode
+		class="paper-card w-full bg-surface-raised p-5 sm:p-6 transition-[max-width] duration-300 {forecastMode
 			? `max-w-4xl forecast-modal ${forecastOverflowsHeight ? 'forecast-modal-overflows' : ''}`
 			: 'max-w-2xl'}"
 	>
 		<!-- Modal Header -->
 		<div
 			data-modal-titlebar
-			class="flex items-start justify-between gap-3 pb-4 border-b border-dashed border-gray-300"
+			class="flex items-start justify-between gap-3 pb-4 border-b border-dashed border-edge-subtle"
 		>
 			<div class="flex items-start gap-3 min-w-0 flex-1">
 				<span
-					class="w-11 h-11 rounded-xl border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
+					class="w-11 h-11 rounded-xl border-[1.5px] border-edge flex items-center justify-center shrink-0"
 					style="background-color: {getThemedCourseColor(
 						course.color,
 						isDark,
@@ -291,19 +291,19 @@
 				>
 					<CourseIcon
 						name={course.iconSvg}
-						class="w-5 h-5 text-gray-900"
+						class="w-5 h-5 text-ink"
 					/>
 				</span>
 				<div class="min-w-0">
 					<div class="flex flex-wrap items-center gap-2">
 						<h2
-							class="text-lg sm:text-xl font-extrabold text-gray-900 truncate"
+							class="text-lg sm:text-xl font-extrabold text-ink truncate"
 						>
 							{course.name}
 						</h2>
 					</div>
 					<div
-						class="flex flex-wrap items-center gap-2 mt-1 text-xs text-gray-600"
+						class="flex flex-wrap items-center gap-2 mt-1 text-xs text-ink-muted"
 					>
 						{#if repeatingScheduleSummary.length > 0}
 							<span class="inline-flex items-center gap-1">
@@ -324,7 +324,7 @@
 						onClose();
 						onEditCourse(targetCourse);
 					}}
-					class="p-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+					class="p-1.5 rounded-lg text-ink-muted hover:text-ink-hover hover:bg-surface-subtle-hover transition-colors"
 					title="Edit course"
 					aria-label="Edit course"
 				>
@@ -333,7 +333,7 @@
 				<button
 					type="button"
 					onclick={onClose}
-					class="p-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+					class="p-1.5 rounded-lg text-ink-muted hover:text-ink-hover hover:bg-surface-subtle-hover transition-colors"
 					aria-label="Close course modal"
 				>
 					<X class="w-4 h-4" />
@@ -351,38 +351,38 @@
 			<div class="space-y-4 {forecastMode ? 'lg:col-span-7' : ''}">
 				<!-- Quick Summary Strip -->
 				<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-					<div class="paper-card-sm p-2.5 bg-[#FAF6EE]">
+					<div class="paper-card-sm p-2.5 bg-surface-muted">
 						<p
-							class="text-[10px] font-bold uppercase text-gray-500"
+							class="text-[10px] font-bold uppercase text-ink-subtle"
 						>
 							Current %
 						</p>
 						<p
-							class="text-lg font-extrabold font-mono-num text-gray-900"
+							class="text-lg font-extrabold font-mono-num text-ink"
 						>
 							{projectedStats.percentage.toFixed(1)}%
 						</p>
 					</div>
-					<div class="paper-card-sm p-2.5 bg-[#FAF6EE]">
+					<div class="paper-card-sm p-2.5 bg-surface-muted">
 						<p
-							class="text-[10px] font-bold uppercase text-gray-500"
+							class="text-[10px] font-bold uppercase text-ink-subtle"
 						>
 							Present / Total
 						</p>
 						<p
-							class="text-lg font-extrabold font-mono-num text-gray-900"
+							class="text-lg font-extrabold font-mono-num text-ink"
 						>
 							{projectedStats.totalPresent}/{projectedStats.totalConducted}
 						</p>
 					</div>
-					<div class="paper-card-sm p-2.5 bg-[#FAF6EE]">
+					<div class="paper-card-sm p-2.5 bg-surface-muted">
 						<p
-							class="text-[10px] font-bold uppercase text-gray-500"
+							class="text-[10px] font-bold uppercase text-ink-subtle"
 						>
 							OD / Cancelled
 						</p>
 						<p
-							class="text-lg font-extrabold font-mono-num text-gray-900"
+							class="text-lg font-extrabold font-mono-num text-ink"
 						>
 							{course.stats.od} / {course.stats.cancelled}
 						</p>
@@ -390,18 +390,18 @@
 					<div
 						class="paper-card-sm p-2.5 {projectedStats.bunks
 							.type === 'bunks_left'
-							? 'bg-[#ECFDF5]'
-							: 'bg-[#FFF1F2]'}"
+							? 'bg-present-subtle'
+							: 'bg-absent-subtle'}"
 					>
 						<p
-							class="text-[10px] font-bold uppercase text-gray-600"
+							class="text-[10px] font-bold uppercase text-ink-muted"
 						>
 							{projectedStats.bunks.type === "bunks_left"
 								? "Bunks Left"
 								: "To Recover"}
 						</p>
 						<p
-							class="text-lg font-extrabold font-mono-num text-gray-900"
+							class="text-lg font-extrabold font-mono-num text-ink"
 						>
 							{projectedStats.totalConducted === 0
 								? "—"
@@ -417,17 +417,17 @@
 					<div
 						class="flex items-center justify-between px-0.5 text-xs"
 					>
-						<span class="text-sm font-extrabold text-gray-900">
+						<span class="text-sm font-extrabold text-ink">
 							Trend
 						</span>
 						{#if hoveredPoint}
-							<span class="font-mono-num font-bold text-gray-700">
+							<span class="font-mono-num font-bold text-ink-secondary">
 								{hoveredPoint.label}: {hoveredPoint.percentage.toFixed(
 									1,
 								)}% ({hoveredPoint.attendedCumulative}/{hoveredPoint.conductedCumulative})
 							</span>
 						{:else}
-							<span class="text-[11px] text-gray-500">
+							<span class="text-[11px] text-ink-subtle">
 								{forecastMode
 									? ""
 									: `${baseTimeline.length} recorded class${baseTimeline.length === 1 ? "" : "es"}`}
@@ -435,10 +435,10 @@
 						{/if}
 					</div>
 
-					<div class="paper-card-sm p-3.5 bg-white">
+					<div class="paper-card-sm p-3.5 bg-surface">
 						{#if combinedPoints.length === 0}
 							<div
-								class="h-44 flex items-center justify-center text-xs text-gray-500 border border-dashed border-gray-300 rounded-xl bg-[#FAF6EE]"
+								class="h-44 flex items-center justify-center text-xs text-ink-subtle border border-dashed border-edge-subtle rounded-xl bg-surface-muted"
 							>
 								Mark classes or toggle Forecast Mode to plot
 								your attendance trajectory.
@@ -456,14 +456,14 @@
 										y1={ty}
 										x2={W - PAD_R}
 										y2={ty}
-										stroke={isDark ? "#32394D" : "#E5E7EB"}
+										stroke="var(--t-chart-grid)"
 										stroke-width="1"
 									/>
 									<text
 										x={PAD_L - 8}
 										y={ty + 3.5}
 										text-anchor="end"
-										class="fill-gray-500 text-[10px] font-mono-num"
+										class="fill-ink-subtle text-[10px] font-mono-num"
 									>
 										{tick}%
 									</text>
@@ -475,7 +475,7 @@
 									y1={yPos(effectiveThreshold)}
 									x2={W - PAD_R}
 									y2={yPos(effectiveThreshold)}
-									stroke={isDark ? "#FB7185" : "#EF4444"}
+									stroke="var(--t-chart-threshold-line)"
 									stroke-width="1.5"
 									stroke-dasharray="5 4"
 								/>
@@ -483,7 +483,7 @@
 									x={W - PAD_R}
 									y={yPos(effectiveThreshold) - 5}
 									text-anchor="end"
-									class="fill-rose-600 text-[10px] font-bold"
+									class="fill-absent-fill text-[10px] font-bold"
 								>
 									Goal {effectiveThreshold}%
 								</text>
@@ -492,7 +492,7 @@
 								{#if actualPolyline}
 									<polyline
 										fill="none"
-										stroke={isDark ? "#E2E8F0" : "#1F2937"}
+										stroke="var(--t-chart-actual-line)"
 										stroke-width="2.5"
 										stroke-linejoin="round"
 										stroke-linecap="round"
@@ -504,7 +504,7 @@
 								{#if forecastPolyline}
 									<polyline
 										fill="none"
-										stroke={isDark ? "#C4B5FD" : "#7C3AED"}
+										stroke="var(--t-chart-forecast-line)"
 										stroke-width="2.5"
 										stroke-dasharray="6 4"
 										stroke-linejoin="round"
@@ -525,7 +525,7 @@
 										{cy}
 										r={hoveredIdx === idx ? 5.5 : 4}
 										fill={pointFill(pt)}
-										stroke={isDark ? "#1B1F2B" : "#1F2937"}
+										stroke="var(--t-chart-point-stroke)"
 										stroke-width="1.5"
 										role="presentation"
 										class="cursor-pointer transition-all"
@@ -539,7 +539,7 @@
 											x={cx}
 											y={H - 8}
 											text-anchor="middle"
-											class="fill-gray-600 text-[9px] font-mono-num"
+											class="fill-ink-secondary text-[9px] font-mono-num"
 										>
 											{pt.label}
 										</text>
@@ -559,7 +559,7 @@
 				>
 					<div class="flex items-center justify-between px-0.5">
 						<span
-							class="inline-flex items-center gap-1.5 text-sm font-extrabold text-gray-900"
+							class="inline-flex items-center gap-1.5 text-sm font-extrabold text-ink"
 						>
 							Forecast
 						</span>
@@ -577,21 +577,21 @@
 									course.stats.totalPresent,
 								);
 							}}
-							class="text-[11px] font-bold text-gray-600 hover:text-gray-900 inline-flex items-center gap-1"
+							class="text-[11px] font-bold text-ink-muted hover:text-ink-hover inline-flex items-center gap-1"
 						>
 							<RotateCcw class="w-3 h-3" /> Reset
 						</button>
 					</div>
 
 					<div
-						class="paper-card-sm p-4 bg-[#FAF6EE] space-y-4 flex-1 flex flex-col justify-between"
+						class="paper-card-sm p-4 bg-surface-muted space-y-4 flex-1 flex flex-col justify-between"
 					>
 						<div class="space-y-4">
 							<!-- Attended Classes Control -->
 							<div class="space-y-1.5">
 								<label
 									for="forecast-attended"
-									class="block text-xs font-bold text-gray-900"
+									class="block text-xs font-bold text-ink"
 									>Attended Classes</label
 								>
 								<div
@@ -609,11 +609,11 @@
 												String(simAttended);
 										}}
 										disabled={simAttended <= 0}
-										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										class="paper-btn p-1.5 rounded-lg bg-surface hover:bg-surface-muted-hover disabled:opacity-40"
 										aria-label="Decrease attended classes"
 									>
 										<ChevronDown
-											class="w-4 h-4 text-gray-900"
+											class="w-4 h-4 text-ink"
 										/>
 									</button>
 									<input
@@ -651,7 +651,7 @@
 											simAttended = next;
 											simAttendedText = String(next);
 										}}
-										class="w-16 px-2 py-1 text-center rounded-lg border border-gray-800 bg-white font-mono-num text-sm font-extrabold"
+										class="w-16 px-2 py-1 text-center rounded-lg border border-edge bg-surface font-mono-num text-sm font-extrabold"
 									/>
 									<button
 										type="button"
@@ -666,11 +666,11 @@
 										}}
 										disabled={simAttended >=
 											maxForecastAttended}
-										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										class="paper-btn p-1.5 rounded-lg bg-surface hover:bg-surface-muted-hover disabled:opacity-40"
 										aria-label="Increase attended classes"
 									>
 										<ChevronUp
-											class="w-4 h-4 text-gray-900"
+											class="w-4 h-4 text-ink"
 										/>
 									</button>
 								</div>
@@ -679,7 +679,7 @@
 							<div class="space-y-1.5">
 								<label
 									for="forecast-total"
-									class="block text-xs font-bold text-gray-900"
+									class="block text-xs font-bold text-ink"
 									>Total Classes</label
 								>
 								<div
@@ -698,11 +698,11 @@
 											syncAttendedToBounds(next);
 										}}
 										disabled={simTotal <= 0}
-										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										class="paper-btn p-1.5 rounded-lg bg-surface hover:bg-surface-muted-hover disabled:opacity-40"
 										aria-label="Decrease total classes"
 									>
 										<ChevronDown
-											class="w-4 h-4 text-gray-900"
+											class="w-4 h-4 text-ink"
 										/>
 									</button>
 									<input
@@ -741,7 +741,7 @@
 											simTotalText = String(next);
 											syncAttendedToBounds(next);
 										}}
-										class="w-16 px-2 py-1 text-center rounded-lg border border-gray-800 bg-white font-mono-num text-sm font-extrabold"
+										class="w-16 px-2 py-1 text-center rounded-lg border border-edge bg-surface font-mono-num text-sm font-extrabold"
 									/>
 									<button
 										type="button"
@@ -756,11 +756,11 @@
 											syncAttendedToBounds(next);
 										}}
 										disabled={simTotal >= maxForecastTotal}
-										class="paper-btn p-1.5 rounded-lg bg-white hover:bg-[#FAF6EE] disabled:opacity-40"
+										class="paper-btn p-1.5 rounded-lg bg-surface hover:bg-surface-muted-hover disabled:opacity-40"
 										aria-label="Increase total classes"
 									>
 										<ChevronUp
-											class="w-4 h-4 text-gray-900"
+											class="w-4 h-4 text-ink"
 										/>
 									</button>
 								</div>
@@ -773,12 +773,12 @@
 								>
 									<label
 										for="forecast-threshold"
-										class="text-xs font-bold text-gray-900"
+										class="text-xs font-bold text-ink"
 									>
 										Target Threshold
 									</label>
 									<span
-										class="text-xs font-extrabold font-mono-num text-gray-900"
+										class="text-xs font-extrabold font-mono-num text-ink"
 									>
 										{simThreshold}%
 									</span>
@@ -792,10 +792,10 @@
 										? 1
 										: 0.5}
 									bind:value={simThreshold}
-									class="w-full accent-violet-600 cursor-pointer"
+									class="w-full accent-forecast-accent cursor-pointer"
 								/>
 								<div
-									class="flex items-center justify-between text-[10px] font-mono-num text-gray-500"
+									class="flex items-center justify-between text-[10px] font-mono-num text-ink-subtle"
 								>
 									<span>1%</span>
 									<span>100%</span>
@@ -804,7 +804,7 @@
 
 							<!-- Include OD Classes Checkbox -->
 							<label
-								class="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-gray-800 cursor-pointer select-none"
+								class="flex items-center gap-2.5 p-2.5 rounded-xl bg-surface border border-edge cursor-pointer select-none"
 							>
 								<input
 									type="checkbox"
@@ -815,28 +815,28 @@
 											(includeOd ? 1 : -1) *
 												course.stats.od,
 										)}
-									class="w-4 h-4 accent-violet-600 rounded"
+									class="w-4 h-4 accent-forecast-accent rounded"
 								/>
-								<span class="text-xs font-bold text-gray-900">
+								<span class="text-xs font-bold text-ink">
 									Include OD Classes as Present
 								</span>
 							</label>
 
 							<!-- Outcome Card -->
 							<div
-								class="p-3 rounded-xl bg-white border-[1.5px] border-gray-800 space-y-1"
+								class="p-3 rounded-xl bg-surface border-[1.5px] border-edge space-y-1"
 							>
 								<p
-									class="text-[11px] font-bold uppercase text-gray-500"
+									class="text-[11px] font-bold uppercase text-ink-subtle"
 								>
 									Projected Result
 								</p>
 								<p
-									class="text-base font-extrabold text-gray-900 font-mono-num"
+									class="text-base font-extrabold text-ink font-mono-num"
 								>
 									{projectedStats.percentage.toFixed(2)}%
 									<span
-										class="text-xs font-normal text-gray-600"
+										class="text-xs font-normal text-ink-muted"
 									>
 										({projectedStats.totalPresent} / {projectedStats.totalConducted})
 									</span>
@@ -844,8 +844,8 @@
 								<p
 									class="text-xs font-bold {projectedStats
 										.bunks.type === 'bunks_left'
-										? 'text-emerald-700'
-										: 'text-rose-700'}"
+										? 'text-present-text'
+										: 'text-absent-text'}"
 								>
 									{#if projectedStats.bunks.type === "bunks_left"}
 										{projectedStats.bunks.count} bunk{projectedStats
@@ -867,10 +867,10 @@
 
 						<!-- Disclaimer -->
 						<div
-							class="flex items-start gap-2 text-[11px] text-gray-700 bg-white border border-gray-300 rounded-xl p-2.5"
+							class="flex items-start gap-2 text-[11px] text-ink-secondary bg-surface border border-edge-subtle rounded-xl p-2.5"
 						>
 							<AlertCircle
-								class="w-4 h-4 shrink-0 mt-0.5 text-gray-500"
+								class="w-4 h-4 shrink-0 mt-0.5 text-ink-subtle"
 							/>
 							<p>
 								Forecast simulation only — doesn't modify actual
@@ -884,9 +884,9 @@
 
 		<!-- Bottom Action -->
 		<div
-			class="pt-4 mt-4 border-t border-dashed border-gray-300 flex items-center justify-between gap-3"
+			class="pt-4 mt-4 border-t border-dashed border-edge-subtle flex items-center justify-between gap-3"
 		>
-			<span class="text-[11px] text-gray-500">
+			<span class="text-[11px] text-ink-subtle">
 				OD {course.odIsPresent
 					? "counts as Present ✓"
 					: "does not count as Present ×"}
@@ -895,8 +895,8 @@
 				type="button"
 				onclick={() => (forecastMode = !forecastMode)}
 				class="paper-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold {forecastMode
-					? 'bg-[#E5E7EB] text-gray-900'
-					: 'bg-white hover:bg-gray-100 text-gray-900'}"
+					? 'bg-surface-track text-ink'
+					: 'bg-surface hover:bg-surface-subtle-hover text-ink'}"
 			>
 				<TrendingUp class="w-4 h-4" />
 				{forecastMode ? "Close Forecast" : "Forecast"}

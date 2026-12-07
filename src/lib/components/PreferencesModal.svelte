@@ -1,18 +1,20 @@
 <script lang="ts">
-	import { fade, scale } from "svelte/transition";
+	import { fade, scale, slide } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import { AlertTriangle, SlidersHorizontal, Trash2, X } from "lucide-svelte";
 	import {
-		type BackgroundStyle,
+		type DarkPaletteId,
 		type OverviewViewMode,
 		type PreferencePatch,
 		type ThemeMode,
 	} from "$lib/preferences";
 	import {
-		backgroundStyle,
+		darkPalette,
+		resolvedTheme,
 		themeMode,
 		userPreferences,
 	} from "$lib/stores/preferences";
+	import { DARK_PALETTE_OPTIONS } from "$lib/theme";
 	import {
 		applyGuardedNumericInput,
 		commitNumericDraft,
@@ -72,8 +74,8 @@
 		updateField("themeMode", mode);
 	}
 
-	function selectBackgroundStyle(style: BackgroundStyle) {
-		updateField("backgroundStyle", style);
+	function selectDarkPalette(palette: DarkPaletteId) {
+		updateField("darkPalette", palette);
 	}
 
 	function updateField<K extends keyof PreferencePatch>(
@@ -121,12 +123,12 @@
 		/>
 		<span
 			aria-hidden="true"
-			class="w-11 h-6 rounded-full border-[1.5px] border-gray-800 transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-gray-900 peer-focus-visible:ring-offset-1 flex items-center px-0.5 {checked
-				? 'bg-[#86EFAC]'
-				: 'bg-gray-200'}"
+			class="w-11 h-6 rounded-full border-[1.5px] border-edge transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-ink-ring peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-surface-raised flex items-center px-0.5 {checked
+				? 'bg-present'
+				: 'bg-surface-track'}"
 		>
 			<span
-				class="switch-thumb size-[17px] rounded-full border border-gray-800 transition-transform duration-150 {checked
+				class="switch-thumb size-[17px] rounded-full border border-edge transition-transform duration-150 {checked
 					? 'translate-x-5'
 					: 'translate-x-0'}"
 			></span>
@@ -149,7 +151,7 @@
 <div
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4 overscroll-contain"
+	class="fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4 overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget && !showDeleteConfirmModal) onClose();
 	}}
@@ -169,19 +171,19 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="prefs-modal-card paper-card w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col bg-[#FFFDF8] p-5 sm:p-6 overflow-hidden"
+		class="prefs-modal-card paper-card w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col bg-surface-raised p-5 sm:p-6 overflow-hidden"
 	>
 		<div
 			data-modal-titlebar
-			class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-gray-300"
+			class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
 		>
 			<div class="flex items-center gap-2">
-				<h2 class="text-lg font-extrabold text-gray-900">Settings</h2>
+				<h2 class="text-lg font-extrabold text-ink">Settings</h2>
 			</div>
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+				class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
 				aria-label="Close settings"
 			>
 				<X class="w-4 h-4" />
@@ -191,19 +193,19 @@
 		<div class="flex-1 min-h-0 overflow-y-auto space-y-4 py-4 px-0.5">
 			<section class="space-y-2.5">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Defaults
 				</h3>
 				<div class="space-y-2.5">
 					<label
-						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-gray-900">
+							<p class="text-xs font-extrabold text-ink">
 								Exclude Weekends
 							</p>
-							<p class="text-[11px] text-gray-600 mt-0.5">
+							<p class="text-[11px] text-ink-muted mt-0.5">
 								{$userPreferences.excludeWeekends
 									? "Hides weekends from Timetable & Charts"
 									: "Shows weekends in Timetable & Charts"}
@@ -217,17 +219,17 @@
 									"excludeWeekends",
 									e.currentTarget.checked,
 								)}
-							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+							class="w-5 h-5 mt-0.5 accent-present-accent shrink-0"
 						/>
 					</label>
 
-					<div class="paper-card-sm p-3.5 bg-[#FAF6EE] space-y-2">
+					<div class="paper-card-sm p-3.5 bg-surface-muted space-y-2">
 						<div class="flex items-center justify-between gap-2">
 							<div>
-								<p class="text-xs font-extrabold text-gray-900">
+								<p class="text-xs font-extrabold text-ink">
 									Default Global Threshold
 								</p>
-								<p class="text-[11px] text-gray-600">
+								<p class="text-[11px] text-ink-muted">
 									Pre-fills {$userPreferences.defaultThreshold}%
 									as the target for newly created courses
 								</p>
@@ -270,7 +272,7 @@
 											);
 									}}
 									onblur={commitDefaultThreshold}
-									class="w-16 px-2 py-1 rounded-lg border border-gray-800 bg-white text-xs font-mono-num font-bold text-right"
+									class="w-16 px-2 py-1 rounded-lg border border-edge bg-surface text-xs font-mono-num font-bold text-right"
 								/>
 								<span class="text-xs font-bold">%</span>
 							</div>
@@ -278,13 +280,13 @@
 					</div>
 
 					<label
-						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-gray-900">
+							<p class="text-xs font-extrabold text-ink">
 								Default OD Inclusion
 							</p>
-							<p class="text-[11px] text-gray-600 mt-0.5">
+							<p class="text-[11px] text-ink-muted mt-0.5">
 								{$userPreferences.defaultOdIsPresent
 									? "Counts OD as Present by default for new courses"
 									: "Does not count OD as Present by default for new courses"}
@@ -298,37 +300,37 @@
 									"defaultOdIsPresent",
 									e.currentTarget.checked,
 								)}
-							class="w-5 h-5 mt-0.5 accent-emerald-600 shrink-0"
+							class="w-5 h-5 mt-0.5 accent-present-accent shrink-0"
 						/>
 					</label>
 					<div
-						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-gray-900">
+							<p class="text-xs font-extrabold text-ink">
 								Overview on Launch
 							</p>
 						</div>
 						<div
-							class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
+							class="inline-flex rounded-xl border border-edge bg-surface overflow-hidden shrink-0"
 						>
 							<button
 								type="button"
 								onclick={() => selectLaunchOverview("donut")}
 								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$userPreferences.launchOverviewView ===
 								'donut'
-									? 'bg-[#86EFAC] text-gray-900'
-									: 'text-gray-600 hover:bg-gray-50'}"
+									? 'bg-present text-ink'
+									: 'text-ink-muted hover:bg-surface-subtle'}"
 							>
 								Donut
 							</button>
 							<button
 								type="button"
 								onclick={() => selectLaunchOverview("detailed")}
-								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$userPreferences.launchOverviewView ===
+								class="px-2.5 py-1 text-xs font-extrabold border-l border-edge transition-colors {$userPreferences.launchOverviewView ===
 								'detailed'
-									? 'bg-[#86EFAC] text-gray-900'
-									: 'text-gray-600 hover:bg-gray-50'}"
+									? 'bg-present text-ink'
+									: 'text-ink-muted hover:bg-surface-subtle'}"
 							>
 								Detailed
 							</button>
@@ -339,94 +341,94 @@
 
 			<section class="space-y-2.5 pt-1">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Appearance
 				</h3>
 				<div class="space-y-2.5">
-					<div
-						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
-					>
-						<div>
-							<p class="text-xs font-extrabold text-gray-900">
-								Theme
-							</p>
+					<div class="paper-card-sm p-3.5 bg-surface-muted space-y-3">
+						<div class="flex items-center justify-between gap-3">
+							<div>
+								<p class="text-xs font-extrabold text-ink">
+									Theme
+								</p>
+							</div>
+							<div
+								class="inline-flex rounded-xl border border-edge bg-surface overflow-hidden shrink-0"
+							>
+								<button
+									type="button"
+									onclick={() => selectThemeMode("system")}
+									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$themeMode ===
+									'system'
+										? 'bg-present text-ink'
+										: 'text-ink-muted hover:bg-surface-subtle'}"
+								>
+									System
+								</button>
+								<button
+									type="button"
+									onclick={() => selectThemeMode("light")}
+									class="px-2.5 py-1 text-xs font-extrabold border-l border-edge transition-colors {$themeMode ===
+									'light'
+										? 'bg-present text-ink'
+										: 'text-ink-muted hover:bg-surface-subtle'}"
+								>
+									Light
+								</button>
+								<button
+									type="button"
+									onclick={() => selectThemeMode("dark")}
+									class="px-2.5 py-1 text-xs font-extrabold border-l border-edge transition-colors {$themeMode ===
+									'dark'
+										? 'bg-present text-ink'
+										: 'text-ink-muted hover:bg-surface-subtle'}"
+								>
+									Dark
+								</button>
+							</div>
 						</div>
-						<div
-							class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
-						>
-							<button
-								type="button"
-								onclick={() => selectThemeMode("system")}
-								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$themeMode ===
-								'system'
-									? 'bg-[#86EFAC] text-gray-900'
-									: 'text-gray-600 hover:bg-gray-50'}"
+
+						{#if $resolvedTheme === 'dark'}
+							<div
+								transition:slide={{ duration: 150, easing: cubicOut }}
+								class="pt-2.5  space-y-2"
 							>
-								System
-							</button>
-							<button
-								type="button"
-								onclick={() => selectThemeMode("light")}
-								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$themeMode ===
-								'light'
-									? 'bg-[#86EFAC] text-gray-900'
-									: 'text-gray-600 hover:bg-gray-50'}"
-							>
-								Light
-							</button>
-							<button
-								type="button"
-								onclick={() => selectThemeMode("dark")}
-								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$themeMode ===
-								'dark'
-									? 'bg-[#86EFAC] text-gray-900'
-									: 'text-gray-600 hover:bg-gray-50'}"
-							>
-								Dark
-							</button>
-						</div>
+								<div
+									class="grid grid-cols-3 rounded-xl border border-edge bg-surface overflow-hidden"
+									role="radiogroup"
+									aria-label="Dark palette"
+								>
+									{#each DARK_PALETTE_OPTIONS as option, i}
+										<button
+											type="button"
+											role="radio"
+											aria-checked={$darkPalette === option.id}
+											onclick={() => selectDarkPalette(option.id)}
+											class="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-extrabold transition-colors {i > 0
+												? 'border-l border-edge'
+												: ''} {$darkPalette === option.id
+												? 'bg-present text-ink'
+												: 'text-ink-muted hover:bg-surface-subtle'}"
+										>
+											<span
+												class="w-2.5 h-2.5 rounded-full border border-ink-subtle shrink-0"
+												style="background-color: {option.previewColor};"
+												aria-hidden="true"
+											></span>
+											<span>{option.label}</span>
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
 					</div>
 
-					<div
-						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
-					>
-						<div>
-							<p class="text-xs font-extrabold text-gray-900">
-								Page Background
-							</p>
-						</div>
-						<div
-							class="inline-flex rounded-xl border border-gray-800 bg-white overflow-hidden shrink-0"
-						>
-							<button
-								type="button"
-								onclick={() =>
-									selectBackgroundStyle("gradient")}
-								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$backgroundStyle ===
-								'gradient'
-									? 'bg-[#86EFAC] text-gray-900'
-									: 'text-gray-600 hover:bg-gray-50'}"
-							>
-								Gradient
-							</button>
-							<button
-								type="button"
-								onclick={() => selectBackgroundStyle("plain")}
-								class="px-2.5 py-1 text-xs font-extrabold border-l border-gray-800 transition-colors {$backgroundStyle ===
-								'plain'
-									? 'bg-[#86EFAC] text-gray-900'
-									: 'text-gray-600 hover:bg-gray-50'}"
-							>
-								Plain
-							</button>
-						</div>
-					</div>
 					<label
-						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-gray-900">
+							<p class="text-xs font-extrabold text-ink">
 								Compact Timetable
 							</p>
 						</div>
@@ -441,16 +443,16 @@
 
 			<section class="space-y-2.5 pt-1">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Interactions
 				</h3>
 				<div class="space-y-2.5">
 					<label
-						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-[#FAF6EE]"
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-gray-900">
+							<p class="text-xs font-extrabold text-ink">
 								Swipe action in today's classes
 							</p>
 						</div>
@@ -465,15 +467,15 @@
 
 			<section class="space-y-2.5 pt-1">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 px-0.5"
+					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Account
 				</h3>
 				<div
-					class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-[#FAF6EE]"
+					class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
 				>
 					<div>
-						<p class="text-xs font-extrabold text-gray-900">
+						<p class="text-xs font-extrabold text-ink">
 							Delete Account
 						</p>
 					</div>
@@ -484,7 +486,7 @@
 							deleteError = null;
 							showDeleteConfirmModal = true;
 						}}
-						class="paper-btn px-3 py-1.5 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950 inline-flex items-center gap-1.5 shrink-0"
+						class="paper-btn px-3 py-1.5 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink inline-flex items-center gap-1.5 shrink-0"
 					>
 						<Trash2 class="w-3.5 h-3.5" />
 						Delete
@@ -494,12 +496,12 @@
 		</div>
 
 		<div
-			class="shrink-0 flex items-center justify-end pt-3 border-t border-dashed border-gray-300"
+			class="shrink-0 flex items-center justify-end pt-3 border-t border-dashed border-edge-subtle"
 		>
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900"
+				class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
 			>
 				Done
 			</button>
@@ -512,7 +514,7 @@
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-10000 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+		class="fixed inset-0 z-10000 bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget && !deletingAccount) {
 				showDeleteConfirmModal = false;
@@ -536,18 +538,18 @@
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			class="paper-card w-full max-w-sm bg-[#FFFDF8] p-5 space-y-4"
+			class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 		>
 			<div class="flex items-start justify-between gap-3">
 				<div class="flex items-start gap-3">
 					<div>
 						<h3
 							id="delete-account-title"
-							class="text-base font-extrabold text-gray-900 leading-tight"
+							class="text-base font-extrabold text-ink leading-tight"
 						>
 							Delete your account? 🥺
 						</h3>
-						<p class="text-xs text-gray-600 mt-1.5 leading-relaxed">
+						<p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
 							<strong>This action cannot be undone.</strong>
 						</p>
 					</div>
@@ -556,7 +558,7 @@
 					type="button"
 					disabled={deletingAccount}
 					onclick={() => (showDeleteConfirmModal = false)}
-					class="p-1 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0 disabled:opacity-40"
+					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0 disabled:opacity-40"
 					aria-label="Close delete account dialog"
 				>
 					<X class="w-4 h-4" />
@@ -566,10 +568,10 @@
 			<div class="space-y-1.5">
 				<label
 					for="delete-account-confirm-input"
-					class="block text-xs font-bold text-gray-700"
+					class="block text-xs font-bold text-ink-secondary"
 				>
 					Type &nbsp;
-					<span class="font-mono-num font-extrabold text-rose-700">
+					<span class="font-mono-num font-extrabold text-absent-text">
 						{DELETE_CONFIRM_PHRASE}
 					</span>
 					&nbsp;to confirm:
@@ -583,13 +585,13 @@
 					autocomplete="off"
 					spellcheck={false}
 					disabled={deletingAccount}
-					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-rose-800 bg-white text-xs font-bold text-gray-900"
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-absent-border bg-surface text-xs font-bold text-ink"
 				/>
 			</div>
 
 			{#if deleteError}
 				<div
-					class="p-2.5 rounded-xl bg-rose-50 border border-rose-700 text-xs font-bold text-rose-900"
+					class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
 				>
 					{deleteError}
 				</div>
@@ -600,7 +602,7 @@
 					type="button"
 					disabled={deletingAccount}
 					onclick={() => (showDeleteConfirmModal = false)}
-					class="paper-btn px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF6EE] text-xs font-bold text-gray-800 disabled:opacity-40"
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-xs font-bold text-ink-strong disabled:opacity-40"
 				>
 					Cancel
 				</button>
@@ -609,7 +611,7 @@
 					disabled={deletingAccount ||
 						deleteConfirmText.trim() !== DELETE_CONFIRM_PHRASE}
 					onclick={handleConfirmDeleteAccount}
-					class="paper-btn px-4 py-2 rounded-xl bg-[#FDA4AF] hover:bg-[#fb7185] text-xs font-extrabold text-rose-950 disabled:opacity-40 disabled:cursor-not-allowed"
+					class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink disabled:opacity-40 disabled:cursor-not-allowed"
 				>
 					{deletingAccount ? "Deleting..." : "Delete Account"}
 				</button>
@@ -620,11 +622,7 @@
 
 <style>
 	.switch-thumb {
-		background-color: #ffffff;
-	}
-
-	:global(html.dark) .switch-thumb {
-		background-color: #f1f5f9;
+		background-color: var(--t-switch-thumb);
 	}
 
 	@media (max-width: 419px) {

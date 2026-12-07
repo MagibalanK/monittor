@@ -282,15 +282,15 @@
 	function blockColorClass(status: SlotDisplayStatus): string {
 		switch (status) {
 			case "ATTENDED":
-				return "bg-[#86EFAC]";
+				return "bg-present";
 			case "ABSENT":
-				return "bg-[#FDA4AF]";
+				return "bg-absent";
 			case "OD":
-				return "bg-[#FDE047]";
+				return "bg-od";
 			case "CANCELLED":
 				return "striped-cancelled";
 			default:
-				return "bg-gray-200";
+				return "bg-surface-track";
 		}
 	}
 
@@ -374,13 +374,13 @@
 	function statusIconColorClass(status: SlotDisplayStatus): string {
 		switch (status) {
 			case "ATTENDED":
-				return "text-emerald-950 opacity-85";
+				return "text-present-ink opacity-85";
 			case "ABSENT":
-				return "text-rose-950 opacity-85";
+				return "text-absent-ink opacity-85";
 			case "OD":
-				return "text-amber-950 opacity-85";
+				return "text-od-ink opacity-85";
 			default:
-				return "text-gray-600 opacity-75";
+				return "text-ink-muted opacity-75";
 		}
 	}
 </script>
@@ -430,7 +430,7 @@
 	<span
 		class="absolute {isCompact
 			? 'top-0.5 left-1'
-			: 'top-1 left-1.5'} pointer-events-none leading-none text-gray-900 opacity-85"
+			: 'top-1 left-1.5'} pointer-events-none leading-none text-ink opacity-85"
 		title="Has note"
 		aria-hidden="true"
 	>
@@ -456,7 +456,7 @@
 				if (popupClickGuard.consumeSuppressedClick()) return;
 				trackedMark(targetSlot, "ATTENDED");
 			}}
-			class="flex items-center justify-center bg-[#86EFAC] hover:bg-[#4ade80] text-emerald-950 font-extrabold leading-none {isCompact
+			class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold leading-none {isCompact
 				? 'text-xs'
 				: 'text-sm'} cursor-pointer"
 			title="Mark Present"
@@ -472,7 +472,7 @@
 				if (popupClickGuard.consumeSuppressedClick()) return;
 				trackedMark(targetSlot, "ABSENT");
 			}}
-			class="flex items-center justify-center bg-[#FDA4AF] hover:bg-[#fb7185] text-rose-950 border-x border-gray-800/40 font-extrabold leading-none {isCompact
+			class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold leading-none {isCompact
 				? 'text-xs'
 				: 'text-sm'} cursor-pointer"
 			title="Mark Absent"
@@ -490,7 +490,7 @@
 						?.parentElement ?? (e.currentTarget as HTMLElement);
 				openCellInteraction(targetKey, [targetSlot], cellWrapper);
 			}}
-			class="flex items-center justify-center bg-[#FFFDF8] hover:bg-[#FEF08A] text-gray-900 cursor-pointer"
+			class="flex items-center justify-center bg-surface-raised hover:bg-od-highlight text-ink cursor-pointer"
 			title="Other options"
 			aria-label="More options for {courseName}"
 		>
@@ -504,11 +504,11 @@
 		<div class="flex items-center gap-2.5">
 			<div>
 				<h2
-					class="text-lg font-extrabold tracking-tight text-gray-900 leading-tight"
+					class="text-lg font-extrabold tracking-tight text-ink leading-tight"
 				>
 					Time Table
 				</h2>
-				<p class="text-xs text-gray-600 font-mono-num">{weekLabel}</p>
+				<p class="text-xs text-ink-muted font-mono-num">{weekLabel}</p>
 			</div>
 		</div>
 
@@ -527,8 +527,8 @@
 						dayPopup = null;
 					}}
 					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold {addCompMode
-						? 'bg-[#FDE047] text-gray-900 dark-neutral-active'
-						: 'bg-white hover:bg-[#FEFCE8] text-gray-900'}"
+						? 'dark-neutral-active'
+						: 'bg-surface hover:bg-od-subtle-hover text-ink'}"
 				>
 					<CalendarPlus class="w-3.5 h-3.5" />
 					{addCompMode ? "Done" : "Add Comp"}
@@ -540,7 +540,7 @@
 					<button
 						type="button"
 						onclick={handleTimetableUndo}
-						class="paper-btn p-1.5 rounded-xl bg-white hover:bg-[#FAF6EE] inline-flex items-center justify-center text-gray-900"
+						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-muted-hover inline-flex items-center justify-center text-ink"
 						title="Undo"
 						aria-label="Undo last timetable action"
 					>
@@ -549,12 +549,12 @@
 				{/if}
 
 				<div
-					class="inline-flex items-center rounded-xl border-[1.5px] border-gray-800 bg-white overflow-hidden"
+					class="inline-flex items-center rounded-xl border-[1.5px] border-edge bg-surface overflow-hidden"
 				>
 					<button
 						type="button"
 						onclick={() => onNavigateWeek(-1)}
-						class="px-2.5 py-1.5 hover:bg-[#FAF6EE] border-r border-gray-800"
+						class="px-2.5 py-1.5 hover:bg-surface-muted-hover border-r border-edge"
 						aria-label="Previous week"
 					>
 						<ChevronLeft class="w-4 h-4" />
@@ -562,19 +562,19 @@
 					<button
 						type="button"
 						onclick={() => onNavigateWeek("today")}
-						class="px-2.5 min-[450px]:px-3 py-1.5 text-xs font-extrabold hover:bg-[#FAF6EE] border-r border-gray-800 inline-flex items-center justify-center"
+						class="px-2.5 min-[450px]:px-3 py-1.5 text-xs font-extrabold hover:bg-surface-muted-hover border-r border-edge inline-flex items-center justify-center"
 						aria-label="This Week"
 						title="This Week"
 					>
 						<span
-							class="min-[450px]:hidden w-3 h-3 rounded-full border-[1.75px] border-gray-800"
+							class="min-[450px]:hidden w-3 h-3 rounded-full border-[1.75px] border-edge"
 						></span>
 						<span class="hidden min-[450px]:inline">This Week</span>
 					</button>
 					<button
 						type="button"
 						onclick={() => onNavigateWeek(1)}
-						class="px-2.5 py-1.5 hover:bg-[#FAF6EE]"
+						class="px-2.5 py-1.5 hover:bg-surface-muted-hover"
 						aria-label="Next week"
 					>
 						<ChevronRight class="w-4 h-4" />
@@ -587,9 +587,9 @@
 	<div class={courses.length > 0 ? "space-y-2.5" : "paper-card p-4 sm:p-6"}>
 		{#if courses.length === 0}
 			<div
-				class="rounded-xl border border-dashed border-gray-300 bg-[#FAF6EE] p-8 text-center"
+				class="rounded-xl border border-dashed border-edge-subtle bg-surface-muted p-8 text-center"
 			>
-				<p class="text-xs font-bold text-gray-600">
+				<p class="text-xs font-bold text-ink-muted">
 					Your weekly timetable will appear here once you add courses
 				</p>
 			</div>
@@ -597,7 +597,7 @@
 			<div class="overflow-x-auto {compact ? '' : 'pb-1'}">
 				<div
 					class={compact
-						? "grid gap-[1px] bg-gray-800 min-w-full w-max rounded-2xl border-[1.5px] border-gray-800 overflow-hidden"
+						? "grid gap-[1px] bg-surface-divider min-w-full w-max rounded-2xl border-[1.5px] border-edge overflow-hidden"
 						: "grid gap-1.5 w-max"}
 					style={compact
 						? `grid-template-columns: max-content repeat(${displayColumns.length}, minmax(54px, 1fr));`
@@ -605,8 +605,8 @@
 				>
 					<div
 						class={compact
-							? "px-2 py-1.5 rounded-none bg-[#F3EDE0] text-[10px] font-extrabold uppercase tracking-wider text-gray-700 flex items-center whitespace-nowrap"
-							: "px-3 py-2 rounded-xl bg-[#F3EDE0] border-[1.5px] border-gray-800 text-[11px] font-extrabold uppercase tracking-wider text-gray-700 flex items-center whitespace-nowrap"}
+							? "px-2 py-1.5 rounded-none bg-surface-warm text-[10px] font-extrabold uppercase tracking-wider text-ink-secondary flex items-center whitespace-nowrap"
+							: "px-3 py-2 rounded-xl bg-surface-warm border-[1.5px] border-edge text-[11px] font-extrabold uppercase tracking-wider text-ink-secondary flex items-center whitespace-nowrap"}
 					>
 						Course
 					</div>
@@ -640,22 +640,22 @@
 							aria-expanded={isDayHighlighted}
 							class="relative {compact
 								? 'px-0.5 py-1.5 rounded-none leading-tight'
-								: 'px-2 py-2 rounded-xl border-[1.5px] border-gray-800'} text-center transition {col.isToday
-								? 'bg-[#DBEAFE]'
+								: 'px-2 py-2 rounded-xl border-[1.5px] border-edge'} text-center transition {col.isToday
+								? 'bg-info-highlight'
 								: col.isWeekend
-									? 'bg-[#FEF3C7] dark-neutral-weekend'
-									: 'bg-[#F3EDE0]'} {!addCompMode &&
+									? 'bg-od-soft dark-neutral-weekend'
+									: 'bg-surface-warm'} {!addCompMode &&
 							activeSemester
 								? 'cursor-pointer hover:brightness-95'
 								: ''} {isDayHighlighted
-								? 'ring-2 ring-gray-900 ring-offset-1 z-10'
+								? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10'
 								: ''}"
 						>
 							{#if hasDayNote}
 								<span
 									class="absolute {compact
 										? 'top-0.5 left-0.5'
-										: 'top-1 left-1.5'} pointer-events-none leading-none text-gray-700"
+										: 'top-1 left-1.5'} pointer-events-none leading-none text-ink-secondary"
 									title="Has day note"
 									aria-hidden="true"
 								>
@@ -669,14 +669,14 @@
 							<p
 								class="{compact
 									? 'text-[10px]'
-									: 'text-xs'} font-extrabold text-gray-900"
+									: 'text-xs'} font-extrabold text-ink"
 							>
 								{DAY_LABELS[col.day]}
 							</p>
 							<p
 								class="{compact
 									? 'text-[9px]'
-									: 'text-[10px]'} font-mono-num text-gray-600 whitespace-nowrap"
+									: 'text-[10px]'} font-mono-num text-ink-muted whitespace-nowrap"
 							>
 								{formatDateDDMM(col.date)}
 							</p>
@@ -688,12 +688,12 @@
 							<button
 								type="button"
 								onclick={() => onSelectCourse(course)}
-								class="rounded-none bg-white hover:bg-[#FAF6EE] text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
+								class="rounded-none bg-surface hover:bg-surface-muted-hover text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
 								title="View {course.name} details"
 								aria-label="View {course.name} details"
 							>
 								<p
-									class="text-[11px] leading-tight font-extrabold text-gray-900 whitespace-nowrap"
+									class="text-[11px] leading-tight font-extrabold text-ink whitespace-nowrap"
 								>
 									{course.name}
 								</p>
@@ -702,12 +702,12 @@
 							<button
 								type="button"
 								onclick={() => onSelectCourse(course)}
-								class="w-full rounded-xl border-[1.5px] border-gray-800 bg-white hover:bg-[#FAF6EE] flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer"
+								class="w-full rounded-xl border-[1.5px] border-edge bg-surface hover:bg-surface-muted-hover flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer"
 								title="View {course.name} details"
 								aria-label="View {course.name} details"
 							>
 								<span
-									class="w-6 h-6 rounded-lg border border-gray-800 flex items-center justify-center shrink-0"
+									class="w-6 h-6 rounded-lg border border-edge flex items-center justify-center shrink-0"
 									style="background-color: {getThemedCourseColor(
 										course.color,
 										$resolvedTheme === 'dark',
@@ -715,11 +715,11 @@
 								>
 									<CourseIcon
 										name={course.iconSvg}
-										class="w-3.5 h-3.5 text-gray-900"
+										class="w-3.5 h-3.5 text-ink"
 									/>
 								</span>
 								<p
-									class="flex-1 text-xs font-extrabold text-gray-900 whitespace-nowrap"
+									class="flex-1 text-xs font-extrabold text-ink whitespace-nowrap"
 								>
 									{course.name}
 								</p>
@@ -738,9 +738,9 @@
 								multiCellState?.key === cellKey}
 							<div
 								class="{compact
-									? `relative rounded-none ${slots.length > 0 ? "bg-white" : "bg-[#FAF8F5]"} min-h-9.5 overflow-hidden flex flex-col`
-									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-gray-800 bg-white" : "border-dashed border-gray-300 bg-[#FAF6EE]"} min-h-14.5 overflow-hidden flex flex-col`} {isCellHighlighted
-									? 'ring-2 ring-gray-900 ring-offset-1 z-10'
+									? `relative rounded-none ${slots.length > 0 ? "bg-surface" : "bg-surface-empty"} min-h-9.5 overflow-hidden flex flex-col`
+									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-edge bg-surface" : "border-dashed border-edge-subtle bg-surface-muted"} min-h-14.5 overflow-hidden flex flex-col`} {isCellHighlighted
+									? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10'
 									: ''}"
 							>
 								{#if addCompMode}
@@ -748,7 +748,7 @@
 										type="button"
 										onclick={() =>
 											openCompPrompt(course, col.date)}
-										class="w-full h-full flex-1 flex flex-col items-center justify-center gap-0.5 bg-[#FEFCE8] hover:bg-[#FEF08A] transition-colors p-0.5 cursor-pointer"
+										class="w-full h-full flex-1 flex flex-col items-center justify-center gap-0.5 bg-od-subtle hover:bg-od-highlight transition-colors p-0.5 cursor-pointer"
 										title="Add compensation class for {course.name} on {formatShortDate(
 											col.date,
 										)}"
@@ -756,17 +756,17 @@
 										<span
 											class="{compact
 												? 'w-5 h-5 rounded-none'
-												: 'w-6 h-6 rounded-full'} bg-white border-[1.5px] border-gray-800 flex items-center justify-center"
+												: 'w-6 h-6 rounded-full'} bg-surface border-[1.5px] border-edge flex items-center justify-center"
 										>
 											<Plus
 												class="{compact
 													? 'w-3 h-3'
-													: 'w-3.5 h-3.5'} text-gray-900"
+													: 'w-3.5 h-3.5'} text-ink"
 											/>
 										</span>
 										{#if slots.length > 0 && !compact}
 											<span
-												class="text-[9px] font-mono-num font-bold text-gray-700"
+												class="text-[9px] font-mono-num font-bold text-ink-secondary"
 											>
 												{slots.length} slot{slots.length >
 												1
@@ -777,7 +777,7 @@
 									</button>
 								{:else if slots.length === 0}
 									<div
-										class="flex-1 flex items-center justify-center text-[10px] text-gray-400"
+										class="flex-1 flex items-center justify-center text-[10px] text-ink-faint"
 									>
 										—
 									</div>
@@ -853,7 +853,7 @@
 												<div
 													class="flex-1 flex items-center justify-center bg-clip-padding {slotIdx >
 													0
-														? 'border-l border-gray-800/65'
+														? 'border-l border-edge-split'
 														: ''} {blockColorClass(
 														s.status,
 													)} transition-colors"
@@ -875,7 +875,7 @@
 												<span
 													class="{compact
 														? 'text-[10px]'
-														: 'text-xs'} font-mono-num font-extrabold text-gray-900"
+														: 'text-xs'} font-mono-num font-extrabold text-ink"
 												>
 													{cellSummary(course, slots)}
 												</span>
@@ -907,31 +907,31 @@
 			</div>
 
 			<div
-				class="flex flex-wrap items-center gap-3 text-[11px] text-gray-600 pt-1"
+				class="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted pt-1"
 			>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-[#86EFAC] border border-gray-800"
+						class="w-3 h-3 rounded bg-present border border-edge"
 					></span> Attended
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-[#FDA4AF] border border-gray-800"
+						class="w-3 h-3 rounded bg-absent border border-edge"
 					></span> Absent
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-[#FDE047] border border-gray-800"
+						class="w-3 h-3 rounded bg-od border border-edge"
 					></span> OD
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-gray-200 border border-gray-800"
+						class="w-3 h-3 rounded bg-surface-track border border-edge"
 					></span> No Data
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded striped-cancelled border border-gray-800"
+						class="w-3 h-3 rounded striped-cancelled border border-edge"
 					></span> Cancelled
 				</span>
 			</div>
@@ -984,7 +984,7 @@
 			onDismiss: () => (multiCellState = null),
 			onScroll: followMultiAnchor,
 		}}
-		class="paper-card fixed z-9980 p-1.5 bg-[#FFFDF8] space-y-1.5 max-h-[60vh] overflow-y-auto"
+		class="paper-card fixed z-9980 p-1.5 bg-surface-raised space-y-1.5 max-h-[60vh] overflow-y-auto"
 		style="left: {multiPopupPos.left}px; top: {multiPopupPos.top}px; width: {multiCellWidth +
 			12}px;"
 		onclick={(e) => e.stopPropagation()}
@@ -1007,9 +1007,9 @@
 			{#each multiCellSlots as slot (`${slot.scheduleId}:${slot.date}`)}
 				{@const mKey = `multi:${slot.scheduleId}:${slot.date}`}
 				<div
-					class="relative h-12 rounded-xl border-[1.5px] border-gray-800 overflow-hidden flex flex-col {singleSlotPopup?.key ===
+					class="relative h-12 rounded-xl border-[1.5px] border-edge overflow-hidden flex flex-col {singleSlotPopup?.key ===
 					mKey
-						? 'ring-2 ring-gray-900 ring-offset-1'
+						? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised'
 						: ''}"
 				>
 					{#if $isDesktopHover}
@@ -1094,7 +1094,7 @@
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-[10000] bg-gray-900/40 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+		class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget) compTarget = null;
 		}}
@@ -1115,21 +1115,21 @@
 				easing: cubicOut,
 			}}
 			out:modalExitTransition
-			class="paper-card w-full max-w-sm p-5 space-y-4 bg-[#FFFDF8]"
+			class="paper-card w-full max-w-sm p-5 space-y-4 bg-surface-raised"
 		>
 			<div data-modal-titlebar class="flex items-start justify-between gap-2">
 				<div>
-					<h3 class="text-base font-extrabold text-gray-900 mt-1.5">
+					<h3 class="text-base font-extrabold text-ink mt-1.5">
 						{compTarget.course.name}
 					</h3>
-					<p class="text-xs text-gray-600 font-mono-num">
+					<p class="text-xs text-ink-muted font-mono-num">
 						Date: {formatShortDate(compTarget.date)}
 					</p>
 				</div>
 				<button
 					type="button"
 					onclick={() => (compTarget = null)}
-					class="p-1 rounded-lg hover:bg-gray-100"
+					class="p-1 rounded-lg hover:bg-surface-subtle-hover"
 					aria-label="Cancel add comp"
 				>
 					<X class="w-4 h-4" />
@@ -1140,7 +1140,7 @@
 				<div>
 					<label
 						for="comp-start"
-						class="block text-[11px] font-bold text-gray-700 mb-1"
+						class="block text-[11px] font-bold text-ink-secondary mb-1"
 					>
 						Start Time (Optional)
 					</label>
@@ -1148,13 +1148,13 @@
 						id="comp-start"
 						type="time"
 						bind:value={compStartTime}
-						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono-num"
+						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
 					/>
 				</div>
 				<div>
 					<label
 						for="comp-end"
-						class="block text-[11px] font-bold text-gray-700 mb-1"
+						class="block text-[11px] font-bold text-ink-secondary mb-1"
 					>
 						End Time (Optional)
 					</label>
@@ -1162,7 +1162,7 @@
 						id="comp-end"
 						type="time"
 						bind:value={compEndTime}
-						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono-num"
+						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
 					/>
 				</div>
 			</div>
@@ -1171,7 +1171,7 @@
 				<button
 					type="button"
 					onclick={() => (compTarget = null)}
-					class="paper-btn px-3.5 py-2 rounded-xl bg-white text-xs font-bold"
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-xs font-bold"
 				>
 					Cancel
 				</button>
@@ -1182,7 +1182,7 @@
 							compEndTime &&
 							compEndTime < compStartTime,
 					)}
-					class="paper-btn px-4 py-2 rounded-xl bg-[#86EFAC] text-xs font-extrabold text-gray-900 disabled:opacity-40"
+					class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink disabled:opacity-40"
 				>
 					Add Comp Class
 				</button>

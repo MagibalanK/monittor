@@ -97,7 +97,7 @@
 <div
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="course-modal-backdrop fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="course-modal-backdrop fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -117,33 +117,33 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="course-modal-card paper-card w-full max-w-2xl bg-[#FFFDF8] p-5 sm:p-6 space-y-4"
+		class="course-modal-card paper-card w-full max-w-2xl bg-surface-raised p-5 sm:p-6 space-y-4"
 	>
 		<div
 			data-modal-titlebar
-			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-gray-300"
+			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
 		>
 			<div>
-				<h2 class="text-lg font-extrabold text-gray-900">
+				<h2 class="text-lg font-extrabold text-ink">
 					Import Courses
 				</h2>
 			</div>
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn p-1.5 rounded-xl bg-white hover:bg-gray-100"
+				class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
 				aria-label="Close import modal"
 			>
 				<X class="w-4 h-4" />
 			</button>
 		</div>
 
-		<div class="rounded-xl border border-gray-300 bg-[#FAF6EE] p-3">
-			<p class="text-xs font-extrabold text-gray-900">Instructions:</p>
+		<div class="rounded-xl border border-edge-subtle bg-surface-muted p-3">
+			<p class="text-xs font-extrabold text-ink">Instructions:</p>
 
 			<div class="mt-3 space-y-2.5">
 				<ol
-					class="list-decimal pl-5 space-y-1 text-[11px] text-gray-700 font-semibold"
+					class="list-decimal pl-5 space-y-1 text-[11px] text-ink-secondary font-semibold"
 				>
 					<li>
 						Upload a clear photo/screenshot of your timetable to any
@@ -161,14 +161,14 @@
 
 				<div class="flex items-center justify-between gap-2">
 					<span
-						class="text-[10px] font-extrabold uppercase tracking-wide text-gray-500"
+						class="text-[10px] font-extrabold uppercase tracking-wide text-ink-subtle"
 					>
 						Prompt:
 					</span>
 					<button
 						type="button"
 						onclick={copyPrompt}
-						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-[11px] font-extrabold text-gray-900"
+						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[11px] font-extrabold text-ink"
 					>
 						{#if copied}
 							<Check class="w-3 h-3" /> Copied!
@@ -182,7 +182,7 @@
 					readonly
 					rows="5"
 					value={TIMETABLE_IMPORT_PROMPT}
-					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-300 bg-white text-[11px] leading-relaxed text-gray-700 font-mono resize-y"
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge-subtle bg-surface text-[11px] leading-relaxed text-ink-secondary font-mono resize-y"
 					aria-label="Prompt to copy"></textarea>
 			</div>
 		</div>
@@ -190,7 +190,7 @@
 		<div>
 			<label
 				for="import-json"
-				class="block text-xs font-extrabold text-gray-800 mb-1"
+				class="block text-xs font-extrabold text-ink-strong mb-1"
 			>
 				Paste the AI's JSON
 			</label>
@@ -202,13 +202,13 @@
 				}}
 				rows="8"
 				placeholder={'{ "courses": [ { "name": "LAC", "schedules": [ { "day": "MON", "startTime": "09:20", "endTime": "10:10" } ] } ] }'}
-				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-gray-800 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-gray-800/20 resize-y"
+				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono focus:outline-none focus:ring-2 focus:ring-focus-halo resize-y"
 			></textarea>
 		</div>
 
 		{#if parsed.error}
 			<div
-				class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-700 text-xs font-bold text-rose-900"
+				class="flex items-start gap-2 p-3 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
 			>
 				<CircleAlert class="w-4 h-4 shrink-0 mt-0.5" />
 				<span>{parsed.error}</span>
@@ -216,7 +216,7 @@
 		{:else if parsed.result}
 			{#if parsed.result.warnings.length > 0}
 				<div
-					class="p-3 rounded-xl bg-amber-50 border border-amber-500 text-[11px] text-amber-900"
+					class="p-3 rounded-xl bg-warning-bg border border-warning-border text-[11px] text-od-strong"
 				>
 					<p class="font-extrabold mb-1">
 						A few things were skipped:
@@ -231,13 +231,13 @@
 
 			<div class="space-y-1.5">
 				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-extrabold text-gray-800">
+					<span class="text-xs font-extrabold text-ink-strong">
 						Preview · {parsed.result.courses.length}
 						{parsed.result.courses.length === 1
 							? "course"
 							: "courses"}
 					</span>
-					<span class="text-[10px] font-semibold text-gray-500">
+					<span class="text-[10px] font-semibold text-ink-subtle">
 						Click a name to edit
 					</span>
 				</div>
@@ -252,11 +252,11 @@
 						{@const isBlank = !draftName.trim()}
 						<div
 							class="flex items-center gap-2.5 p-2 rounded-xl border {isBlank
-								? 'border-rose-700 bg-rose-50'
-								: 'border-gray-300 bg-white'}"
+								? 'border-absent-border bg-absent-subtle'
+								: 'border-edge-subtle bg-surface'}"
 						>
 							<span
-								class="w-8 h-8 rounded-lg border-[1.5px] border-gray-800 flex items-center justify-center shrink-0"
+								class="w-8 h-8 rounded-lg border-[1.5px] border-edge flex items-center justify-center shrink-0"
 								style="background-color: {getThemedCourseColor(
 									course.color,
 									$resolvedTheme === 'dark',
@@ -264,7 +264,7 @@
 							>
 								<CourseIcon
 									name={course.iconSvg as CourseIconKey}
-									class="w-4 h-4 text-gray-900"
+									class="w-4 h-4 text-ink"
 								/>
 							</span>
 							<div class="relative flex-1 min-w-0">
@@ -289,17 +289,17 @@
 									placeholder="Course name"
 									aria-label="Course {idx + 1} name"
 									aria-invalid={isBlank}
-									class="w-full pl-2 pr-7 py-1 rounded-lg border text-xs font-extrabold text-gray-900 focus:outline-none focus:ring-2 transition-colors {isBlank
-										? 'border-rose-700 bg-white focus:ring-rose-500/20'
-										: 'border-gray-300 bg-[#FAF6EE] hover:border-gray-800 focus:ring-gray-800/20'}"
+									class="w-full pl-2 pr-7 py-1 rounded-lg border text-xs font-extrabold text-ink focus:outline-none focus:ring-2 transition-colors {isBlank
+										? 'border-absent-border bg-surface focus:ring-absent-halo'
+										: 'border-edge-subtle bg-surface-muted hover:border-edge-hover focus:ring-focus-halo'}"
 								/>
 								<Pencil
-									class="w-3 h-3 text-gray-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+									class="w-3 h-3 text-ink-faint pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
 									aria-hidden="true"
 								/>
 							</div>
 							<span
-								class="text-[10px] font-bold text-gray-500 shrink-0"
+								class="text-[10px] font-bold text-ink-subtle shrink-0"
 							>
 								{course.schedules.length === 0
 									? "No timings"
@@ -309,7 +309,7 @@
 					{/each}
 				</div>
 				{#if hasBlankNames}
-					<p class="text-[11px] font-bold text-rose-700">
+					<p class="text-[11px] font-bold text-absent-text">
 						Every course needs a name before importing.
 					</p>
 				{/if}
@@ -317,12 +317,12 @@
 		{/if}
 
 		<div
-			class="pt-3 border-t border-dashed border-gray-300 flex flex-wrap items-center justify-end gap-2"
+			class="pt-3 border-t border-dashed border-edge-subtle flex flex-wrap items-center justify-end gap-2"
 		>
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn px-3.5 py-2 rounded-xl bg-white text-xs font-bold"
+				class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-xs font-bold"
 			>
 				Cancel
 			</button>
@@ -332,7 +332,7 @@
 					resolved.courses.length === 0 ||
 					hasBlankNames}
 				onclick={handleImport}
-				class="paper-btn px-4 py-2 rounded-xl bg-[#93C5FD] text-xs font-extrabold text-gray-900 inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+				class="paper-btn px-4 py-2 rounded-xl bg-info text-xs font-extrabold text-ink inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
 			>
 				<Upload class="w-3.5 h-3.5" /> Import Courses
 			</button>

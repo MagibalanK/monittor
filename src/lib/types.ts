@@ -8,7 +8,7 @@ import type {
 
 export type OverviewViewMode = 'donut' | 'detailed';
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type BackgroundStyle = 'gradient' | 'plain';
+export type DarkPaletteId = 'midnight' | 'graphite' | 'obsidian';
 
 export interface AuthUser {
 	id: string;
@@ -23,7 +23,7 @@ export interface AuthUser {
 	compactMode: boolean;
 	launchOverviewView: OverviewViewMode;
 	themeMode: ThemeMode;
-	backgroundStyle: BackgroundStyle;
+	darkPalette: DarkPaletteId;
 	todaySwipeAction: boolean;
 	activeSemesterId: string | null;
 }

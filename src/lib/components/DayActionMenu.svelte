@@ -169,7 +169,7 @@
 			onScroll: followAnchor,
 		}}
 		data-day-action-menu
-		class="fixed z-[9999] w-36 flex {pos.placedAbove
+		class="fixed z-[9999] w-40 flex {pos.placedAbove
 			? 'flex-col-reverse'
 			: 'flex-col'} items-stretch gap-1.5 pointer-events-none"
 		style="left: {pos.left}px; top: {pos.top}px;"
@@ -187,7 +187,7 @@
 				'ATTENDED',
 			)
 				? 'pill-shadow-pressed bg-present hover:bg-present-hover text-present-ink'
-				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 			aria-pressed={isAllStatus("ATTENDED")}
 		>
 			<Check class="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
@@ -205,7 +205,7 @@
 				'ABSENT',
 			)
 				? 'pill-shadow-pressed bg-absent hover:bg-absent-hover text-absent-ink'
-				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 			aria-pressed={isAllStatus("ABSENT")}
 		>
 			<X class="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
@@ -223,7 +223,7 @@
 				'CANCELLED',
 			)
 				? 'pill-shadow-pressed striped-cancelled text-ink'
-				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+				: 'pill-shadow bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 			aria-pressed={isAllStatus("CANCELLED")}
 		>
 			<Ban class="w-3.5 h-3.5 shrink-0" />
@@ -236,7 +236,7 @@
 			style="--stagger: {staggerOf(3)};"
 			class="{pos.placedAbove
 				? 'menu-item-anim-up'
-				: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
+				: 'menu-item-anim-down'} paper-btn pill-shadow pointer-events-auto w-full flex items-center justify-start gap-2 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
 		>
 			<Ellipsis class="w-3.5 h-3.5 shrink-0" />
 			<span>More</span>
@@ -253,13 +253,13 @@
 				title="View or edit day note"
 			>
 				<div
-					class="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-ink-secondary"
+					class="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-ink-secondary"
 				>
 					<StickyNote class="w-3 h-3 shrink-0" />
 					<span>Day Note</span>
 				</div>
 				<p
-					class="text-[11px] leading-snug font-medium text-ink-strong whitespace-pre-wrap break-words max-h-24 overflow-y-auto"
+					class="text-[12.5px] leading-snug font-medium text-ink-strong whitespace-pre-wrap break-words max-h-24 overflow-y-auto"
 				>
 					{dayNote}
 				</p>

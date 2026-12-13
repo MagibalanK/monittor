@@ -172,6 +172,61 @@ describe('computeDashboardView', () => {
 		expect(view.dayNotesByDate).toEqual({ '2026-11-29': 'Hackathon prep' });
 		expect(view.weekColumns.map((c) => c.day)).toEqual(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
 	});
+
+	it('caps course stats, timelines, and globalStats at cutoffDate while keeping todayClasses and timetableSlots intact', () => {
+		const baseParams = {
+			activeSemester: semester,
+			rawCourses,
+			records: [
+				{
+					courseId: 'c-1',
+					scheduleId: 's-mon',
+					date: '2026-11-23',
+					status: 'ATTENDED' as const,
+					updatedAt: '2026-11-23T09:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-wed',
+					date: '2026-11-25',
+					status: 'ABSENT' as const,
+					updatedAt: '2026-11-25T10:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-sat-comp',
+					date: '2026-11-28',
+					status: 'OD' as const,
+					updatedAt: '2026-11-28T14:00:00Z'
+				}
+			],
+			todayIso: '2026-11-25',
+			weekAnchorIso: '2026-11-25',
+			excludeWeekends: true
+		};
+
+		// Before first record: 0 conducted, but timetable and today remain intact
+		const beforeAny = computeDashboardView({ ...baseParams, cutoffDate: '2026-11-22' });
+		expect(beforeAny.globalStats).toEqual({ totalPresent: 0, totalConducted: 0, percentage: 0 });
+		expect(beforeAny.courses[0].timeline).toEqual([]);
+		expect(beforeAny.todayClasses[0].status).toBe('ABSENT');
+		expect(beforeAny.timetableSlots['c-1:2026-11-25'][0].status).toBe('ABSENT');
+
+		// Inclusive on Mon 2026-11-23, disregards Wed 25 and Sat 28 in stats/timeline
+		const upToMon = computeDashboardView({ ...baseParams, cutoffDate: '2026-11-23' });
+		expect(upToMon.globalStats).toEqual({ totalPresent: 1, totalConducted: 1, percentage: 100 });
+		expect(upToMon.courses[0].stats.absent).toBe(0);
+		expect(upToMon.courses[0].stats.od).toBe(0);
+		expect(upToMon.courses[0].timeline).toHaveLength(1);
+		expect(upToMon.courses[0].timeline[0].date).toBe('2026-11-23');
+		expect(upToMon.todayClasses[0].status).toBe('ABSENT');
+		expect(upToMon.timetableSlots['c-1:2026-11-28'][0].status).toBe('OD');
+
+		// Up to Wed 2026-11-25: includes Mon + Wed, excludes Sat OD
+		const upToWed = computeDashboardView({ ...baseParams, cutoffDate: '2026-11-25' });
+		expect(upToWed.globalStats).toEqual({ totalPresent: 1, totalConducted: 2, percentage: 50 });
+		expect(upToWed.courses[0].timeline.map((p) => p.date)).toEqual(['2026-11-23', '2026-11-25']);
+	});
 });
 
 describe('resolveDefaultWeekAnchorIso', () => {

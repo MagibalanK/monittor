@@ -79,7 +79,7 @@
 				>
 					Today's Classes
 				</h2>
-				<p class="text-xs text-ink-muted">
+				<p class="text-[13px] text-ink-muted">
 					{todayDayName}, {todayFormatted}
 					{#if isOutsideSemester && activeSemester}
 						<span class="ml-1.5 text-od-text font-semibold"
@@ -115,7 +115,7 @@
 						</button>
 					{:else}
 						<div
-							class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface border border-edge text-[11px] font-semibold text-ink-secondary"
+							class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface border border-edge text-xs font-semibold text-ink-secondary"
 						>
 							<Hand class="w-3 h-3" />
 							<span>Swipe • ↑ Present ↓ Absent •</span>
@@ -129,7 +129,7 @@
 					<button
 						type="button"
 						onclick={onOpenSemesters}
-						class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-ink-secondary hover:text-ink-hover max-w-32.5 sm:max-w-57.5"
+						class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-[13px] font-bold text-ink-secondary hover:text-ink-hover max-w-32.5 sm:max-w-57.5"
 						title="Manage Semesters"
 					>
 						<span class="truncate">
@@ -150,14 +150,14 @@
 				<p class="text-sm font-bold text-ink">
 					Welcome to Monittor!
 				</p>
-				<p class="text-xs text-ink-muted mt-0.5">
+				<p class="text-[13px] text-ink-muted mt-0.5">
 					Start by creating your first semester
 				</p>
 			</div>
 			<button
 				type="button"
 				onclick={onOpenCreateSemester}
-				class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink inline-flex items-center gap-1.5 shrink-0"
+				class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5 shrink-0"
 			>
 				<PlusCircle class="w-4 h-4" /> Create Semester
 			</button>
@@ -170,7 +170,7 @@
 				<p class="text-sm font-bold text-ink">
 					No courses in {activeSemester.name} yet
 				</p>
-				<p class="text-xs text-ink-muted mt-0.5">
+				<p class="text-[13px] text-ink-muted mt-0.5">
 					Add courses one by one, or import them from your timetable
 					photo.
 				</p>
@@ -179,21 +179,21 @@
 				<button
 					type="button"
 					onclick={onImportCourses}
-					class="paper-btn px-4 py-2 rounded-xl bg-info text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
+					class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
 				>
 					<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
 				</button>
 				<button
 					type="button"
 					onclick={onOpenCreateCourse}
-					class="paper-btn dark-neutral-btn px-4 py-2 rounded-xl bg-od text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
+					class="paper-btn dark-neutral-btn px-4 py-2 rounded-xl bg-od text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
 				>
 					<PlusCircle class="w-4 h-4" /> Add Course Manually
 				</button>
 			</div>
 		</div>
 	{:else if todayClasses.length === 0}
-		<p class="text-xs text-ink-muted px-0.5 py-1">
+		<p class="text-[13.5px] text-ink-muted px-0.5 py-1">
 			No classes scheduled for today! Enjooy ^o^
 		</p>
 	{:else if todayClasses.length > 0}

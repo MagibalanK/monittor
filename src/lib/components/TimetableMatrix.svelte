@@ -3,10 +3,10 @@
 	import { fade, scale } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import {
-		CalendarPlus,
 		Check,
 		ChevronLeft,
 		ChevronRight,
+		History,
 		MoreVertical,
 		Plus,
 		Sprout,
@@ -33,7 +33,6 @@
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import {
 		DAY_LABELS,
-		formatDateDDMM,
 		formatShortDate,
 		formatWeekRange,
 		getWeekDays,
@@ -59,6 +58,10 @@
 		timetableSlots,
 		dayNotesByDate = {},
 		compact = true,
+		showDateSelector = false,
+		cutoffDate = null,
+		onToggleDateSelector,
+		onSelectCutoffDate,
 		onNavigateWeek,
 		onMark,
 		onUnmark,
@@ -80,6 +83,10 @@
 		timetableSlots: Record<string, CalendarSlotItem[]>;
 		dayNotesByDate?: Record<string, string>;
 		compact?: boolean;
+		showDateSelector?: boolean;
+		cutoffDate?: string | null;
+		onToggleDateSelector?: () => void;
+		onSelectCutoffDate?: (date: string | null) => void;
 		onNavigateWeek: (offsetWeeks: number | "today") => void;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
 		onUnmark: (slot: CalendarSlotItem) => void;
@@ -104,6 +111,8 @@
 	} = $props();
 
 	let addCompMode = $state(false);
+	let kebabMenuOpen = $state(false);
+	let kebabMenuContainerEl = $state<HTMLDivElement | null>(null);
 	let multiCellState = $state<{ key: string; anchorEl: HTMLElement } | null>(
 		null,
 	);
@@ -371,6 +380,45 @@
 		return Boolean(slot.note && slot.note.trim().length > 0);
 	}
 
+	function handleToggleCutoff(date: string) {
+		singleSlotPopup = null;
+		multiCellState = null;
+		dayPopup = null;
+		onSelectCutoffDate?.(cutoffDate === date ? null : date);
+	}
+
+	function compactCellFrameClass(options: {
+		isHeader?: boolean;
+		isCourseCol?: boolean;
+		colIdx?: number;
+		isLastRow?: boolean;
+	}): string {
+		const {
+			isHeader = false,
+			isCourseCol = false,
+			colIdx = -1,
+			isLastRow = false,
+		} = options;
+		const isLastCol = !isCourseCol && colIdx === displayColumns.length - 1;
+		const topBorder = isHeader ? "border-t-[1.5px] border-t-edge" : "";
+		const leftBorder = isCourseCol ? "border-l-[1.5px] border-l-edge" : "";
+		const rightBorder = isLastCol
+			? "border-r-[1.5px] border-r-edge"
+			: "border-r border-r-surface-divider";
+		const bottomBorder = isLastRow
+			? "border-b-[1.5px] border-b-edge"
+			: "border-b border-b-surface-divider";
+		const corners = [
+			isHeader && isCourseCol ? "rounded-tl-2xl" : "",
+			isHeader && isLastCol ? "rounded-tr-2xl" : "",
+			isLastRow && isCourseCol ? "rounded-bl-2xl" : "",
+			isLastRow && isLastCol ? "rounded-br-2xl" : "",
+		]
+			.filter(Boolean)
+			.join(" ");
+		return `${topBorder} ${leftBorder} ${rightBorder} ${bottomBorder} ${corners}`.trim();
+	}
+
 	function statusIconColorClass(status: SlotDisplayStatus): string {
 		switch (status) {
 			case "ATTENDED":
@@ -393,6 +441,7 @@
 		popupClickGuard.onKeyDown(e.key);
 		if (e.key === "Escape") {
 			if (compTarget) compTarget = null;
+			else if (kebabMenuOpen) kebabMenuOpen = false;
 			else if (singleSlotPopup) singleSlotPopup = null;
 			else if (multiCellState) multiCellState = null;
 			else if (dayPopup) dayPopup = null;
@@ -401,7 +450,7 @@
 />
 
 {#snippet slotStatusIcon(status: SlotDisplayStatus, isCompact: boolean)}
-	{@const iconSize = isCompact ? "w-3.5 h-3.5" : "w-4 h-4"}
+	{@const iconSize = isCompact ? "w-4 h-4" : "w-[18px] h-[18px]"}
 	{@const iconClass = `${iconSize} ${statusIconColorClass(status)} pointer-events-none`}
 	{#if status === "ATTENDED"}
 		<Check class={iconClass} strokeWidth={2.25} aria-hidden="true" />
@@ -457,8 +506,8 @@
 				trackedMark(targetSlot, "ATTENDED");
 			}}
 			class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold leading-none {isCompact
-				? 'text-xs'
-				: 'text-sm'} cursor-pointer"
+				? 'text-sm'
+				: 'text-base'} cursor-pointer"
 			title="Mark Present"
 			aria-label="Mark {courseName} Present"
 		>
@@ -473,8 +522,8 @@
 				trackedMark(targetSlot, "ABSENT");
 			}}
 			class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold leading-none {isCompact
-				? 'text-xs'
-				: 'text-sm'} cursor-pointer"
+				? 'text-sm'
+				: 'text-base'} cursor-pointer"
 			title="Mark Absent"
 			aria-label="Mark {courseName} Absent"
 		>
@@ -500,47 +549,43 @@
 {/snippet}
 
 <section class="space-y-2.5">
-	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-0.5">
-		<div class="flex items-center gap-2.5">
-			<div>
-				<h2
-					class="text-lg font-extrabold tracking-tight text-ink leading-tight"
-				>
-					Time Table
-				</h2>
-				<p class="text-xs text-ink-muted font-mono-num">{weekLabel}</p>
-			</div>
+	<div class="space-y-2 px-0.5">
+		<div class="flex items-baseline justify-between gap-2">
+			<h2
+				class="text-lg font-extrabold tracking-tight text-ink leading-tight shrink-0"
+			>
+				Time Table
+			</h2>
+			<p class="text-[13px] text-ink-muted font-mono-num text-right whitespace-nowrap shrink-0">
+				{weekLabel}
+			</p>
 		</div>
 
-		<div
-			class="{activeSemester && courses.length > 0
-				? 'w-full min-[500px]:w-auto justify-between min-[500px]:justify-end'
-				: 'ml-auto'} flex flex-wrap items-center gap-2"
-		>
+		<div class="flex items-stretch justify-between gap-2">
 			{#if activeSemester && courses.length > 0}
 				<button
 					type="button"
 					onclick={() => {
 						addCompMode = !addCompMode;
+						kebabMenuOpen = false;
 						multiCellState = null;
 						singleSlotPopup = null;
 						dayPopup = null;
 					}}
-					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold {addCompMode
+					class="paper-btn inline-flex items-center px-3 py-1.5 rounded-xl text-[13px] font-extrabold {addCompMode
 						? 'dark-neutral-active'
 						: 'bg-surface hover:bg-od-subtle-hover text-ink'}"
 				>
-					<CalendarPlus class="w-3.5 h-3.5" />
 					{addCompMode ? "Done" : "Add Comp"}
 				</button>
 			{/if}
 
-			<div class="flex items-center gap-2">
+			<div class="flex items-stretch gap-2 ml-auto">
 				{#if canTimetableUndo}
 					<button
 						type="button"
 						onclick={handleTimetableUndo}
-						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-muted-hover inline-flex items-center justify-center text-ink"
+						class="paper-btn px-2 py-1.5 rounded-xl bg-surface hover:bg-surface-muted-hover inline-flex items-center justify-center text-ink"
 						title="Undo"
 						aria-label="Undo last timetable action"
 					>
@@ -554,7 +599,7 @@
 					<button
 						type="button"
 						onclick={() => onNavigateWeek(-1)}
-						class="px-2.5 py-1.5 hover:bg-surface-muted-hover border-r border-edge"
+						class="h-full px-2.5 py-1.5 hover:bg-surface-muted-hover border-r border-edge inline-flex items-center justify-center"
 						aria-label="Previous week"
 					>
 						<ChevronLeft class="w-4 h-4" />
@@ -562,7 +607,7 @@
 					<button
 						type="button"
 						onclick={() => onNavigateWeek("today")}
-						class="px-2.5 min-[450px]:px-3 py-1.5 text-xs font-extrabold hover:bg-surface-muted-hover border-r border-edge inline-flex items-center justify-center"
+						class="h-full px-2.5 min-[450px]:px-3 py-1.5 text-[13px] font-extrabold hover:bg-surface-muted-hover border-r border-edge inline-flex items-center justify-center"
 						aria-label="This Week"
 						title="This Week"
 					>
@@ -574,12 +619,73 @@
 					<button
 						type="button"
 						onclick={() => onNavigateWeek(1)}
-						class="px-2.5 py-1.5 hover:bg-surface-muted-hover"
+						class="h-full px-2.5 py-1.5 hover:bg-surface-muted-hover inline-flex items-center justify-center"
 						aria-label="Next week"
 					>
 						<ChevronRight class="w-4 h-4" />
 					</button>
 				</div>
+
+				{#if courses.length > 0 && onToggleDateSelector}
+					<div
+						bind:this={kebabMenuContainerEl}
+						class="relative inline-flex items-stretch"
+					>
+						<button
+							type="button"
+							onclick={() => (kebabMenuOpen = !kebabMenuOpen)}
+							class="paper-btn px-2 py-1.5 rounded-xl bg-surface hover:bg-surface-muted-hover inline-flex items-center justify-center text-ink"
+							title="Timetable options"
+							aria-label="Timetable options"
+							aria-expanded={kebabMenuOpen}
+						>
+							<MoreVertical class="w-4 h-4" />
+						</button>
+
+						{#if kebabMenuOpen}
+							<div
+								use:dismissOnOutside={{
+									allowInside: () => kebabMenuContainerEl,
+									onDismiss: () => (kebabMenuOpen = false),
+								}}
+								transition:scale={{
+									start: 0.94,
+									duration: 150,
+									opacity: 0,
+									easing: cubicOut,
+								}}
+								class="paper-card-sm origin-top-right absolute right-0 top-full mt-2 bg-surface-raised p-1.5 whitespace-nowrap z-50 min-w-48 flex flex-col gap-1"
+								role="menu"
+							>
+								<button
+									type="button"
+									role="menuitemcheckbox"
+									aria-checked={showDateSelector}
+									onclick={() => {
+										kebabMenuOpen = false;
+										onToggleDateSelector?.();
+									}}
+									class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center justify-between gap-3 transition-colors text-left"
+								>
+									<span class="inline-flex items-center gap-2">
+										<History class="w-3.5 h-3.5 shrink-0" />
+										<span>Simulate past date</span>
+									</span>
+									<span
+										class="w-4 h-4 rounded-md border border-edge flex items-center justify-center shrink-0 {showDateSelector
+											? 'bg-surface text-ink'
+											: 'bg-surface-muted'}"
+										aria-hidden="true"
+									>
+										{#if showDateSelector}
+											<Check class="w-3 h-3" strokeWidth={2.5} />
+										{/if}
+									</span>
+								</button>
+							</div>
+						{/if}
+					</div>
+				{/if}
 			</div>
 		</div>
 	</div>
@@ -589,111 +695,181 @@
 			<div
 				class="rounded-xl border border-dashed border-edge-subtle bg-surface-muted p-8 text-center"
 			>
-				<p class="text-xs font-bold text-ink-muted">
+				<p class="text-[13.5px] font-bold text-ink-muted">
 					Your weekly timetable will appear here once you add courses
 				</p>
 			</div>
 		{:else}
+{#snippet dayHeaderButton(
+	col: WeekColumnDTO,
+	hasDayNote: boolean,
+	isDayHighlighted: boolean,
+	isAfterCutoff: boolean,
+)}
+	<button
+		type="button"
+		disabled={addCompMode || !activeSemester}
+		onpointerdown={() => handleCellPointerDown(false)}
+		onclick={(e) => {
+			if (addCompMode || !activeSemester) return;
+			if (popupClickGuard.consumeSuppressedClick()) return;
+			singleSlotPopup = null;
+			multiCellState = null;
+			dayPopup =
+				dayPopup?.date === col.date
+					? null
+					: {
+							date: col.date,
+							anchorEl: e.currentTarget,
+						};
+		}}
+		title={addCompMode || !activeSemester
+			? undefined
+			: `Day options for ${formatShortDate(col.date)}`}
+		aria-label="Day options for {DAY_LABELS[col.day]}, {formatShortDate(col.date)}"
+		aria-expanded={isDayHighlighted}
+		class="relative w-full h-full flex items-center justify-center transition-opacity duration-150 {compact
+			? 'px-0.5 py-1.5 rounded-none leading-tight'
+			: `px-2 py-2 rounded-xl border-[1.5px] border-edge ${isDayHighlighted ? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10' : ''}`} text-center {col.isToday
+			? 'bg-info-highlight'
+			: col.isWeekend
+				? 'bg-od-soft dark-neutral-weekend'
+				: 'bg-surface-warm'} {!addCompMode && activeSemester
+			? 'cursor-pointer hover:brightness-95'
+			: ''} {isAfterCutoff ? 'opacity-40' : ''}"
+	>
+		{#if hasDayNote}
+			<span
+				class="absolute {compact
+					? 'top-0.5 left-0.5'
+					: 'top-1 left-1.5'} pointer-events-none leading-none text-ink-secondary"
+				title="Has day note"
+				aria-hidden="true"
+			>
+				<StickyNote class={compact ? "w-2.5 h-2.5" : "w-3 h-3"} />
+			</span>
+		{/if}
+		<p
+			class="{compact
+				? 'text-[11.5px]'
+				: 'text-[13px]'} font-extrabold text-ink"
+		>
+			{DAY_LABELS[col.day]}
+		</p>
+	</button>
+{/snippet}
+
 			<div class="overflow-x-auto {compact ? '' : 'pb-1'}">
 				<div
 					class={compact
-						? "grid gap-[1px] bg-surface-divider min-w-full w-max rounded-2xl border-[1.5px] border-edge overflow-hidden"
+						? "grid gap-0 min-w-full w-max"
 						: "grid gap-1.5 w-max"}
 					style={compact
 						? `grid-template-columns: max-content repeat(${displayColumns.length}, minmax(54px, 1fr));`
 						: `min-width: max(100%, 640px); grid-template-columns: max-content repeat(${displayColumns.length}, minmax(92px, 1fr));`}
 				>
+					{#if showDateSelector}
+						<!-- Date cutoff radio row sitting above the table headers -->
+						<div aria-hidden="true"></div>
+						<div
+							class="contents"
+							role="radiogroup"
+							aria-label="Simulate attendance data until date"
+						>
+							{#each displayColumns as col (col.date)}
+								{@const isCutoffSelected = cutoffDate === col.date}
+								<div
+									class="flex items-center justify-center {compact
+										? 'pb-1.5'
+										: 'pb-0.5'}"
+								>
+									<button
+										type="button"
+										role="radio"
+										aria-checked={isCutoffSelected}
+										onclick={() => handleToggleCutoff(col.date)}
+										title={isCutoffSelected
+											? `Showing data until ${formatShortDate(col.date)} — click to clear`
+											: `Show data until ${formatShortDate(col.date)}`}
+										aria-label={isCutoffSelected
+											? `Clear ${formatShortDate(col.date)} cutoff date`
+											: `Show data until ${DAY_LABELS[col.day]}, ${formatShortDate(col.date)}`}
+										class="group/radio w-7 h-6 flex items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-ring cursor-pointer"
+									>
+										<span
+											class="w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center transition-colors {isCutoffSelected
+												? 'border-edge bg-surface'
+												: 'border-edge-button bg-surface opacity-75 group-hover/radio:opacity-100 group-hover/radio:bg-surface-muted-hover'}"
+										>
+											{#if isCutoffSelected}
+												<span
+													class="w-2 h-2 rounded-full bg-ink"
+												></span>
+											{/if}
+										</span>
+									</button>
+								</div>
+							{/each}
+						</div>
+					{/if}
+
 					<div
 						class={compact
-							? "px-2 py-1.5 rounded-none bg-surface-warm text-[10px] font-extrabold uppercase tracking-wider text-ink-secondary flex items-center whitespace-nowrap"
-							: "px-3 py-2 rounded-xl bg-surface-warm border-[1.5px] border-edge text-[11px] font-extrabold uppercase tracking-wider text-ink-secondary flex items-center whitespace-nowrap"}
+							? `${compactCellFrameClass({ isHeader: true, isCourseCol: true })} overflow-hidden px-2 py-1.5 bg-surface-warm text-[11px] font-extrabold uppercase tracking-wider text-ink-secondary flex items-center whitespace-nowrap`
+							: "px-3 py-2 rounded-xl bg-surface-warm border-[1.5px] border-edge text-xs font-extrabold uppercase tracking-wider text-ink-secondary flex items-center whitespace-nowrap"}
 					>
 						Course
 					</div>
 
-					{#each displayColumns as col (col.date)}
+					{#each displayColumns as col, colIdx (col.date)}
 						{@const hasDayNote = Boolean(
 							dayNotesByDate[col.date]?.trim(),
 						)}
 						{@const isDayHighlighted = dayPopup?.date === col.date}
-						<button
-							type="button"
-							disabled={addCompMode || !activeSemester}
-							onpointerdown={() => handleCellPointerDown(false)}
-							onclick={(e) => {
-								if (addCompMode || !activeSemester) return;
-								if (popupClickGuard.consumeSuppressedClick()) return;
-								singleSlotPopup = null;
-								multiCellState = null;
-								dayPopup =
-									dayPopup?.date === col.date
-										? null
-										: {
-												date: col.date,
-												anchorEl: e.currentTarget,
-											};
-							}}
-							title={addCompMode || !activeSemester
-								? undefined
-								: `Day options for ${formatShortDate(col.date)}`}
-							aria-label="Day options for {DAY_LABELS[col.day]}, {formatShortDate(col.date)}"
-							aria-expanded={isDayHighlighted}
-							class="relative {compact
-								? 'px-0.5 py-1.5 rounded-none leading-tight'
-								: 'px-2 py-2 rounded-xl border-[1.5px] border-edge'} text-center transition {col.isToday
-								? 'bg-info-highlight'
-								: col.isWeekend
-									? 'bg-od-soft dark-neutral-weekend'
-									: 'bg-surface-warm'} {!addCompMode &&
-							activeSemester
-								? 'cursor-pointer hover:brightness-95'
-								: ''} {isDayHighlighted
-								? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10'
-								: ''}"
-						>
-							{#if hasDayNote}
-								<span
-									class="absolute {compact
-										? 'top-0.5 left-0.5'
-										: 'top-1 left-1.5'} pointer-events-none leading-none text-ink-secondary"
-									title="Has day note"
-									aria-hidden="true"
-								>
-									<StickyNote
-										class={compact
-											? "w-2.5 h-2.5"
-											: "w-3 h-3"}
-									/>
-								</span>
-							{/if}
-							<p
-								class="{compact
-									? 'text-[10px]'
-									: 'text-xs'} font-extrabold text-ink"
+						{@const isAfterCutoff = Boolean(
+							cutoffDate && col.date > cutoffDate,
+						)}
+						{#if compact}
+							<div
+								class="{compactCellFrameClass({
+									isHeader: true,
+									colIdx,
+								})} bg-surface-card overflow-hidden flex {isDayHighlighted
+									? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10'
+									: ''}"
 							>
-								{DAY_LABELS[col.day]}
-							</p>
-							<p
-								class="{compact
-									? 'text-[9px]'
-									: 'text-[10px]'} font-mono-num text-ink-muted whitespace-nowrap"
-							>
-								{formatDateDDMM(col.date)}
-							</p>
-						</button>
+								{@render dayHeaderButton(
+									col,
+									hasDayNote,
+									isDayHighlighted,
+									isAfterCutoff,
+								)}
+							</div>
+						{:else}
+							{@render dayHeaderButton(
+								col,
+								hasDayNote,
+								isDayHighlighted,
+								isAfterCutoff,
+							)}
+						{/if}
 					{/each}
 
-					{#each courses as course (course.id)}
+					{#each courses as course, courseIdx (course.id)}
+						{@const isLastRow = courseIdx === courses.length - 1}
 						{#if compact}
 							<button
 								type="button"
 								onclick={() => onSelectCourse(course)}
-								class="rounded-none bg-surface hover:bg-surface-muted-hover text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
+								class="{compactCellFrameClass({
+									isCourseCol: true,
+									isLastRow,
+								})} overflow-hidden bg-surface hover:bg-surface-muted-hover text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
 								title="View {course.name} details"
 								aria-label="View {course.name} details"
 							>
 								<p
-									class="text-[11px] leading-tight font-extrabold text-ink whitespace-nowrap"
+									class="text-[12.5px] leading-tight font-extrabold text-ink whitespace-nowrap"
 								>
 									{course.name}
 								</p>
@@ -719,14 +895,14 @@
 									/>
 								</span>
 								<p
-									class="flex-1 text-xs font-extrabold text-ink whitespace-nowrap"
+									class="flex-1 text-[13.5px] font-extrabold text-ink whitespace-nowrap"
 								>
 									{course.name}
 								</p>
 							</button>
 						{/if}
 
-						{#each displayColumns as col (`${course.id}:${col.date}`)}
+						{#each displayColumns as col, colIdx (`${course.id}:${col.date}`)}
 							{@const cellKey = `${course.id}:${col.date}`}
 							{@const slots = timetableSlots[cellKey] ?? []}
 							{@const hasAdHoc = slots.some(
@@ -736,13 +912,21 @@
 							{@const isCellHighlighted =
 								singleSlotPopup?.key === cellKey ||
 								multiCellState?.key === cellKey}
+							{@const isAfterCutoff = Boolean(
+								cutoffDate && col.date > cutoffDate,
+							)}
 							<div
 								class="{compact
-									? `relative rounded-none ${slots.length > 0 ? "bg-surface" : "bg-surface-empty"} min-h-9.5 overflow-hidden flex flex-col`
-									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? "border-edge bg-surface" : "border-dashed border-edge-subtle bg-surface-muted"} min-h-14.5 overflow-hidden flex flex-col`} {isCellHighlighted
+									? `${compactCellFrameClass({ colIdx, isLastRow })} relative bg-surface-card min-h-9.5 overflow-hidden flex flex-col transition-opacity duration-150`
+									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? 'border-edge bg-surface' : 'border-dashed border-edge-subtle bg-surface-muted'} min-h-14.5 overflow-hidden flex flex-col transition-opacity duration-150 ${isAfterCutoff ? 'opacity-40' : ''}`} {isCellHighlighted
 									? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10'
 									: ''}"
 							>
+								<div
+									class="flex-1 w-full h-full flex flex-col {compact
+										? `${slots.length > 0 ? 'bg-surface' : 'bg-surface-empty'} transition-opacity duration-150 ${isAfterCutoff ? 'opacity-40' : ''}`
+										: ''}"
+								>
 								{#if addCompMode}
 									<button
 										type="button"
@@ -766,7 +950,7 @@
 										</span>
 										{#if slots.length > 0 && !compact}
 											<span
-												class="text-[9px] font-mono-num font-bold text-ink-secondary"
+												class="text-[10.5px] font-mono-num font-bold text-ink-secondary"
 											>
 												{slots.length} slot{slots.length >
 												1
@@ -777,7 +961,7 @@
 									</button>
 								{:else if slots.length === 0}
 									<div
-										class="flex-1 flex items-center justify-center text-[10px] text-ink-faint"
+										class="flex-1 flex items-center justify-center text-xs text-ink-faint"
 									>
 										—
 									</div>
@@ -810,8 +994,8 @@
 										{#if hasAdHoc}
 											<span
 												class="absolute {compact
-													? 'top-0.5 right-1 text-[8px]'
-													: 'top-1 right-1.5 text-[9px]'} font-extrabold uppercase tracking-wide {statusIconColorClass(
+													? 'top-0.5 right-1 text-[9.5px]'
+													: 'top-1 right-1.5 text-[10.5px]'} font-extrabold uppercase tracking-wide {statusIconColorClass(
 													slots[slots.length - 1].status,
 												)} pointer-events-none leading-none"
 												title="Includes compensation class"
@@ -874,8 +1058,8 @@
 											>
 												<span
 													class="{compact
-														? 'text-[10px]'
-														: 'text-xs'} font-mono-num font-extrabold text-ink"
+														? 'text-xs'
+														: 'text-[13.5px]'} font-mono-num font-extrabold text-ink"
 												>
 													{cellSummary(course, slots)}
 												</span>
@@ -889,8 +1073,8 @@
 										{#if hasAdHoc}
 											<span
 												class="absolute {compact
-													? 'top-0.5 right-1 text-[8px]'
-													: 'top-1 right-1.5 text-[9px]'} font-extrabold uppercase tracking-wide {statusIconColorClass(
+													? 'top-0.5 right-1 text-[9.5px]'
+													: 'top-1 right-1.5 text-[10.5px]'} font-extrabold uppercase tracking-wide {statusIconColorClass(
 													slots[slots.length - 1].status,
 												)} pointer-events-none leading-none"
 												title="Includes compensation class"
@@ -900,6 +1084,7 @@
 										{/if}
 									</button>
 								{/if}
+								</div>
 							</div>
 						{/each}
 					{/each}
@@ -907,31 +1092,31 @@
 			</div>
 
 			<div
-				class="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted pt-1"
+				class="flex flex-wrap items-center gap-3 text-[12.5px] text-ink-muted pt-1"
 			>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-present border border-edge"
+						class="w-3.5 h-3.5 rounded bg-present border border-edge"
 					></span> Attended
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-absent border border-edge"
+						class="w-3.5 h-3.5 rounded bg-absent border border-edge"
 					></span> Absent
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-od border border-edge"
+						class="w-3.5 h-3.5 rounded bg-od border border-edge"
 					></span> OD
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded bg-surface-track border border-edge"
+						class="w-3.5 h-3.5 rounded bg-surface-track border border-edge"
 					></span> No Data
 				</span>
 				<span class="inline-flex items-center gap-1.5">
 					<span
-						class="w-3 h-3 rounded striped-cancelled border border-edge"
+						class="w-3.5 h-3.5 rounded striped-cancelled border border-edge"
 					></span> Cancelled
 				</span>
 			</div>
@@ -1031,7 +1216,7 @@
 
 							{#if slot.scheduleType === "AD_HOC"}
 								<span
-									class="absolute top-1 right-1.5 text-[9px] font-extrabold uppercase tracking-wide {statusIconColorClass(
+									class="absolute top-1 right-1.5 text-[10.5px] font-extrabold uppercase tracking-wide {statusIconColorClass(
 										slot.status,
 									)} pointer-events-none leading-none"
 								>
@@ -1075,7 +1260,7 @@
 
 							{#if slot.scheduleType === "AD_HOC"}
 								<span
-									class="absolute top-1 right-1.5 text-[9px] font-extrabold uppercase tracking-wide {statusIconColorClass(
+									class="absolute top-1 right-1.5 text-[10.5px] font-extrabold uppercase tracking-wide {statusIconColorClass(
 										slot.status,
 									)} pointer-events-none leading-none"
 								>
@@ -1122,7 +1307,7 @@
 					<h3 class="text-base font-extrabold text-ink mt-1.5">
 						{compTarget.course.name}
 					</h3>
-					<p class="text-xs text-ink-muted font-mono-num">
+					<p class="text-[13px] text-ink-muted font-mono-num">
 						Date: {formatShortDate(compTarget.date)}
 					</p>
 				</div>
@@ -1140,7 +1325,7 @@
 				<div>
 					<label
 						for="comp-start"
-						class="block text-[11px] font-bold text-ink-secondary mb-1"
+						class="block text-xs font-bold text-ink-secondary mb-1"
 					>
 						Start Time (Optional)
 					</label>
@@ -1148,13 +1333,13 @@
 						id="comp-start"
 						type="time"
 						bind:value={compStartTime}
-						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
+						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono-num"
 					/>
 				</div>
 				<div>
 					<label
 						for="comp-end"
-						class="block text-[11px] font-bold text-ink-secondary mb-1"
+						class="block text-xs font-bold text-ink-secondary mb-1"
 					>
 						End Time (Optional)
 					</label>
@@ -1162,7 +1347,7 @@
 						id="comp-end"
 						type="time"
 						bind:value={compEndTime}
-						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
+						class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono-num"
 					/>
 				</div>
 			</div>
@@ -1171,7 +1356,7 @@
 				<button
 					type="button"
 					onclick={() => (compTarget = null)}
-					class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-xs font-bold"
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-[13px] font-bold"
 				>
 					Cancel
 				</button>
@@ -1182,7 +1367,7 @@
 							compEndTime &&
 							compEndTime < compStartTime,
 					)}
-					class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink disabled:opacity-40"
+					class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink disabled:opacity-40"
 				>
 					Add Comp Class
 				</button>

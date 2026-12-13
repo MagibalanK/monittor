@@ -635,19 +635,19 @@
 {#snippet courseBunksSummary(course: CourseDTO)}
 	<div>
 		{#if course.stats.totalConducted === 0}
-			<span class="text-xs font-semibold text-ink-subtle">
+			<span class="text-[13px] font-semibold text-ink-subtle">
 				No classes yet ✌😔
 			</span>
 		{:else if course.stats.bunks.type === "bunks_left"}
-			<span class="text-xs font-extrabold text-present-text">
+			<span class="text-[13px] font-extrabold text-present-text">
 				Bunks left: {course.stats.bunks.count}
 			</span>
 		{:else if course.stats.bunks.impossible}
-			<span class="text-xs font-extrabold text-absent-text">
+			<span class="text-[13px] font-extrabold text-absent-text">
 				Cannot reach {course.threshold}%
 			</span>
 		{:else}
-			<span class="text-xs font-extrabold text-absent-text">
+			<span class="text-[13px] font-extrabold text-absent-text">
 				To recover: {course.stats.bunks.count}
 			</span>
 		{/if}
@@ -689,7 +689,7 @@
 			<button
 				type="button"
 				onclick={toggleView}
-				class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-forecast-subtle text-xs font-extrabold text-ink"
+				class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-forecast-subtle text-[13px] font-extrabold text-ink"
 			>
 				{#if detailedView}
 					<Donut class="w-3.5 h-3.5" /> Donut
@@ -721,7 +721,7 @@
 			>
 				<div class="relative h-4">
 					<p
-						class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle absolute top-0 whitespace-nowrap"
+						class="text-xs font-bold uppercase tracking-wider text-ink-subtle absolute top-0 whitespace-nowrap"
 						style="left: {(1 - t) *
 							50}%; transform: translateX({-50 * (1 - t)}%);"
 					>
@@ -735,7 +735,7 @@
 						{globalStats.percentage.toFixed(1)}%
 					</span>
 					<span
-						class="text-xs font-mono-num font-bold text-ink-muted absolute left-full bottom-1 ml-2 whitespace-nowrap"
+						class="text-[13.5px] font-mono-num font-bold text-ink-muted absolute left-full bottom-1 ml-2 whitespace-nowrap"
 						style="opacity: {Math.max(0, (t - 0.45) / 0.45)};"
 					>
 						{globalStats.totalPresent} / {globalStats.totalConducted}
@@ -743,7 +743,7 @@
 					</span>
 				</div>
 				<p
-					class="text-[11px] font-mono-num font-bold text-ink-muted text-center"
+					class="text-xs font-mono-num font-bold text-ink-muted text-center"
 					style="opacity: {Math.max(0, 1 - t * 2.2)};"
 				>
 					{globalStats.totalPresent} / {globalStats.totalConducted}
@@ -782,7 +782,7 @@
 					>
 						<div
 							class="flex items-center justify-between gap-2 w-full shrink-0 relative"
-							style="height: {16 + 12 * t}px;"
+							style="height: {18 + 10 * t}px;"
 						>
 							<div
 								class="flex items-center gap-2 min-w-0 flex-1"
@@ -805,16 +805,16 @@
 								</span>
 								<span
 									class="text-ink truncate min-w-0"
-									style="font-size: {12 +
-										2 * t}px; line-height: {16 +
-										4 * t}px; font-weight: {Math.round(
+									style="font-size: {13.5 +
+										0.5 * t}px; line-height: {18 +
+										2 * t}px; font-weight: {Math.round(
 										700 + 100 * t,
 									)};"
 								>
 									{course.name}
 								</span>
 								<span
-									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-edge shrink-0 {course
+									class="text-[13px] font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-edge shrink-0 {course
 										.stats.totalConducted > 0 &&
 									course.stats.percentage < course.threshold
 										? 'bg-absent text-absent-ink'
@@ -826,7 +826,7 @@
 							</div>
 
 							<div
-								class="text-xs font-mono-num font-bold text-ink-secondary shrink-0"
+								class="text-[13px] font-mono-num font-bold text-ink-secondary shrink-0"
 								style="opacity: {morphDetailOpacity};"
 							>
 								<span
@@ -845,11 +845,11 @@
 										style="padding-left: {iconSz + 8}px;"
 									>
 										<span
-											class="text-xs font-bold text-transparent truncate select-none"
+											class="text-[13.5px] font-bold text-transparent truncate select-none"
 											>{course.name}</span
 										>
 										<span
-											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-ink-subtle shrink-0"
+											class="inline-flex items-center gap-1.5 text-[12.5px] font-mono-num font-bold text-ink-subtle shrink-0"
 										>
 											<span
 												>{course.stats.totalPresent}/{course
@@ -882,7 +882,7 @@
 										</span>
 									</div>
 									<span
-										class="text-xs font-mono-num font-extrabold text-ink-strong shrink-0"
+										class="text-[13.5px] font-mono-num font-extrabold text-ink-strong shrink-0"
 									>
 										{course.stats.percentage.toFixed(0)}%
 									</span>
@@ -1033,7 +1033,7 @@
 					aria-label="Switch back to donut chart"
 				>
 					<p
-						class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle"
+						class="text-xs font-bold uppercase tracking-wider text-ink-subtle"
 					>
 						Overall Attendance
 					</p>
@@ -1044,7 +1044,7 @@
 							{globalStats.percentage.toFixed(1)}%
 						</span>
 						<span
-							class="text-xs font-mono-num font-bold text-ink-muted"
+							class="text-[13.5px] font-mono-num font-bold text-ink-muted"
 						>
 							{globalStats.totalPresent} / {globalStats.totalConducted}
 							classes
@@ -1058,7 +1058,7 @@
 			<div
 				class="rounded-xl border border-dashed border-edge-subtle bg-surface-muted p-8 text-center"
 			>
-				<p class="text-xs font-bold text-ink-muted">
+				<p class="text-[13.5px] font-bold text-ink-muted">
 					Add courses in your active semester to see attendance charts
 				</p>
 			</div>
@@ -1220,7 +1220,7 @@
 								class="flex flex-col items-center justify-center px-8"
 							>
 								<span
-									class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle truncate max-w-30"
+									class="text-xs font-bold uppercase tracking-wider text-ink-subtle truncate max-w-30"
 								>
 									{activeCourse.name}
 								</span>
@@ -1230,7 +1230,7 @@
 									{activeCourse.stats.percentage.toFixed(1)}%
 								</span>
 								<span
-									class="text-[11px] font-mono-num font-bold text-ink-muted"
+									class="text-xs font-mono-num font-bold text-ink-muted"
 								>
 									{activeCourse.stats.totalPresent} / {activeCourse
 										.stats.totalConducted}
@@ -1245,7 +1245,7 @@
 								aria-label="Expand donut chart to detailed course breakdown"
 							>
 								<span
-									class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle"
+									class="text-xs font-bold uppercase tracking-wider text-ink-subtle"
 								>
 									Overall
 								</span>
@@ -1255,7 +1255,7 @@
 									{globalStats.percentage.toFixed(1)}%
 								</span>
 								<span
-									class="text-[11px] font-mono-num font-bold text-ink-muted"
+									class="text-xs font-mono-num font-bold text-ink-muted"
 								>
 									{globalStats.totalPresent} / {globalStats.totalConducted}
 								</span>
@@ -1304,11 +1304,11 @@
 											)};"
 										></span>
 										<span
-											class="text-xs font-bold text-ink truncate"
+											class="text-[13.5px] font-bold text-ink truncate"
 											>{course.name}</span
 										>
 										<span
-											class="inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold text-ink-subtle shrink-0"
+											class="inline-flex items-center gap-1.5 text-[12.5px] font-mono-num font-bold text-ink-subtle shrink-0"
 										>
 											<span
 												>{course.stats.totalPresent}/{course
@@ -1341,7 +1341,7 @@
 										</span>
 									</span>
 									<span
-										class="text-xs font-mono-num font-extrabold text-ink-strong shrink-0"
+										class="text-[13.5px] font-mono-num font-extrabold text-ink-strong shrink-0"
 									>
 										{course.stats.percentage.toFixed(0)}%
 									</span>
@@ -1401,7 +1401,7 @@
 									>{course.name}</span
 								>
 								<span
-									class="text-xs font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-edge shrink-0 {course
+									class="text-[13px] font-mono-num font-extrabold px-2 py-0.5 rounded-md border border-edge shrink-0 {course
 										.stats.totalConducted > 0 &&
 									course.stats.percentage < course.threshold
 										? 'bg-absent text-absent-ink'
@@ -1412,7 +1412,7 @@
 							</div>
 
 							<div
-								class="text-xs font-mono-num font-bold text-ink-secondary shrink-0"
+								class="text-[13px] font-mono-num font-bold text-ink-secondary shrink-0"
 							>
 								<span
 									>{course.stats.totalPresent} / {course.stats

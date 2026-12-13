@@ -204,12 +204,12 @@
 							{slot.courseName}
 						</h3>
 						<span
-							class="px-2 py-0.5 rounded-full border border-edge text-[10px] font-extrabold leading-none {badge.classes}"
+							class="px-2 py-0.5 rounded-full border border-edge text-[11.5px] font-extrabold leading-none {badge.classes}"
 						>
 							{badge.label}
 						</span>
 					</div>
-					<p class="text-[11px] font-medium text-ink-muted mt-0.5">
+					<p class="text-[12.5px] font-medium text-ink-muted mt-0.5">
 						{formattedDate}
 						{#if slot.startTime}
 							<span class="font-mono-num">
@@ -255,7 +255,7 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
 					'ATTENDED'
 						? 'bg-present hover:bg-present-hover text-present-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<Check class="w-4 h-4 shrink-0" strokeWidth={2.5} />
 					<span>Present</span>
@@ -267,7 +267,7 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
 					'ABSENT'
 						? 'bg-absent hover:bg-absent-hover text-absent-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<X class="w-4 h-4 shrink-0" strokeWidth={2.5} />
 					<span>Absent</span>
@@ -279,7 +279,7 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
 					'OD'
 						? 'bg-od hover:bg-od-hover text-od-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<Sprout class="w-4 h-4 shrink-0" />
 					<span>OD</span>
@@ -291,7 +291,7 @@
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
 					'CANCELLED'
 						? 'striped-cancelled text-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<Ban class="w-4 h-4 shrink-0" />
 					<span>Cancelled</span>
@@ -304,7 +304,7 @@
 						<button
 							type="button"
 							onclick={triggerUnmark}
-							class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
+							class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
 						>
 							<Eraser class="w-3.5 h-3.5 shrink-0" />
 							<span>Unmark</span>
@@ -318,7 +318,7 @@
 								rescheduleOpen = !rescheduleOpen;
 								rescheduleDate = slot.date;
 							}}
-							class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
+							class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
 						>
 							<CalendarArrowUp class="w-3.5 h-3.5 shrink-0" />
 							<span>Reschedule</span>
@@ -329,7 +329,7 @@
 						<button
 							type="button"
 							onclick={triggerDeleteComp}
-							class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink"
+							class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink"
 						>
 							<Trash2 class="w-3.5 h-3.5 shrink-0" />
 							<span>Delete Comp</span>
@@ -345,7 +345,7 @@
 				>
 					<label
 						for="slot-reschedule-date"
-						class="block text-[11px] font-bold text-ink-secondary"
+						class="block text-xs font-bold text-ink-secondary"
 					>
 						Move this class to another date
 					</label>
@@ -357,13 +357,13 @@
 							min="1970-01-01"
 							max="2100-12-31"
 							required
-							class="flex-1 px-2.5 py-1.5 text-xs rounded-xl border border-edge bg-surface font-mono-num text-ink"
+							class="flex-1 px-2.5 py-1.5 text-[13px] rounded-xl border border-edge bg-surface font-mono-num text-ink"
 						/>
 						<button
 							type="submit"
 							disabled={!isValidIsoDate(rescheduleDate) ||
 								rescheduleDate === slot.date}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink disabled:opacity-40 shrink-0"
+							class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink disabled:opacity-40 shrink-0"
 						>
 							Cancel &amp; Move
 						</button>
@@ -378,7 +378,7 @@
 				<div class="flex items-center justify-between gap-2">
 					<label
 						for="class-note-input"
-						class="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-muted"
+						class="inline-flex items-center gap-1.5 text-[11.5px] font-extrabold uppercase tracking-wider text-ink-muted"
 					>
 						<StickyNote class="w-3.5 h-3.5 text-ink-secondary" />
 						<span>Note</span>
@@ -390,7 +390,7 @@
 								noteDraft = "";
 								noteInputEl?.focus();
 							}}
-							class="text-[11px] font-bold text-ink-subtle hover:text-ink-hover cursor-pointer"
+							class="text-xs font-bold text-ink-subtle hover:text-ink-hover cursor-pointer"
 						>
 							Clear text
 						</button>
@@ -410,12 +410,12 @@
 						}
 					}}
 					placeholder="A quick note, or some tea ☕"
-					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-edge resize-y min-h-[72px] max-h-40"
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-edge resize-y min-h-[72px] max-h-40"
 				></textarea>
 
 				<div class="flex items-center justify-between gap-2">
 					<span
-						class="text-[10px] font-mono-num {isNoteTooLong
+						class="text-[11.5px] font-mono-num {isNoteTooLong
 							? 'text-absent-text font-bold'
 							: 'text-ink-subtle'}"
 					>
@@ -427,7 +427,7 @@
 					<button
 						type="submit"
 						disabled={isNoteDirty && isNoteTooLong}
-						class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink disabled:opacity-40 disabled:cursor-not-allowed"
+						class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink disabled:opacity-40 disabled:cursor-not-allowed"
 					>
 						Done
 					</button>
@@ -440,7 +440,7 @@
 				<button
 					type="button"
 					onclick={() => handleDone()}
-					class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
+					class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
 				>
 					Done
 				</button>

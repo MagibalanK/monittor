@@ -188,12 +188,12 @@
 							{dayLabel}
 						</h3>
 						<span
-							class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-edge whitespace-nowrap {statusSummaryClass}"
+							class="text-[11.5px] font-bold px-2 py-0.5 rounded-full border border-edge whitespace-nowrap {statusSummaryClass}"
 						>
 							{statusSummary}
 						</span>
 					</div>
-					<p class="text-xs font-medium text-ink-muted mt-1">
+					<p class="text-[13px] font-medium text-ink-muted mt-1">
 						{formattedDate} • {slots.length}
 						{slots.length === 1 ? "class" : "classes"}
 					</p>
@@ -235,7 +235,7 @@
 						'ATTENDED',
 					)
 						? 'bg-present hover:bg-present-hover text-present-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<Check class="w-4 h-4 shrink-0" strokeWidth={2.5} />
 					<span>All Present</span>
@@ -250,7 +250,7 @@
 						'ABSENT',
 					)
 						? 'bg-absent hover:bg-absent-hover text-absent-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<X class="w-4 h-4 shrink-0" strokeWidth={2.5} />
 					<span>All Absent</span>
@@ -265,7 +265,7 @@
 						'OD',
 					)
 						? 'bg-od hover:bg-od-hover text-od-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<Sprout class="w-4 h-4 shrink-0" />
 					<span>All OD</span>
@@ -280,7 +280,7 @@
 						'CANCELLED',
 					)
 						? 'striped-cancelled text-ink'
-						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-xs font-extrabold"
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
 				>
 					<Ban class="w-4 h-4 shrink-0" />
 					<span>All Cancelled</span>
@@ -292,7 +292,7 @@
 					<button
 						type="button"
 						onclick={triggerBulkUnmark}
-						class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
+						class="paper-btn flex-1 min-w-30 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
 					>
 						<Eraser class="w-3.5 h-3.5 shrink-0" />
 						<span>Unmark All</span>
@@ -306,7 +306,7 @@
 			<div class="flex items-center justify-between gap-2">
 				<label
 					for="day-note-input"
-					class="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-muted"
+					class="inline-flex items-center gap-1.5 text-[11.5px] font-extrabold uppercase tracking-wider text-ink-muted"
 				>
 					<StickyNote class="w-3.5 h-3.5 text-ink-secondary" />
 					<span>Day Note</span>
@@ -318,7 +318,7 @@
 							noteDraft = "";
 							noteInputEl?.focus();
 						}}
-						class="text-[11px] font-bold text-ink-subtle hover:text-ink-hover cursor-pointer"
+						class="text-xs font-bold text-ink-subtle hover:text-ink-hover cursor-pointer"
 					>
 						Clear text
 					</button>
@@ -338,12 +338,12 @@
 					}
 				}}
 				placeholder="Note for this whole day (event, holiday, exam prep...)"
-				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-edge resize-y min-h-[72px] max-h-40"
+				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-edge resize-y min-h-[72px] max-h-40"
 			></textarea>
 
 			<div class="flex items-center justify-between gap-2">
 				<span
-					class="text-[10px] font-mono-num {isNoteTooLong
+					class="text-[11.5px] font-mono-num {isNoteTooLong
 						? 'text-absent-text font-bold'
 						: 'text-ink-subtle'}"
 				>
@@ -355,7 +355,7 @@
 				<button
 					type="submit"
 					disabled={isNoteDirty && isNoteTooLong}
-					class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink disabled:opacity-40 disabled:cursor-not-allowed"
+					class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink disabled:opacity-40 disabled:cursor-not-allowed"
 				>
 					Done
 				</button>

@@ -53,7 +53,7 @@
 
 			{#if !data.dbConfigured}
 				<div
-					class="rounded-xl border-[1.5px] border-warning-border bg-warning-bg p-3.5 text-xs text-od-ink flex gap-2.5 items-start"
+					class="rounded-xl border-[1.5px] border-warning-border bg-warning-bg p-3.5 text-[13px] text-od-ink flex gap-2.5 items-start"
 				>
 					<AlertTriangle
 						class="w-4 h-4 shrink-0 mt-0.5 text-od-text"
@@ -79,7 +79,7 @@
 
 			{#if errorMessage}
 				<div
-					class="rounded-xl border-[1.5px] border-absent-border bg-absent-subtle p-3.5 text-xs text-absent-ink flex gap-2.5 items-start"
+					class="rounded-xl border-[1.5px] border-absent-border bg-absent-subtle p-3.5 text-[13px] text-absent-ink flex gap-2.5 items-start"
 				>
 					<AlertTriangle
 						class="w-4 h-4 shrink-0 mt-0.5 text-absent-text"
@@ -133,7 +133,7 @@
 				<div class="relative flex items-center py-1">
 					<div class="grow border-t border-edge-subtle"></div>
 					<span
-						class="mx-3 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle"
+						class="mx-3 text-xs font-semibold uppercase tracking-wider text-ink-subtle"
 					>
 						or
 					</span>
@@ -159,7 +159,7 @@
 								>Continue with DAuth</span
 							>
 							<span
-								class="block text-[11px] font-medium text-ink-secondary"
+								class="block text-[12.5px] font-medium text-ink-secondary"
 							>
 								(@nitt.edu)
 							</span>
@@ -171,7 +171,7 @@
 
 		{#if !data.googleConfigured || !data.dauthConfigured}
 			<div
-				class="paper-card-sm bg-surface-raised p-4 text-[11px] text-ink-muted space-y-1.5"
+				class="paper-card-sm bg-surface-raised p-4 text-[12.5px] text-ink-muted space-y-1.5"
 			>
 				<p class="font-bold text-ink-strong">
 					OAuth Callback URLs for Setup:

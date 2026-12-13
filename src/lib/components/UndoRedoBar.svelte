@@ -32,7 +32,7 @@
 	let containerEl = $state<HTMLDivElement | null>(null);
 
 	const menuItemClass =
-		"w-full px-3 py-1.5 rounded-lg text-xs font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left disabled:opacity-50";
+		"w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left disabled:opacity-50";
 </script>
 
 <svelte:window
@@ -82,7 +82,7 @@
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			class="paper-card-sm absolute top-full mt-2 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 bg-surface-raised p-1.5 whitespace-nowrap z-50 min-w-44 flex flex-col gap-1"
+			class="paper-card-sm absolute top-full mt-2 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 bg-surface-raised p-1.5 whitespace-nowrap z-50 min-w-48 flex flex-col gap-1"
 			role="menu"
 		>
 			{#if onOpenHistory}
@@ -109,7 +109,7 @@
 					menuOpen = false;
 					onUndoToday();
 				}}
-				class="paper-btn w-full px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink flex items-center justify-center gap-1.5 disabled:opacity-50"
+				class="paper-btn w-full px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink flex items-center justify-center gap-1.5 disabled:opacity-50"
 				role="menuitem"
 			>
 				<span>Undo today's changes</span>

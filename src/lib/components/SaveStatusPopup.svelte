@@ -52,13 +52,13 @@
 			<div class="flex items-start gap-2.5">
 				<AlertTriangle class="w-4 h-4 text-absent-strong shrink-0 mt-0.5" />
 				<div class="min-w-0">
-					<p class="text-xs font-extrabold text-absent-ink">
+					<p class="text-sm font-extrabold text-absent-ink">
 						Failed to save
 					</p>
-					<p class="text-[11px] text-absent-strong mt-0.5 wrap-break">
+					<p class="text-[12.5px] text-absent-strong mt-0.5 wrap-break">
 						{$saveStatus.errorMessage}
 					</p>
-					<p class="text-[11px] font-bold text-absent-ink mt-1">
+					<p class="text-[12.5px] font-bold text-absent-ink mt-1">
 						Please refresh the page
 					</p>
 				</div>
@@ -67,7 +67,7 @@
 				<button
 					type="button"
 					onclick={() => window.location.reload()}
-					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-absent-subtle text-xs font-extrabold text-ink"
+					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-absent-subtle text-[13px] font-extrabold text-ink"
 				>
 					<RefreshCw class="w-3.5 h-3.5" /> Refresh
 				</button>
@@ -75,14 +75,14 @@
 		</div>
 	{:else if $saveStatus.status === "saving"}
 		<span
-			class="inline-flex items-baseline text-xs font-bold text-ink-muted select-none"
+			class="inline-flex items-baseline text-[13px] font-bold text-ink-muted select-none"
 		>
 			<span>Saving</span><span class="save-dots" aria-hidden="true"
 				><span>.</span><span>.</span><span>.</span></span
 			>
 		</span>
 	{:else}
-		<span class="text-xs font-bold text-present-text select-none">Saved</span
+		<span class="text-[13px] font-bold text-present-text select-none">Saved</span
 		>
 	{/if}
 </div>

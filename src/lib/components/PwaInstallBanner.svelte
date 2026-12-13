@@ -24,11 +24,11 @@
 				</div>
 				<div class="min-w-0">
 					<p
-						class="text-xs font-extrabold text-ink leading-tight"
+						class="text-[13.5px] font-extrabold text-ink leading-tight"
 					>
 						Install Monittor app
 					</p>
-					<p class="text-[11px] text-ink-muted leading-snug mt-0.5">
+					<p class="text-xs text-ink-muted leading-snug mt-0.5">
 						Add to your home screen for quick access.
 					</p>
 				</div>
@@ -39,7 +39,7 @@
 					type="button"
 					onclick={() => void triggerPwaInstall()}
 					disabled={$pwaInstallState.installing}
-					class="paper-btn px-3 py-1.5 rounded-xl bg-present hover:bg-present-hover text-xs font-extrabold text-ink inline-flex items-center gap-1.5 disabled:opacity-50"
+					class="paper-btn px-3 py-1.5 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5 disabled:opacity-50"
 				>
 					<Download class="w-3.5 h-3.5" />
 					<span
@@ -63,7 +63,7 @@
 
 		{#if $pwaInstallState.manualHint}
 			<p
-				class="text-[11px] font-semibold text-ink-secondary bg-surface-muted border border-edge-subtle rounded-lg px-2.5 py-1.5"
+				class="text-xs font-semibold text-ink-secondary bg-surface-muted border border-edge-subtle rounded-lg px-2.5 py-1.5"
 			>
 				{$pwaInstallState.manualHint}
 			</p>

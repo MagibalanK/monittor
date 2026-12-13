@@ -243,7 +243,7 @@
 
 		{#if errorMessage}
 			<div
-				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
+				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
 			>
 				{errorMessage}
 			</div>
@@ -252,7 +252,7 @@
 		<div>
 			<label
 				for="course-name"
-				class="block text-xs font-extrabold text-ink-strong mb-1"
+				class="block text-[13px] font-extrabold text-ink-strong mb-1"
 			>
 				Course Name
 			</label>
@@ -279,7 +279,7 @@
 		</div>
 
 		<div>
-			<span class="block text-xs font-extrabold text-ink-strong mb-1.5"
+			<span class="block text-[13px] font-extrabold text-ink-strong mb-1.5"
 				>Pastel Card Color</span
 			>
 			<div class="flex flex-wrap items-center gap-2">
@@ -303,7 +303,7 @@
 		</div>
 
 		<div>
-			<span class="block text-xs font-extrabold text-ink-strong mb-1.5"
+			<span class="block text-[13px] font-extrabold text-ink-strong mb-1.5"
 				>Course Icon</span
 			>
 			<div class="flex flex-wrap gap-1.5">
@@ -330,7 +330,7 @@
 			<div>
 				<label
 					for="course-threshold"
-					class="block text-xs font-extrabold text-ink-strong mb-1"
+					class="block text-[13px] font-extrabold text-ink-strong mb-1"
 				>
 					Required Threshold (%)
 				</label>
@@ -381,7 +381,7 @@
 						bind:checked={odIsPresent}
 						class="w-4 h-4 accent-present-accent"
 					/>
-					<span class="text-xs font-extrabold text-ink"
+					<span class="text-[13px] font-extrabold text-ink"
 						>Count OD as Present</span
 					>
 				</label>
@@ -390,20 +390,20 @@
 
 		<div class="space-y-2">
 			<div class="flex items-center justify-between">
-				<span class="text-xs font-extrabold text-ink-strong"
+				<span class="text-[13px] font-extrabold text-ink-strong"
 					>Weekly Repeating Classes</span
 				>
 				<button
 					type="button"
 					onclick={addScheduleRow}
-					class="paper-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-ink text-[11px] font-extrabold inline-flex items-center gap-1"
+					class="paper-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-ink text-xs font-extrabold inline-flex items-center gap-1"
 				>
 					<Plus class="w-3 h-3" /> Add Slot
 				</button>
 			</div>
 
 			{#if schedules.length === 0}
-				<p class="text-[11px] text-ink-subtle italic">
+				<p class="text-xs text-ink-subtle italic">
 					No weekly repeating slots
 				</p>
 			{:else}
@@ -417,7 +417,7 @@
 						>
 							<select
 								bind:value={slot.day}
-								class="order-1 px-2 py-1.5 rounded-lg border border-edge bg-surface text-xs font-bold"
+								class="order-1 px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-bold"
 							>
 								{#each DAYS_ORDER as d}
 									<option value={d}
@@ -432,14 +432,14 @@
 									type="time"
 									bind:value={slot.startTime}
 									title="Start time (optional)"
-									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-xs font-mono-num"
+									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
 								/>
-								<span class="text-xs text-ink-subtle">to</span>
+								<span class="text-[13px] text-ink-subtle">to</span>
 								<input
 									type="time"
 									bind:value={slot.endTime}
 									title="End time (optional)"
-									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-xs font-mono-num"
+									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
 								/>
 							</div>
 							<div
@@ -478,7 +478,7 @@
 					<button
 						type="button"
 						onclick={() => (confirmDelete = true)}
-						class="px-3 py-2 rounded-xl border border-absent-border-soft text-xs font-bold text-absent-text hover:bg-absent-subtle inline-flex items-center gap-1"
+						class="px-3 py-2 rounded-xl border border-absent-border-soft text-[13px] font-bold text-absent-text hover:bg-absent-subtle inline-flex items-center gap-1"
 					>
 						<Trash2 class="w-3.5 h-3.5" /> Delete Course
 					</button>
@@ -487,14 +487,14 @@
 						<button
 							type="button"
 							onclick={handleDelete}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-absent text-xs font-extrabold text-absent-ink"
+							class="paper-btn px-3 py-1.5 rounded-xl bg-absent text-[13px] font-extrabold text-absent-ink"
 						>
 							Confirm Delete
 						</button>
 						<button
 							type="button"
 							onclick={() => (confirmDelete = false)}
-							class="text-xs font-bold text-ink-muted px-2"
+							class="text-[13px] font-bold text-ink-muted px-2"
 						>
 							Keep
 						</button>
@@ -508,13 +508,13 @@
 				<button
 					type="button"
 					onclick={onClose}
-					class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-xs font-bold"
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-[13px] font-bold"
 				>
 					Cancel
 				</button>
 				<button
 					type="submit"
-					class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
+					class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
 				>
 					{course ? "Save Changes" : "Create Course"}
 				</button>

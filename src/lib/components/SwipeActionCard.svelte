@@ -212,13 +212,13 @@
 <div bind:this={cardEl} class="relative select-none" data-slot-card="{slot.scheduleId}:{slot.date}">
 	{#if swipeEnabled && !$isDesktopHover && swipeIntent === 'ATTENDED'}
 		<div
-			class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-present border border-edge text-[10px] font-extrabold text-present-ink flex items-center gap-1 whitespace-nowrap"
+			class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-present border border-edge text-xs font-extrabold text-present-ink flex items-center gap-1 whitespace-nowrap"
 		>
 			<ArrowUp class="w-3 h-3" /> Present
 		</div>
 	{:else if swipeEnabled && !$isDesktopHover && swipeIntent === 'ABSENT'}
 		<div
-			class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-absent border border-edge text-[10px] font-extrabold text-absent-ink flex items-center gap-1 whitespace-nowrap"
+			class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full bg-absent border border-edge text-xs font-extrabold text-absent-ink flex items-center gap-1 whitespace-nowrap"
 		>
 			<ArrowDown class="w-3 h-3" /> Absent
 		</div>
@@ -238,17 +238,17 @@
 				<div class="flex items-baseline justify-between gap-1.5 min-w-0 flex-1">
 					<div class="flex items-baseline gap-1 min-w-0">
 						<p
-							class="text-xs font-extrabold text-ink truncate {slot.status === 'CANCELLED' ? 'line-through' : ''}"
+							class="text-[13.5px] font-extrabold text-ink truncate {slot.status === 'CANCELLED' ? 'line-through' : ''}"
 						>
 							{slot.courseName}
 						</p>
 						{#if !slot.startTime && slot.scheduleType === 'AD_HOC'}
-							<span class="shrink-0 text-[10px] font-bold text-ink-muted">(comp)</span>
+							<span class="shrink-0 text-[11.5px] font-bold text-ink-muted">(comp)</span>
 						{/if}
 					</div>
 
 					{#if slot.startTime}
-						<span class="shrink-0 text-[10px] text-ink-muted font-mono-num font-semibold">
+						<span class="shrink-0 text-[11.5px] text-ink-muted font-mono-num font-semibold">
 							{formatTimeShort(slot.startTime)}
 						</span>
 					{/if}
@@ -258,7 +258,7 @@
 			<!-- Row 2: Mark Status below Course Name (+ (comp) / note indicator at bottom right) -->
 			<div class="flex items-center justify-between gap-2">
 				<span
-					class="text-[11px] font-extrabold leading-tight {statusDisplay.color}"
+					class="text-[12.5px] font-extrabold leading-tight {statusDisplay.color}"
 				>
 					{statusDisplay.label}
 				</span>
@@ -266,7 +266,7 @@
 				{#if (slot.startTime && slot.scheduleType === 'AD_HOC') || hasNote}
 					<div class="flex items-center gap-1 shrink-0">
 						{#if slot.startTime && slot.scheduleType === 'AD_HOC'}
-							<span class="text-[10px] font-bold text-ink-muted">(comp)</span>
+							<span class="text-[11.5px] font-bold text-ink-muted">(comp)</span>
 						{/if}
 						{#if hasNote}
 							<span title="Has note" class="inline-flex items-center">
@@ -290,7 +290,7 @@
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ATTENDED')}
-					class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold text-sm leading-none cursor-pointer"
+					class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold text-base leading-none cursor-pointer"
 					title="Mark Present"
 					aria-label="Mark {slot.courseName} Present"
 				>
@@ -299,7 +299,7 @@
 				<button
 					type="button"
 					onclick={() => onMark(slot, 'ABSENT')}
-					class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold text-sm leading-none cursor-pointer"
+					class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold text-base leading-none cursor-pointer"
 					title="Mark Absent"
 					aria-label="Mark {slot.courseName} Absent"
 				>

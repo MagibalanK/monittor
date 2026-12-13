@@ -144,7 +144,7 @@
 			<div class="flex items-center gap-3 min-w-0">
 				<a
 					href="/"
-					class="paper-btn p-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-ink inline-flex items-center gap-1.5 text-xs font-extrabold shrink-0"
+					class="paper-btn p-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-ink inline-flex items-center gap-1.5 text-[13px] font-extrabold shrink-0"
 					title="Back to Dashboard"
 				>
 					<ArrowLeft class="w-3.5 h-3.5" />
@@ -157,7 +157,7 @@
 							Internal Admin
 						</h1>
 					</div>
-					<p class="text-[11px] text-ink-muted truncate">
+					<p class="text-xs text-ink-muted truncate">
 						Signed in as {data.user.email} • Updated {formatTimestampDDMMYYYY(data.admin.generatedAt)}
 					</p>
 				</div>
@@ -167,7 +167,7 @@
 				type="button"
 				onclick={handleRefresh}
 				disabled={refreshing}
-				class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+				class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
 			>
 				<RefreshCw class="w-3.5 h-3.5 {refreshing ? 'animate-spin' : ''}" />
 				<span>Refresh</span>
@@ -180,68 +180,68 @@
 		<section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
 			<div class="paper-card-sm p-3.5 bg-surface-raised">
 				<div class="flex items-center justify-between text-ink-subtle">
-					<span class="text-[11px] font-bold uppercase tracking-wider">Users</span>
+					<span class="text-xs font-bold uppercase tracking-wider">Users</span>
 					<Users class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
 					{data.admin.stats.totalUsers}
 				</p>
-				<p class="text-[11px] text-ink-muted mt-0.5">
+				<p class="text-xs text-ink-muted mt-0.5">
 					{data.admin.stats.activeSessions} active session{data.admin.stats.activeSessions === 1 ? "" : "s"}
 				</p>
 			</div>
 
 			<div class="paper-card-sm p-3.5 bg-surface-raised">
 				<div class="flex items-center justify-between text-ink-subtle">
-					<span class="text-[11px] font-bold uppercase tracking-wider">Web App</span>
+					<span class="text-xs font-bold uppercase tracking-wider">Web App</span>
 					<Smartphone class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
 					{data.admin.stats.pwaUsers}
-					<span class="text-xs font-semibold text-ink-subtle">app</span>
+					<span class="text-[13px] font-semibold text-ink-subtle">app</span>
 				</p>
-				<p class="text-[11px] text-ink-muted mt-0.5">
+				<p class="text-xs text-ink-muted mt-0.5">
 					{data.admin.stats.browserOnlyUsers} browser • {data.admin.stats.pwaSessions}/{data.admin.stats.browserSessions} sess
 				</p>
 			</div>
 
 			<div class="paper-card-sm p-3.5 bg-surface-raised">
 				<div class="flex items-center justify-between text-ink-subtle">
-					<span class="text-[11px] font-bold uppercase tracking-wider">Active Users</span>
+					<span class="text-xs font-bold uppercase tracking-wider">Active Users</span>
 					<Activity class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
 					{data.admin.stats.activeLast24h}
-					<span class="text-xs font-semibold text-ink-subtle">/ 24h</span>
+					<span class="text-[13px] font-semibold text-ink-subtle">/ 24h</span>
 				</p>
-				<p class="text-[11px] text-ink-muted mt-0.5">
+				<p class="text-xs text-ink-muted mt-0.5">
 					{data.admin.stats.activeLast7d} active in last 7 days
 				</p>
 			</div>
 
 			<div class="paper-card-sm p-3.5 bg-surface-raised">
 				<div class="flex items-center justify-between text-ink-subtle">
-					<span class="text-[11px] font-bold uppercase tracking-wider">Academic Data</span>
+					<span class="text-xs font-bold uppercase tracking-wider">Academic Data</span>
 					<BookOpen class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
 					{data.admin.stats.totalCourses}
-					<span class="text-xs font-semibold text-ink-subtle">courses</span>
+					<span class="text-[13px] font-semibold text-ink-subtle">courses</span>
 				</p>
-				<p class="text-[11px] text-ink-muted mt-0.5">
+				<p class="text-xs text-ink-muted mt-0.5">
 					{data.admin.stats.totalSemesters} semesters • {data.admin.stats.totalAttendanceRecords} marks
 				</p>
 			</div>
 
 			<div class="paper-card-sm p-3.5 bg-surface-raised">
 				<div class="flex items-center justify-between text-ink-subtle">
-					<span class="text-[11px] font-bold uppercase tracking-wider">Activity Logs</span>
+					<span class="text-xs font-bold uppercase tracking-wider">Activity Logs</span>
 					<CalendarRange class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
 					{data.admin.stats.totalActivityLogs}
 				</p>
-				<p class="text-[11px] text-ink-muted mt-0.5">
+				<p class="text-xs text-ink-muted mt-0.5">
 					{data.admin.stats.totalUndoneLogs} undone
 				</p>
 			</div>
@@ -258,7 +258,7 @@
 						<select
 							bind:value={userSurfaceFilter}
 							aria-label="Filter by app surface"
-							class="px-2.5 py-1 rounded-lg border border-edge bg-surface text-xs font-bold text-ink"
+							class="px-2.5 py-1 rounded-lg border border-edge bg-surface text-[13px] font-bold text-ink"
 						>
 							<option value="ALL">All surfaces</option>
 							<option value="PWA">Web App</option>
@@ -268,7 +268,7 @@
 						<select
 							bind:value={userSort}
 							aria-label="Sort users"
-							class="px-2.5 py-1 rounded-lg border border-edge bg-surface text-xs font-bold text-ink"
+							class="px-2.5 py-1 rounded-lg border border-edge bg-surface text-[13px] font-bold text-ink"
 						>
 							<option value="activity">Recent activity</option>
 							<option value="joined">Newest joined</option>
@@ -284,12 +284,12 @@
 						type="text"
 						bind:value={userSearch}
 						placeholder="Search name, email, roll number, dept..."
-						class="w-full pl-8 pr-3 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-semibold text-ink focus:outline-none"
+						class="w-full pl-8 pr-3 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-semibold text-ink focus:outline-none"
 					/>
 				</div>
 
 				{#if filteredUsers.length === 0}
-					<p class="text-xs text-ink-subtle text-center py-8">
+					<p class="text-[13px] text-ink-subtle text-center py-8">
 						No users match that filter.
 					</p>
 				{:else}
@@ -313,7 +313,7 @@
 										/>
 									{:else}
 										<span
-											class="w-8 h-8 rounded-lg bg-surface border border-edge flex items-center justify-center text-[11px] font-extrabold text-ink shrink-0"
+											class="w-8 h-8 rounded-lg bg-surface border border-edge flex items-center justify-center text-xs font-extrabold text-ink shrink-0"
 										>
 											{getUserInitials(u.name, u.email)}
 										</span>
@@ -321,33 +321,33 @@
 
 									<div class="min-w-0 flex-1 space-y-1">
 										<div class="flex items-center justify-between gap-2">
-											<p class="text-xs font-extrabold text-ink truncate">
+											<p class="text-[13px] font-extrabold text-ink truncate">
 												{u.name?.trim() || u.email}
 											</p>
 											<div class="flex items-center gap-1 shrink-0">
 												{#if isUserPwa(u)}
-													<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-present-soft border border-present-border text-present-ink">
+													<span class="text-[11.5px] font-bold px-1.5 py-0.5 rounded bg-present-soft border border-present-border text-present-ink">
 														{u.browserSessionCount > 0 || u.lastClientSurface === "browser" ? "App + Web" : "Web App"}
 													</span>
 												{:else if isUserBrowserOnly(u)}
-													<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
+													<span class="text-[11.5px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
 														Browser
 													</span>
 												{/if}
 												{#if u.hasGoogle}
-													<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
+													<span class="text-[11.5px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
 														Google
 													</span>
 												{/if}
 												{#if u.hasDauth}
-													<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
+													<span class="text-[11.5px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
 														DAuth
 													</span>
 												{/if}
 											</div>
 										</div>
 
-										<p class="text-[11px] text-ink-muted truncate">
+										<p class="text-[12.5px] text-ink-muted truncate">
 											{u.email}
 											{#if u.rollNumber}
 												• {u.rollNumber}
@@ -357,7 +357,7 @@
 											{/if}
 										</p>
 
-										<div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-ink-secondary font-mono-num pt-0.5">
+										<div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-ink-secondary font-mono-num pt-0.5">
 											<span>{u.semesterCount} sem</span>
 											<span>{u.courseCount} courses</span>
 											<span>{u.attendanceCount} marks</span>
@@ -369,7 +369,7 @@
 											{/if}
 										</div>
 
-										<div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-ink-subtle pt-0.5">
+										<div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-ink-subtle pt-0.5">
 											<span>
 												Joined {formatTimestampDDMMYYYY(u.createdAt, { includeTime: false })}
 												{#if u.activeSemesterName}
@@ -400,20 +400,20 @@
 								<h2 class="text-sm font-extrabold text-ink truncate">
 									{selectedUserSummary.name?.trim() || selectedUserSummary.email}
 								</h2>
-								<p class="text-[11px] text-ink-muted truncate">
+								<p class="text-[12.5px] text-ink-muted truncate">
 									{selectedUserSummary.email}
 								</p>
 							</div>
 							<button
 								type="button"
 								onclick={() => selectUser(null)}
-								class="paper-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[11px] font-bold text-ink-strong inline-flex items-center gap-1 shrink-0"
+								class="paper-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[12.5px] font-bold text-ink-strong inline-flex items-center gap-1 shrink-0"
 							>
 								<X class="w-3 h-3" /> All users
 							</button>
 						</div>
 
-						<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+						<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12.5px]">
 							<div class="p-2 rounded-lg bg-surface-muted border border-edge-subtle">
 								<p class="text-ink-subtle font-bold">Attended / Absent</p>
 								<p class="font-mono-num font-extrabold text-ink mt-0.5">
@@ -458,12 +458,12 @@
 
 						{#if data.admin.selectedUser.semesters.length > 0}
 							<div class="space-y-1.5">
-								<p class="text-[11px] font-extrabold text-ink-secondary">
+								<p class="text-[12.5px] font-extrabold text-ink-secondary">
 									Semesters & Courses
 								</p>
 								<div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
 									{#each data.admin.selectedUser.semesters as sem (sem.id)}
-										<div class="p-2 rounded-lg bg-surface-muted border border-edge-subtle text-[11px]">
+										<div class="p-2 rounded-lg bg-surface-muted border border-edge-subtle text-[12.5px]">
 											<div class="flex items-center justify-between gap-2">
 												<span class="font-extrabold {sem.isActive ? 'text-present-text' : 'text-ink'}">
 													{sem.name}
@@ -496,7 +496,7 @@
 								: `Recent Activity (${filteredActivities.length})`}
 						</h2>
 
-						<label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-ink-secondary cursor-pointer select-none">
+						<label class="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-ink-secondary cursor-pointer select-none">
 							<input type="checkbox" bind:checked={showUndone} class="w-3.5 h-3.5 rounded" />
 							Show undone
 						</label>
@@ -509,13 +509,13 @@
 								type="text"
 								bind:value={activitySearch}
 								placeholder="Filter activity or user..."
-								class="w-full pl-8 pr-3 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-semibold text-ink focus:outline-none"
+								class="w-full pl-8 pr-3 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-semibold text-ink focus:outline-none"
 							/>
 						</div>
 						<select
 							bind:value={actionTypeFilter}
 							aria-label="Filter action type"
-							class="px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-bold text-ink"
+							class="px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-bold text-ink"
 						>
 							{#each availableActionTypes as actionType}
 								<option value={actionType}>
@@ -526,14 +526,14 @@
 					</div>
 
 					{#if filteredActivities.length === 0}
-						<p class="text-xs text-ink-subtle text-center py-8">
+						<p class="text-[13px] text-ink-subtle text-center py-8">
 							No activity logs match that filter.
 						</p>
 					{:else}
 						<div class="space-y-1.5 max-h-[30rem] overflow-y-auto pr-1">
 							{#each filteredActivities as entry (entry.id)}
 								<div
-									class="p-2.5 rounded-xl border text-xs space-y-1 bg-surface-muted {entry.undone
+									class="p-2.5 rounded-xl border text-[13px] space-y-1 bg-surface-muted {entry.undone
 										? 'border-dashed border-edge-subtle text-ink-subtle'
 										: 'border-edge-subtle text-ink'}"
 								>
@@ -543,16 +543,16 @@
 										</p>
 										<div class="flex items-center gap-1 shrink-0">
 											{#if entry.undone}
-												<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-muted">
+												<span class="text-[11.5px] font-bold px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-muted">
 													Undone
 												</span>
 											{/if}
-											<span class="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
+											<span class="text-[11.5px] font-mono-num px-1.5 py-0.5 rounded bg-surface border border-edge-subtle text-ink-secondary">
 												{entry.actionType}
 											</span>
 										</div>
 									</div>
-									<div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-ink-subtle">
+									<div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-ink-subtle">
 										<span class="truncate">
 											{entry.userName?.trim() ? `${entry.userName} (${entry.userEmail})` : entry.userEmail}
 										</span>

@@ -170,6 +170,8 @@ export function computeDashboardView(params: {
 	todayIso: string;
 	weekAnchorIso: string;
 	excludeWeekends: boolean;
+	/** Optional inclusive ISO date cap (`YYYY-MM-DD`) applied only to course/global stats and timelines. */
+	cutoffDate?: string | null;
 }): ComputedDashboardView {
 	const {
 		activeSemester,
@@ -179,7 +181,8 @@ export function computeDashboardView(params: {
 		dayNotes = [],
 		todayIso,
 		weekAnchorIso,
-		excludeWeekends
+		excludeWeekends,
+		cutoffDate = null
 	} = params;
 	const weekMondayIso = getWeekStartMonday(weekAnchorIso);
 	const allDays = getWeekDays(weekMondayIso);
@@ -241,9 +244,11 @@ export function computeDashboardView(params: {
 	for (const rec of records) {
 		const sched = scheduleById.get(rec.scheduleId);
 		if (!sched) continue;
-		const list = recordsByCourse.get(rec.courseId) ?? [];
-		list.push(rec);
-		recordsByCourse.set(rec.courseId, list);
+		if (!cutoffDate || rec.date <= cutoffDate) {
+			const list = recordsByCourse.get(rec.courseId) ?? [];
+			list.push(rec);
+			recordsByCourse.set(rec.courseId, list);
+		}
 		recordLookup.set(`${rec.scheduleId}:${rec.date}`, rec);
 	}
 

@@ -93,12 +93,12 @@
 		</div>
 
 		{#if timeline.length === 0}
-			<p class="text-xs text-ink-subtle text-center py-8">
+			<p class="text-[13px] text-ink-subtle text-center py-8">
 				No undo or redo history yet in this session.
 			</p>
 		{:else}
 			{#if history.undoStack.length === 0}
-				<p class="text-[11px] font-bold text-ink-subtle px-0.5">
+				<p class="text-[12.5px] font-bold text-ink-subtle px-0.5">
 					At initial state — select an action below to redo
 				</p>
 			{/if}
@@ -119,7 +119,7 @@
 								? 'bg-surface-muted hover:bg-surface-hover border-dashed border-edge-subtle text-ink-subtle'
 								: 'bg-surface-muted enabled:hover:bg-surface-hover border-edge-subtle text-ink'}"
 						>
-							<span class="block text-xs font-bold leading-snug break-words {isRedoable ? 'opacity-55' : ''}">
+							<span class="block text-[13px] font-bold leading-snug break-words {isRedoable ? 'opacity-55' : ''}">
 								{entry.label}
 							</span>
 						</button>
@@ -146,7 +146,7 @@
 					type="button"
 					disabled={history.undoStack.length === 0 || undoingToday}
 					onclick={onUndo}
-					class="paper-btn px-2.5 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-bold text-ink-strong inline-flex items-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed"
+					class="paper-btn px-2.5 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-bold text-ink-strong inline-flex items-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed"
 				>
 					<Undo2 class="w-3.5 h-3.5" /> Undo
 				</button>
@@ -154,7 +154,7 @@
 					type="button"
 					disabled={history.redoStack.length === 0 || undoingToday}
 					onclick={onRedo}
-					class="paper-btn px-2.5 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-bold text-ink-strong inline-flex items-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed"
+					class="paper-btn px-2.5 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-bold text-ink-strong inline-flex items-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed"
 				>
 					<Redo2 class="w-3.5 h-3.5" /> Redo
 				</button>
@@ -162,7 +162,7 @@
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink"
+				class="paper-btn px-4 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
 			>
 				Done
 			</button>

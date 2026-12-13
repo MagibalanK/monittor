@@ -3,17 +3,27 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	DARK_PALETTE_OPTIONS,
+	DARK_PALETTE_SPECS,
+	DARK_SEMANTIC_BASES,
 	DARK_THEME,
 	DARK_THEME_BLUE,
 	DARK_THEME_OLED,
 	DEFAULT_COURSE_COLOR,
+	LIGHT_BASE_PALETTE,
 	LIGHT_THEME,
 	PASTEL_SWATCHES,
 	THEME_CSS_BINDINGS,
 	type ThemeDefinition,
+	adjustHsl,
+	buildDarkTheme,
+	buildLightTheme,
 	buildThemeCss,
 	getThemePalette,
-	getThemedCourseColor
+	getThemedCourseColor,
+	hsl,
+	hslToHex,
+	hslToRgbTriplet,
+	hslToRgba
 } from './theme';
 
 function collectSrcFiles(dir: string): string[] {
@@ -217,5 +227,41 @@ describe('theme palette & CSS custom-property single source of truth', () => {
 			const rawClasses = [...content.matchAll(rawTailwindColorRegex)].map((m) => m[0]);
 			expect(rawClasses, `Unexpected raw Tailwind color utility in ${filePath}`).toEqual([]);
 		}
+	});
+
+	it('derives HSL variants consistently and propagates single base-color changes across themes', () => {
+		const midnightBase = hsl(225, 24, 9.8);
+		expect(hslToHex(midnightBase)).toBe('#13161f');
+		expect(hslToRgbTriplet(midnightBase)).toBe('19, 22, 31');
+		expect(hslToRgba(midnightBase, 0.72)).toBe('rgba(19, 22, 31, 0.72)');
+
+		const pureGray = adjustHsl(hsl(220, 0, 12), { ms: 1.5, dl: 8 });
+		expect(pureGray.s).toBe(0);
+		expect(hslToHex(pureGray)).toBe('#333333');
+
+		const customMidnight = buildDarkTheme(
+			{ ...DARK_PALETTE_SPECS.midnight, neutral: hsl(265, 30, 11) },
+			{ ...DARK_SEMANTIC_BASES, info: hsl(180, 48, 30) }
+		);
+		expect(customMidnight.canvas.bg).not.toBe(DARK_THEME_BLUE.canvas.bg);
+		expect(customMidnight.surface.card).not.toBe(DARK_THEME_BLUE.surface.card);
+		expect(customMidnight.surface.subtleHover).not.toBe(DARK_THEME_BLUE.surface.subtleHover);
+		expect(customMidnight.border.card).not.toBe(DARK_THEME_BLUE.border.card);
+		expect(customMidnight.ink.primary).not.toBe(DARK_THEME_BLUE.ink.primary);
+		expect(customMidnight.neutralChrome.btnBg).not.toBe(DARK_THEME_BLUE.neutralChrome.btnBg);
+		expect(customMidnight.od.subtleHover).not.toBe(DARK_THEME_BLUE.od.subtleHover);
+		expect(customMidnight.info.fill).not.toBe(DARK_THEME_BLUE.info.fill);
+		expect(customMidnight.info.subtle).not.toBe(DARK_THEME_BLUE.info.subtle);
+		expect(customMidnight.info.text).not.toBe(DARK_THEME_BLUE.info.text);
+
+		const customLight = buildLightTheme({
+			...LIGHT_BASE_PALETTE,
+			present: hsl(172, 75, 70)
+		});
+		expect(customLight.present.fill).not.toBe(LIGHT_THEME.present.fill);
+		expect(customLight.present.hover).not.toBe(LIGHT_THEME.present.hover);
+		expect(customLight.present.soft).not.toBe(LIGHT_THEME.present.soft);
+		expect(customLight.loadingBar.bar).not.toBe(LIGHT_THEME.loadingBar.bar);
+		expect(customLight.charts.pointAttended).not.toBe(LIGHT_THEME.charts.pointAttended);
 	});
 });

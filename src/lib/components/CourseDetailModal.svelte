@@ -303,7 +303,7 @@
 						</h2>
 					</div>
 					<div
-						class="flex flex-wrap items-center gap-2 mt-1 text-xs text-ink-muted"
+						class="flex flex-wrap items-center gap-2 mt-1 text-[13px] text-ink-muted"
 					>
 						{#if repeatingScheduleSummary.length > 0}
 							<span class="inline-flex items-center gap-1">
@@ -353,7 +353,7 @@
 				<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
 					<div class="paper-card-sm p-2.5 bg-surface-muted">
 						<p
-							class="text-[10px] font-bold uppercase text-ink-subtle"
+							class="text-[11.5px] font-bold uppercase text-ink-subtle"
 						>
 							Current %
 						</p>
@@ -365,7 +365,7 @@
 					</div>
 					<div class="paper-card-sm p-2.5 bg-surface-muted">
 						<p
-							class="text-[10px] font-bold uppercase text-ink-subtle"
+							class="text-[11.5px] font-bold uppercase text-ink-subtle"
 						>
 							Present / Total
 						</p>
@@ -377,7 +377,7 @@
 					</div>
 					<div class="paper-card-sm p-2.5 bg-surface-muted">
 						<p
-							class="text-[10px] font-bold uppercase text-ink-subtle"
+							class="text-[11.5px] font-bold uppercase text-ink-subtle"
 						>
 							OD / Cancelled
 						</p>
@@ -394,7 +394,7 @@
 							: 'bg-absent-subtle'}"
 					>
 						<p
-							class="text-[10px] font-bold uppercase text-ink-muted"
+							class="text-[11.5px] font-bold uppercase text-ink-muted"
 						>
 							{projectedStats.bunks.type === "bunks_left"
 								? "Bunks Left"
@@ -415,7 +415,7 @@
 				<!-- Cumulative Attendance Line Chart -->
 				<div class="space-y-2">
 					<div
-						class="flex items-center justify-between px-0.5 text-xs"
+						class="flex items-center justify-between px-0.5 text-[13px]"
 					>
 						<span class="text-sm font-extrabold text-ink">
 							Trend
@@ -427,7 +427,7 @@
 								)}% ({hoveredPoint.attendedCumulative}/{hoveredPoint.conductedCumulative})
 							</span>
 						{:else}
-							<span class="text-[11px] text-ink-subtle">
+							<span class="text-[12.5px] text-ink-subtle">
 								{forecastMode
 									? ""
 									: `${baseTimeline.length} recorded class${baseTimeline.length === 1 ? "" : "es"}`}
@@ -438,7 +438,7 @@
 					<div class="paper-card-sm p-3.5 bg-surface">
 						{#if combinedPoints.length === 0}
 							<div
-								class="h-44 flex items-center justify-center text-xs text-ink-subtle border border-dashed border-edge-subtle rounded-xl bg-surface-muted"
+								class="h-44 flex items-center justify-center text-[13px] text-ink-subtle border border-dashed border-edge-subtle rounded-xl bg-surface-muted"
 							>
 								Mark classes or toggle Forecast Mode to plot
 								your attendance trajectory.
@@ -463,7 +463,7 @@
 										x={PAD_L - 8}
 										y={ty + 3.5}
 										text-anchor="end"
-										class="fill-ink-subtle text-[10px] font-mono-num"
+										class="fill-ink-subtle text-[11.5px] font-mono-num"
 									>
 										{tick}%
 									</text>
@@ -483,7 +483,7 @@
 									x={W - PAD_R}
 									y={yPos(effectiveThreshold) - 5}
 									text-anchor="end"
-									class="fill-absent-fill text-[10px] font-bold"
+									class="fill-absent-fill text-[11.5px] font-bold"
 								>
 									Goal {effectiveThreshold}%
 								</text>
@@ -539,7 +539,7 @@
 											x={cx}
 											y={H - 8}
 											text-anchor="middle"
-											class="fill-ink-secondary text-[9px] font-mono-num"
+											class="fill-ink-secondary text-[10.5px] font-mono-num"
 										>
 											{pt.label}
 										</text>
@@ -577,7 +577,7 @@
 									course.stats.totalPresent,
 								);
 							}}
-							class="text-[11px] font-bold text-ink-muted hover:text-ink-hover inline-flex items-center gap-1"
+							class="text-[12.5px] font-bold text-ink-muted hover:text-ink-hover inline-flex items-center gap-1"
 						>
 							<RotateCcw class="w-3 h-3" /> Reset
 						</button>
@@ -591,7 +591,7 @@
 							<div class="space-y-1.5">
 								<label
 									for="forecast-attended"
-									class="block text-xs font-bold text-ink"
+									class="block text-[13px] font-bold text-ink"
 									>Attended Classes</label
 								>
 								<div
@@ -679,7 +679,7 @@
 							<div class="space-y-1.5">
 								<label
 									for="forecast-total"
-									class="block text-xs font-bold text-ink"
+									class="block text-[13px] font-bold text-ink"
 									>Total Classes</label
 								>
 								<div
@@ -773,12 +773,12 @@
 								>
 									<label
 										for="forecast-threshold"
-										class="text-xs font-bold text-ink"
+										class="text-[13px] font-bold text-ink"
 									>
 										Target Threshold
 									</label>
 									<span
-										class="text-xs font-extrabold font-mono-num text-ink"
+										class="text-[13px] font-extrabold font-mono-num text-ink"
 									>
 										{simThreshold}%
 									</span>
@@ -795,7 +795,7 @@
 									class="w-full accent-forecast-accent cursor-pointer"
 								/>
 								<div
-									class="flex items-center justify-between text-[10px] font-mono-num text-ink-subtle"
+									class="flex items-center justify-between text-[11.5px] font-mono-num text-ink-subtle"
 								>
 									<span>1%</span>
 									<span>100%</span>
@@ -817,7 +817,7 @@
 										)}
 									class="w-4 h-4 accent-forecast-accent rounded"
 								/>
-								<span class="text-xs font-bold text-ink">
+								<span class="text-[13px] font-bold text-ink">
 									Include OD Classes as Present
 								</span>
 							</label>
@@ -827,7 +827,7 @@
 								class="p-3 rounded-xl bg-surface border-[1.5px] border-edge space-y-1"
 							>
 								<p
-									class="text-[11px] font-bold uppercase text-ink-subtle"
+									class="text-xs font-bold uppercase text-ink-subtle"
 								>
 									Projected Result
 								</p>
@@ -836,13 +836,13 @@
 								>
 									{projectedStats.percentage.toFixed(2)}%
 									<span
-										class="text-xs font-normal text-ink-muted"
+										class="text-[13px] font-normal text-ink-muted"
 									>
 										({projectedStats.totalPresent} / {projectedStats.totalConducted})
 									</span>
 								</p>
 								<p
-									class="text-xs font-bold {projectedStats
+									class="text-[13px] font-bold {projectedStats
 										.bunks.type === 'bunks_left'
 										? 'text-present-text'
 										: 'text-absent-text'}"
@@ -867,7 +867,7 @@
 
 						<!-- Disclaimer -->
 						<div
-							class="flex items-start gap-2 text-[11px] text-ink-secondary bg-surface border border-edge-subtle rounded-xl p-2.5"
+							class="flex items-start gap-2 text-[12.5px] text-ink-secondary bg-surface border border-edge-subtle rounded-xl p-2.5"
 						>
 							<AlertCircle
 								class="w-4 h-4 shrink-0 mt-0.5 text-ink-subtle"
@@ -886,7 +886,7 @@
 		<div
 			class="pt-4 mt-4 border-t border-dashed border-edge-subtle flex items-center justify-between gap-3"
 		>
-			<span class="text-[11px] text-ink-subtle">
+			<span class="text-[12.5px] text-ink-subtle">
 				OD {course.odIsPresent
 					? "counts as Present ✓"
 					: "does not count as Present ×"}
@@ -894,7 +894,7 @@
 			<button
 				type="button"
 				onclick={() => (forecastMode = !forecastMode)}
-				class="paper-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold {forecastMode
+				class="paper-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-extrabold {forecastMode
 					? 'bg-surface-track text-ink'
 					: 'bg-surface hover:bg-surface-subtle-hover text-ink'}"
 			>

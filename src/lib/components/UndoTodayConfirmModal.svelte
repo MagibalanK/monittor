@@ -60,7 +60,7 @@
 					>
 						Undo all of today's changes?
 					</h3>
-					<p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+					<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
 						This will revert every change made since 12:00 AM today
 						and clear your undo/redo history. <strong
 							>This cannot be undone.</strong
@@ -82,7 +82,7 @@
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-xs font-bold text-ink-strong"
+				class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-[13px] font-bold text-ink-strong"
 			>
 				Cancel
 			</button>
@@ -93,7 +93,7 @@
 					onClose();
 					onConfirm();
 				}}
-				class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink disabled:opacity-50"
+				class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink disabled:opacity-50"
 			>
 				Yes, Undo Today
 			</button>

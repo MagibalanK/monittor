@@ -106,7 +106,22 @@
 	let showUndoTodayConfirm = $state(false);
 	let editingCourse = $state<CourseDTO | null>(null);
 	let selectedDetailCourseId = $state<string | null>(null);
+	let cutoffDate = $state<string | null>(null);
+	let showDateSelector = $state(false);
 	let undoingToday = $state(false);
+
+	function clearCutoff() {
+		cutoffDate = null;
+		showDateSelector = false;
+	}
+
+	function toggleDateSelector() {
+		if (showDateSelector) {
+			clearCutoff();
+		} else {
+			showDateSelector = true;
+		}
+	}
 
 	const activities = createClientActivitiesAdapter({
 		userId,
@@ -120,7 +135,14 @@
 		},
 		onCommit: (next) => {
 			const semesterChanged = activeSemesterId !== next.activeSemesterId;
-			if (semesterChanged) selectedDetailCourseId = null;
+			if (
+				semesterChanged ||
+				next.activeSemesterId === null ||
+				(dashboardReady && next.courses.length === 0)
+			) {
+				selectedDetailCourseId = null;
+				clearCutoff();
+			}
 			semesters = next.semesters;
 			activeSemesterId = next.activeSemesterId;
 			rawCourses = next.courses;
@@ -238,6 +260,7 @@
 			todayIso,
 			weekAnchorIso,
 			excludeWeekends: $userPreferences.excludeWeekends,
+			cutoffDate,
 		}),
 	);
 
@@ -416,20 +439,29 @@
 		);
 	}
 
-	function handleNavigateWeek(offsetWeeks: number | "today") {
-		const nextAnchor =
-			offsetWeeks === "today"
-				? getWeekStartMonday(todayIso)
-				: addDaysIso(view.weekMondayIso, offsetWeeks * 7);
+	function setWeekAnchor(nextAnchor: string, clearQuery = false) {
 		weekAnchorIso = nextAnchor;
 
 		const nextUrl = new URL($page.url);
-		if (offsetWeeks === "today") {
+		if (clearQuery) {
 			nextUrl.searchParams.delete("week");
 		} else {
 			nextUrl.searchParams.set("week", nextAnchor);
 		}
 		replaceState(nextUrl, {});
+	}
+
+	function handleNavigateWeek(offsetWeeks: number | "today") {
+		const nextAnchor =
+			offsetWeeks === "today"
+				? getWeekStartMonday(todayIso)
+				: addDaysIso(view.weekMondayIso, offsetWeeks * 7);
+		setWeekAnchor(nextAnchor, offsetWeeks === "today");
+	}
+
+	function handleJumpToDate(dateIso: string) {
+		const nextAnchor = getWeekStartMonday(dateIso);
+		setWeekAnchor(nextAnchor, nextAnchor === getWeekStartMonday(todayIso));
 	}
 
 	function handleSaveCourse(payload: {
@@ -782,6 +814,9 @@
 		canRedo={dashboardReady && $activityHistory.redoStack.length > 0}
 		{undoingToday}
 		isAdmin={data.isAdmin}
+		{cutoffDate}
+		onResetCutoff={clearCutoff}
+		onJumpToCutoff={handleJumpToDate}
 		onUndo={handleUndo}
 		onRedo={handleRedo}
 		onUndoToday={requestUndoToday}
@@ -820,13 +855,13 @@
 				<p class="text-sm font-extrabold text-ink">
 					Couldn't load your dashboard
 				</p>
-				<p class="text-xs text-ink-muted">
+				<p class="text-[13px] text-ink-muted">
 					{dashboardError}
 				</p>
 				<button
 					type="button"
 					onclick={handleRetryDashboard}
-					class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
+					class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
 				>
 					Try again
 				</button>
@@ -954,7 +989,7 @@
 						semesterModalInitialCreate = semesters.length === 0;
 						showSemesterModal = true;
 					}}
-					class="paper-btn mt-1 px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
+					class="paper-btn mt-1 px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
 				>
 					<PlusCircle class="w-4 h-4" /> Add Semester
 				</button>
@@ -967,7 +1002,7 @@
 						semesterModalInitialCreate = false;
 						showSemesterModal = true;
 					}}
-					class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-ink-secondary hover:text-ink-hover max-w-32.5 sm:max-w-57.5"
+					class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-[13px] font-bold text-ink-secondary hover:text-ink-hover max-w-32.5 sm:max-w-57.5"
 					title="Manage Semesters"
 				>
 					<span class="truncate">
@@ -1080,7 +1115,7 @@
 					<button
 						type="button"
 						onclick={() => (showImportCoursesModal = true)}
-						class="paper-btn px-4 py-2 rounded-xl bg-info text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
+						class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
 					>
 						<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
 					</button>
@@ -1090,7 +1125,7 @@
 							editingCourse = null;
 							showCourseFormModal = true;
 						}}
-						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
+						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
 					>
 						<PlusCircle class="w-4 h-4" /> Add Course Manually
 					</button>
@@ -1140,6 +1175,10 @@
 				timetableSlots={view.timetableSlots}
 				dayNotesByDate={view.dayNotesByDate}
 				compact={$userPreferences.compactMode}
+				{showDateSelector}
+				{cutoffDate}
+				onToggleDateSelector={toggleDateSelector}
+				onSelectCutoffDate={(date) => (cutoffDate = date)}
 				onNavigateWeek={handleNavigateWeek}
 				onMark={handleMark}
 				onUnmark={handleUnmark}
@@ -1159,7 +1198,7 @@
 
 	<footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-3 mt-auto">
 		<div
-			class="border-t border-dashed border-edge-subtle pt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center text-xs text-ink-subtle"
+			class="border-t border-dashed border-edge-subtle pt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center text-[13px] text-ink-subtle"
 		>
 			<p class="font-medium">Found bugs or have feedback?</p>
 			<a

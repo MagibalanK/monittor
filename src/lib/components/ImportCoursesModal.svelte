@@ -139,11 +139,11 @@
 		</div>
 
 		<div class="rounded-xl border border-edge-subtle bg-surface-muted p-3">
-			<p class="text-xs font-extrabold text-ink">Instructions:</p>
+			<p class="text-[13px] font-extrabold text-ink">Instructions:</p>
 
 			<div class="mt-3 space-y-2.5">
 				<ol
-					class="list-decimal pl-5 space-y-1 text-[11px] text-ink-secondary font-semibold"
+					class="list-decimal pl-5 space-y-1 text-[12.5px] text-ink-secondary font-semibold"
 				>
 					<li>
 						Upload a clear photo/screenshot of your timetable to any
@@ -161,14 +161,14 @@
 
 				<div class="flex items-center justify-between gap-2">
 					<span
-						class="text-[10px] font-extrabold uppercase tracking-wide text-ink-subtle"
+						class="text-[11.5px] font-extrabold uppercase tracking-wide text-ink-subtle"
 					>
 						Prompt:
 					</span>
 					<button
 						type="button"
 						onclick={copyPrompt}
-						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[11px] font-extrabold text-ink"
+						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[12.5px] font-extrabold text-ink"
 					>
 						{#if copied}
 							<Check class="w-3 h-3" /> Copied!
@@ -182,7 +182,7 @@
 					readonly
 					rows="5"
 					value={TIMETABLE_IMPORT_PROMPT}
-					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge-subtle bg-surface text-[11px] leading-relaxed text-ink-secondary font-mono resize-y"
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge-subtle bg-surface text-[12.5px] leading-relaxed text-ink-secondary font-mono resize-y"
 					aria-label="Prompt to copy"></textarea>
 			</div>
 		</div>
@@ -190,7 +190,7 @@
 		<div>
 			<label
 				for="import-json"
-				class="block text-xs font-extrabold text-ink-strong mb-1"
+				class="block text-[13px] font-extrabold text-ink-strong mb-1"
 			>
 				Paste the AI's JSON
 			</label>
@@ -202,13 +202,13 @@
 				}}
 				rows="8"
 				placeholder={'{ "courses": [ { "name": "LAC", "schedules": [ { "day": "MON", "startTime": "09:20", "endTime": "10:10" } ] } ] }'}
-				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono focus:outline-none focus:ring-2 focus:ring-focus-halo resize-y"
+				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-focus-halo resize-y"
 			></textarea>
 		</div>
 
 		{#if parsed.error}
 			<div
-				class="flex items-start gap-2 p-3 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
+				class="flex items-start gap-2 p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
 			>
 				<CircleAlert class="w-4 h-4 shrink-0 mt-0.5" />
 				<span>{parsed.error}</span>
@@ -216,7 +216,7 @@
 		{:else if parsed.result}
 			{#if parsed.result.warnings.length > 0}
 				<div
-					class="p-3 rounded-xl bg-warning-bg border border-warning-border text-[11px] text-od-strong"
+					class="p-3 rounded-xl bg-warning-bg border border-warning-border text-[12.5px] text-od-strong"
 				>
 					<p class="font-extrabold mb-1">
 						A few things were skipped:
@@ -231,13 +231,13 @@
 
 			<div class="space-y-1.5">
 				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-extrabold text-ink-strong">
+					<span class="text-[13px] font-extrabold text-ink-strong">
 						Preview · {parsed.result.courses.length}
 						{parsed.result.courses.length === 1
 							? "course"
 							: "courses"}
 					</span>
-					<span class="text-[10px] font-semibold text-ink-subtle">
+					<span class="text-[11.5px] font-semibold text-ink-subtle">
 						Click a name to edit
 					</span>
 				</div>
@@ -289,7 +289,7 @@
 									placeholder="Course name"
 									aria-label="Course {idx + 1} name"
 									aria-invalid={isBlank}
-									class="w-full pl-2 pr-7 py-1 rounded-lg border text-xs font-extrabold text-ink focus:outline-none focus:ring-2 transition-colors {isBlank
+									class="w-full pl-2 pr-7 py-1 rounded-lg border text-[13px] font-extrabold text-ink focus:outline-none focus:ring-2 transition-colors {isBlank
 										? 'border-absent-border bg-surface focus:ring-absent-halo'
 										: 'border-edge-subtle bg-surface-muted hover:border-edge-hover focus:ring-focus-halo'}"
 								/>
@@ -299,7 +299,7 @@
 								/>
 							</div>
 							<span
-								class="text-[10px] font-bold text-ink-subtle shrink-0"
+								class="text-[11.5px] font-bold text-ink-subtle shrink-0"
 							>
 								{course.schedules.length === 0
 									? "No timings"
@@ -309,7 +309,7 @@
 					{/each}
 				</div>
 				{#if hasBlankNames}
-					<p class="text-[11px] font-bold text-absent-text">
+					<p class="text-[12.5px] font-bold text-absent-text">
 						Every course needs a name before importing.
 					</p>
 				{/if}
@@ -322,7 +322,7 @@
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-xs font-bold"
+				class="paper-btn px-3.5 py-2 rounded-xl bg-surface text-[13px] font-bold"
 			>
 				Cancel
 			</button>
@@ -332,7 +332,7 @@
 					resolved.courses.length === 0 ||
 					hasBlankNames}
 				onclick={handleImport}
-				class="paper-btn px-4 py-2 rounded-xl bg-info text-xs font-extrabold text-ink inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+				class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
 			>
 				<Upload class="w-3.5 h-3.5" /> Import Courses
 			</button>

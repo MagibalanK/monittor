@@ -15,6 +15,7 @@
 	} from "lucide-svelte";
 	import type { AuthUser, SemesterDTO } from "$lib/types";
 	import { clientPreferences } from "$lib/preferences/client";
+	import CutoffNotch from "./CutoffNotch.svelte";
 	import MonittorLogo from "./MonittorLogo.svelte";
 	import UndoRedoBar from "./UndoRedoBar.svelte";
 	import { COMPACT_ENTER_Y, nextCompactState } from "./topHeaderScroll";
@@ -26,6 +27,9 @@
 		canRedo = false,
 		undoingToday = false,
 		isAdmin = false,
+		cutoffDate = null,
+		onResetCutoff,
+		onJumpToCutoff,
 		onUndo,
 		onRedo,
 		onUndoToday,
@@ -42,6 +46,9 @@
 		canRedo?: boolean;
 		undoingToday?: boolean;
 		isAdmin?: boolean;
+		cutoffDate?: string | null;
+		onResetCutoff?: () => void;
+		onJumpToCutoff?: (dateIso: string) => void;
 		onUndo?: () => void;
 		onRedo?: () => void;
 		onUndoToday?: () => void;
@@ -89,14 +96,32 @@
 			menuOpen = false;
 		}
 	}
+	const hasNotch = $derived(Boolean(cutoffDate && onResetCutoff));
 </script>
 
 <svelte:window onpointerdown={handleWindowPointerDown} />
 
 <!-- Reserves the expanded header height so compacting the fixed bar never shifts page layout -->
-<div class="header-spacer shrink-0" aria-hidden="true"></div>
+<div
+	class="header-spacer shrink-0"
+	class:has-notch={hasNotch}
+	aria-hidden="true"
+></div>
 
-<header class="top-header fixed top-0 inset-x-0 z-40" class:compact>
+<header
+	class="top-header fixed top-0 inset-x-0 z-40"
+	class:compact
+	class:has-notch={hasNotch}
+>
+	{#if cutoffDate && onResetCutoff}
+		<div class="notch-anchor absolute top-full inset-x-0 pointer-events-none">
+			<CutoffNotch
+				{cutoffDate}
+				onReset={onResetCutoff}
+				onJump={onJumpToCutoff}
+			/>
+		</div>
+	{/if}
 	<div
 		class="header-inner w-full max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
 	>
@@ -149,7 +174,7 @@
 					</span>
 				{/if}
 				<span
-					class="account-name hidden md:block text-xs font-bold text-ink truncate"
+					class="account-name hidden md:block text-[13.5px] font-bold text-ink truncate"
 				>
 					{user.name ?? user.email.split("@")[0]}
 				</span>
@@ -177,7 +202,7 @@
 									menuOpen = false;
 									onOpenNewCourse();
 								}}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<BookPlus class="w-4 h-4" />
 								Add Course
@@ -191,7 +216,7 @@
 									menuOpen = false;
 									onOpenImportCourses();
 								}}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<ArrowDownToLine class="w-4 h-4" />
 								Import Courses
@@ -204,7 +229,7 @@
 								menuOpen = false;
 								onOpenNotes();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 						>
 							<StickyNote class="w-4 h-4" />
 							Notes
@@ -216,7 +241,7 @@
 								menuOpen = false;
 								onOpenPreferences();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 						>
 							<SlidersHorizontal class="w-4 h-4" />
 							Settings
@@ -228,7 +253,7 @@
 								menuOpen = false;
 								onOpenSemesters();
 							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 						>
 							<CalendarRange class="w-4 h-4" />
 							Semesters
@@ -238,7 +263,7 @@
 							<a
 								href="/admin"
 								onclick={() => (menuOpen = false)}
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<Shield class="w-4 h-4" />
 								Admin
@@ -256,7 +281,7 @@
 								</p> -->
 							</div>
 							<p
-								class="text-[11px] text-ink-muted truncate mt-0.5"
+								class="text-xs text-ink-muted truncate mt-0.5"
 							>
 								{user.email}
 							</p>
@@ -268,7 +293,7 @@
 						>
 							<button
 								type="submit"
-								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
 								<LogOut class="w-4 h-4" />
 								Logout
@@ -295,8 +320,26 @@
 		transition: opacity 200ms ease;
 	}
 
+	/* When the cutoff notch hangs below the title bar, keep the header backdrop opaque
+	   from scrollY = 0 and let CutoffNotch draw the unified bottom border silhouette. */
+	.top-header.has-notch::before {
+		opacity: 1;
+		border-bottom-color: transparent;
+	}
+
+	.notch-anchor {
+		z-index: -2;
+	}
+
 	.header-spacer {
 		height: calc(75px + env(safe-area-inset-top, 0px));
+		transition: height 200ms ease;
+	}
+
+	@media (max-width: 767px) {
+		.header-spacer.has-notch {
+			height: calc(113px + env(safe-area-inset-top, 0px));
+		}
 	}
 
 	.header-inner {
@@ -403,6 +446,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.header-spacer,
 		.top-header::before,
 		.top-header * {
 			transition-duration: 0.01ms !important;

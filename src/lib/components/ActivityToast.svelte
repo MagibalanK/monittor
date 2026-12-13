@@ -41,7 +41,7 @@
 >
 	{#if visible && $activityToast}
 		<div
-			class="paper-card paper-btn toast-shadow bg-surface-raised px-4 py-2.5 text-xs font-extrabold text-ink"
+			class="paper-card paper-btn toast-shadow bg-surface-raised px-4 py-2.5 text-[13.5px] font-extrabold text-ink"
 		>
 			{$activityToast.message}
 		</div>

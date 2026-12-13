@@ -193,7 +193,7 @@
 		<div class="flex-1 min-h-0 overflow-y-auto space-y-4 py-4 px-0.5">
 			<section class="space-y-2.5">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
+					class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Defaults
 				</h3>
@@ -202,10 +202,10 @@
 						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-ink">
+							<p class="text-[13.5px] font-extrabold text-ink">
 								Exclude Weekends
 							</p>
-							<p class="text-[11px] text-ink-muted mt-0.5">
+							<p class="text-[12.5px] text-ink-muted mt-0.5">
 								{$userPreferences.excludeWeekends
 									? "Hides weekends from Timetable & Charts"
 									: "Shows weekends in Timetable & Charts"}
@@ -226,10 +226,10 @@
 					<div class="paper-card-sm p-3.5 bg-surface-muted space-y-2">
 						<div class="flex items-center justify-between gap-2">
 							<div>
-								<p class="text-xs font-extrabold text-ink">
+								<p class="text-[13.5px] font-extrabold text-ink">
 									Default Global Threshold
 								</p>
-								<p class="text-[11px] text-ink-muted">
+								<p class="text-[12.5px] text-ink-muted">
 									Pre-fills {$userPreferences.defaultThreshold}%
 									as the target for newly created courses
 								</p>
@@ -272,9 +272,9 @@
 											);
 									}}
 									onblur={commitDefaultThreshold}
-									class="w-16 px-2 py-1 rounded-lg border border-edge bg-surface text-xs font-mono-num font-bold text-right"
+									class="w-16 px-2 py-1 rounded-lg border border-edge bg-surface text-[13.5px] font-mono-num font-bold text-right"
 								/>
-								<span class="text-xs font-bold">%</span>
+								<span class="text-[13.5px] font-bold">%</span>
 							</div>
 						</div>
 					</div>
@@ -283,10 +283,10 @@
 						class="paper-card-sm p-3.5 flex items-start justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-ink">
+							<p class="text-[13.5px] font-extrabold text-ink">
 								Default OD Inclusion
 							</p>
-							<p class="text-[11px] text-ink-muted mt-0.5">
+							<p class="text-[12.5px] text-ink-muted mt-0.5">
 								{$userPreferences.defaultOdIsPresent
 									? "Counts OD as Present by default for new courses"
 									: "Does not count OD as Present by default for new courses"}
@@ -307,7 +307,7 @@
 						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-ink">
+							<p class="text-[13.5px] font-extrabold text-ink">
 								Overview on Launch
 							</p>
 						</div>
@@ -317,7 +317,7 @@
 							<button
 								type="button"
 								onclick={() => selectLaunchOverview("donut")}
-								class="px-2.5 py-1 text-xs font-extrabold transition-colors {$userPreferences.launchOverviewView ===
+								class="px-2.5 py-1 text-[13px] font-extrabold transition-colors {$userPreferences.launchOverviewView ===
 								'donut'
 									? 'bg-present text-ink'
 									: 'text-ink-muted hover:bg-surface-subtle'}"
@@ -327,7 +327,7 @@
 							<button
 								type="button"
 								onclick={() => selectLaunchOverview("detailed")}
-								class="px-2.5 py-1 text-xs font-extrabold border-l border-edge transition-colors {$userPreferences.launchOverviewView ===
+								class="px-2.5 py-1 text-[13px] font-extrabold border-l border-edge transition-colors {$userPreferences.launchOverviewView ===
 								'detailed'
 									? 'bg-present text-ink'
 									: 'text-ink-muted hover:bg-surface-subtle'}"
@@ -341,7 +341,7 @@
 
 			<section class="space-y-2.5 pt-1">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
+					class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Appearance
 				</h3>
@@ -349,7 +349,7 @@
 					<div class="paper-card-sm p-3.5 bg-surface-muted space-y-3">
 						<div class="flex items-center justify-between gap-3">
 							<div>
-								<p class="text-xs font-extrabold text-ink">
+								<p class="text-[13.5px] font-extrabold text-ink">
 									Theme
 								</p>
 							</div>
@@ -359,7 +359,7 @@
 								<button
 									type="button"
 									onclick={() => selectThemeMode("system")}
-									class="px-2.5 py-1 text-xs font-extrabold transition-colors {$themeMode ===
+									class="px-2.5 py-1 text-[13px] font-extrabold transition-colors {$themeMode ===
 									'system'
 										? 'bg-present text-ink'
 										: 'text-ink-muted hover:bg-surface-subtle'}"
@@ -369,7 +369,7 @@
 								<button
 									type="button"
 									onclick={() => selectThemeMode("light")}
-									class="px-2.5 py-1 text-xs font-extrabold border-l border-edge transition-colors {$themeMode ===
+									class="px-2.5 py-1 text-[13px] font-extrabold border-l border-edge transition-colors {$themeMode ===
 									'light'
 										? 'bg-present text-ink'
 										: 'text-ink-muted hover:bg-surface-subtle'}"
@@ -379,7 +379,7 @@
 								<button
 									type="button"
 									onclick={() => selectThemeMode("dark")}
-									class="px-2.5 py-1 text-xs font-extrabold border-l border-edge transition-colors {$themeMode ===
+									class="px-2.5 py-1 text-[13px] font-extrabold border-l border-edge transition-colors {$themeMode ===
 									'dark'
 										? 'bg-present text-ink'
 										: 'text-ink-muted hover:bg-surface-subtle'}"
@@ -405,7 +405,7 @@
 											role="radio"
 											aria-checked={$darkPalette === option.id}
 											onclick={() => selectDarkPalette(option.id)}
-											class="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-extrabold transition-colors {i > 0
+											class="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-[13px] font-extrabold transition-colors {i > 0
 												? 'border-l border-edge'
 												: ''} {$darkPalette === option.id
 												? 'bg-present text-ink'
@@ -428,7 +428,7 @@
 						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-ink">
+							<p class="text-[13.5px] font-extrabold text-ink">
 								Compact Timetable
 							</p>
 						</div>
@@ -443,7 +443,7 @@
 
 			<section class="space-y-2.5 pt-1">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
+					class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Interactions
 				</h3>
@@ -452,7 +452,7 @@
 						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 cursor-pointer bg-surface-muted"
 					>
 						<div>
-							<p class="text-xs font-extrabold text-ink">
+							<p class="text-[13.5px] font-extrabold text-ink">
 								Swipe action in today's classes
 							</p>
 						</div>
@@ -467,7 +467,7 @@
 
 			<section class="space-y-2.5 pt-1">
 				<h3
-					class="text-[11px] font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
+					class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
 				>
 					Account
 				</h3>
@@ -475,7 +475,7 @@
 					class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
 				>
 					<div>
-						<p class="text-xs font-extrabold text-ink">
+						<p class="text-[13.5px] font-extrabold text-ink">
 							Delete Account
 						</p>
 					</div>
@@ -486,7 +486,7 @@
 							deleteError = null;
 							showDeleteConfirmModal = true;
 						}}
-						class="paper-btn px-3 py-1.5 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink inline-flex items-center gap-1.5 shrink-0"
+						class="paper-btn px-3 py-1.5 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink inline-flex items-center gap-1.5 shrink-0"
 					>
 						<Trash2 class="w-3.5 h-3.5" />
 						Delete
@@ -501,7 +501,7 @@
 			<button
 				type="button"
 				onclick={onClose}
-				class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
+				class="paper-btn px-4 py-2 rounded-xl bg-present text-[13.5px] font-extrabold text-ink"
 			>
 				Done
 			</button>
@@ -549,7 +549,7 @@
 						>
 							Delete your account? 🥺
 						</h3>
-						<p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+						<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
 							<strong>This action cannot be undone.</strong>
 						</p>
 					</div>
@@ -568,7 +568,7 @@
 			<div class="space-y-1.5">
 				<label
 					for="delete-account-confirm-input"
-					class="block text-xs font-bold text-ink-secondary"
+					class="block text-[13px] font-bold text-ink-secondary"
 				>
 					Type &nbsp;
 					<span class="font-mono-num font-extrabold text-absent-text">
@@ -585,13 +585,13 @@
 					autocomplete="off"
 					spellcheck={false}
 					disabled={deletingAccount}
-					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-absent-border bg-surface text-xs font-bold text-ink"
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-absent-border bg-surface text-[13px] font-bold text-ink"
 				/>
 			</div>
 
 			{#if deleteError}
 				<div
-					class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
+					class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
 				>
 					{deleteError}
 				</div>
@@ -602,7 +602,7 @@
 					type="button"
 					disabled={deletingAccount}
 					onclick={() => (showDeleteConfirmModal = false)}
-					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-xs font-bold text-ink-strong disabled:opacity-40"
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-[13px] font-bold text-ink-strong disabled:opacity-40"
 				>
 					Cancel
 				</button>
@@ -611,7 +611,7 @@
 					disabled={deletingAccount ||
 						deleteConfirmText.trim() !== DELETE_CONFIRM_PHRASE}
 					onclick={handleConfirmDeleteAccount}
-					class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-xs font-extrabold text-absent-ink disabled:opacity-40 disabled:cursor-not-allowed"
+					class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink disabled:opacity-40 disabled:cursor-not-allowed"
 				>
 					{deletingAccount ? "Deleting..." : "Delete Account"}
 				</button>

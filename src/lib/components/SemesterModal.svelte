@@ -190,7 +190,7 @@
 
 		{#if errorMessage}
 			<div
-				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-xs font-bold text-absent-ink"
+				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
 			>
 				{errorMessage}
 			</div>
@@ -198,7 +198,7 @@
 
 		<div class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
 			{#if semesters.length === 0}
-				<p class="text-xs text-ink-subtle text-center py-3">
+				<p class="text-[13px] text-ink-subtle text-center py-3">
 					Add your first semester below!
 				</p>
 			{:else}
@@ -214,14 +214,14 @@
 							</p>
 							{#if isActive}
 								<span
-									class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge"
+									class="text-[11.5px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge"
 								>
 									Active
 								</span>
 							{/if}
 						</div>
 						<p
-							class="text-[11px] font-mono-num text-ink-muted mt-0.5"
+							class="text-[12.5px] font-mono-num text-ink-muted mt-0.5"
 						>
 							{formatDateDDMMYYYY(sem.startDate)} → {formatDateDDMMYYYY(sem.endDate)}
 						</p>
@@ -235,7 +235,7 @@
 									e.stopPropagation();
 									handleDeleteConfirmed(sem.id);
 								}}
-								class="paper-btn px-2.5 py-1 rounded-lg bg-absent hover:bg-absent-hover text-[11px] font-extrabold text-absent-ink whitespace-nowrap"
+								class="paper-btn px-2.5 py-1 rounded-lg bg-absent hover:bg-absent-hover text-[12.5px] font-extrabold text-absent-ink whitespace-nowrap"
 							>
 								Confirm delete?
 							</button>
@@ -290,7 +290,7 @@
 									}}
 									maxlength={60}
 									required
-									class="w-full px-2.5 py-1.5 rounded-lg border border-edge bg-surface text-xs font-bold"
+									class="w-full px-2.5 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-bold"
 								/>
 								<div class="grid grid-cols-2 gap-2">
 									<input
@@ -299,7 +299,7 @@
 										min="1970-01-01"
 										max="2100-12-31"
 										required
-										class="px-2 py-1 rounded-lg border border-edge bg-surface text-xs font-mono-num"
+										class="px-2 py-1 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
 									/>
 									<input
 										type="date"
@@ -307,20 +307,20 @@
 										min="1970-01-01"
 										max="2100-12-31"
 										required
-										class="px-2 py-1 rounded-lg border border-edge bg-surface text-xs font-mono-num"
+										class="px-2 py-1 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
 									/>
 								</div>
 								<div class="flex justify-end gap-2">
 									<button
 										type="button"
 										onclick={() => (editingId = null)}
-										class="px-2.5 py-1 rounded-lg text-xs font-bold text-ink-muted"
+										class="px-2.5 py-1 rounded-lg text-[13px] font-bold text-ink-muted"
 									>
 										Cancel
 									</button>
 									<button
 										type="submit"
-										class="paper-btn px-3 py-1 rounded-lg bg-present text-xs font-extrabold"
+										class="paper-btn px-3 py-1 rounded-lg bg-present text-[13px] font-extrabold"
 									>
 										Save
 									</button>
@@ -372,14 +372,14 @@
 					<button
 						type="button"
 						onclick={openCreateForm}
-						class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-xs font-extrabold text-ink inline-flex items-center gap-1.5"
+						class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
 					>
 						<Plus class="w-3.5 h-3.5" /> Add Sem
 					</button>
 					<button
 						type="button"
 						onclick={onClose}
-						class="paper-btn px-4 py-2 rounded-xl bg-present text-xs font-extrabold text-ink"
+						class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
 					>
 						Done
 					</button>
@@ -388,7 +388,7 @@
 				<form onsubmit={handleCreate} class="space-y-3">
 					<div class="flex items-center justify-between">
 						<p
-							class="text-xs font-extrabold uppercase tracking-wider text-ink-secondary"
+							class="text-[13px] font-extrabold uppercase tracking-wider text-ink-secondary"
 						>
 							Add New Semester
 						</p>
@@ -398,7 +398,7 @@
 								showCreateForm = false;
 								errorMessage = null;
 							}}
-							class="text-xs font-bold text-ink-muted hover:text-ink-hover"
+							class="text-[13px] font-bold text-ink-muted hover:text-ink-hover"
 						>
 							Cancel
 						</button>
@@ -423,12 +423,12 @@
 							use:focusOnMount
 							placeholder="e.g. Odd Sem 2026"
 							required
-							class="sm:col-span-3 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-bold"
+							class="sm:col-span-3 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-bold"
 						/>
 						<div>
 							<label
 								for="sem-start"
-								class="block text-[10px] font-bold text-ink-muted mb-1"
+								class="block text-[11.5px] font-bold text-ink-muted mb-1"
 							>
 								Start Date
 							</label>
@@ -439,13 +439,13 @@
 								min="1970-01-01"
 								max="2100-12-31"
 								required
-								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
+								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono-num"
 							/>
 						</div>
 						<div>
 							<label
 								for="sem-end"
-								class="block text-[10px] font-bold text-ink-muted mb-1"
+								class="block text-[11.5px] font-bold text-ink-muted mb-1"
 							>
 								End Date
 							</label>
@@ -456,13 +456,13 @@
 								min="1970-01-01"
 								max="2100-12-31"
 								required
-								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-xs font-mono-num"
+								class="w-full px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono-num"
 							/>
 						</div>
 						<div class="flex items-end">
 							<button
 								type="submit"
-								class="paper-btn w-full py-2 px-3 rounded-xl bg-present text-xs font-extrabold text-ink inline-flex items-center justify-center gap-1"
+								class="paper-btn w-full py-2 px-3 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center justify-center gap-1"
 							>
 								<Plus class="w-3.5 h-3.5" /> Add
 							</button>

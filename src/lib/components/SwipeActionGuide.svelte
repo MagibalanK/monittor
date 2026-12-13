@@ -271,7 +271,7 @@
 									class="absolute -top-7 left-1/2 -translate-x-1/2 z-20"
 								>
 									<div
-										class="guide-badge-up px-2.5 py-0.5 rounded-full bg-present border border-edge text-[10px] font-extrabold text-present-ink flex items-center gap-1 whitespace-nowrap"
+										class="guide-badge-up px-2.5 py-0.5 rounded-full bg-present border border-edge text-[11.5px] font-extrabold text-present-ink flex items-center gap-1 whitespace-nowrap"
 									>
 										<ArrowUp class="w-3 h-3" /> Present
 									</div>
@@ -281,7 +281,7 @@
 									class="absolute -bottom-7 left-1/2 -translate-x-1/2 z-20"
 								>
 									<div
-										class="guide-badge-down px-2.5 py-0.5 rounded-full bg-absent border border-edge text-[10px] font-extrabold text-absent-ink flex items-center gap-1 whitespace-nowrap"
+										class="guide-badge-down px-2.5 py-0.5 rounded-full bg-absent border border-edge text-[11.5px] font-extrabold text-absent-ink flex items-center gap-1 whitespace-nowrap"
 									>
 										<ArrowDown class="w-3 h-3" /> Absent
 									</div>
@@ -317,13 +317,13 @@
 											class="flex items-baseline justify-between gap-1.5 min-w-0 flex-1"
 										>
 											<span
-												class="block text-xs font-extrabold text-ink truncate"
+												class="block text-[13px] font-extrabold text-ink truncate"
 											>
 												{activeGuide.slot.courseName}
 											</span>
 											{#if activeGuide.slot.startTime}
 												<span
-													class="shrink-0 text-[10px] text-ink-muted font-mono-num font-semibold"
+													class="shrink-0 text-[11.5px] text-ink-muted font-mono-num font-semibold"
 												>
 													{formatTimeShort(
 														activeGuide.slot
@@ -338,7 +338,7 @@
 										class="flex items-center justify-between gap-2 relative h-5"
 									>
 										<span
-											class="guide-pill-default inline-block text-[11px] font-extrabold text-ink-subtle {currentStep ===
+											class="guide-pill-default inline-block text-xs font-extrabold text-ink-subtle {currentStep ===
 												'up' || currentStep === 'down'
 												? 'guide-pill-fadeout'
 												: ''}"
@@ -347,13 +347,13 @@
 										</span>
 										{#if currentStep === "up"}
 											<span
-												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-present-text"
+												class="guide-pill-result absolute left-0 inline-block text-xs font-extrabold text-present-text"
 											>
 												Present
 											</span>
 										{:else if currentStep === "down"}
 											<span
-												class="guide-pill-result absolute left-0 inline-block text-[11px] font-extrabold text-absent-text"
+												class="guide-pill-result absolute left-0 inline-block text-xs font-extrabold text-absent-text"
 											>
 												Absent
 											</span>
@@ -378,7 +378,7 @@
 									class="absolute left-1/2 -translate-x-1/2 -bottom-6 z-20"
 								>
 									<div
-										class="guide-menu-pop paper-card-sm bg-surface-raised p-1.5 flex flex-col items-stretch gap-1 shadow-sm w-20"
+										class="guide-menu-pop paper-card-sm bg-surface-raised p-1.5 flex flex-col items-stretch gap-1 shadow-sm w-24"
 									>
 										<div class="grid grid-cols-2 gap-1">
 											<span
@@ -393,12 +393,12 @@
 											</span>
 										</div>
 										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface border border-edge text-[9px] font-extrabold text-ink"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface border border-edge text-[10.5px] font-extrabold text-ink"
 										>
 											<Ban class="w-2.5 h-2.5" /> Cancelled
 										</span>
 										<span
-											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface border border-edge text-[9px] font-extrabold text-ink"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface border border-edge text-[10.5px] font-extrabold text-ink"
 										>
 											<Ellipsis class="w-2.5 h-2.5" /> More
 										</span>
@@ -423,21 +423,21 @@
 
 			<!-- Step Label -->
 			<div class="text-center">
-				<p class="text-xs font-extrabold text-ink">
+				<p class="text-[13px] font-extrabold text-ink">
 					{currentStepMeta.title}
 				</p>
 			</div>
 
 			<!-- Footer -->
 			<div class="flex items-center justify-between gap-2 pt-1">
-				<span class="text-[11px] font-mono-num text-ink-subtle font-bold">
+				<span class="text-xs font-mono-num text-ink-subtle font-bold">
 					{currentStepIndex + 1} / {STEPS.length}
 				</span>
 				{#if isFinalStep}
 					<button
 						type="button"
 						onclick={() => dismissGestureGuide(true)}
-						class="paper-btn px-4 py-1.5 rounded-xl bg-present hover:bg-present-hover text-xs font-extrabold text-ink shrink-0"
+						class="paper-btn px-4 py-1.5 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-ink shrink-0"
 					>
 						Got it
 					</button>
@@ -445,7 +445,7 @@
 					<button
 						type="button"
 						onclick={nextStep}
-						class="paper-btn dark-neutral-btn px-4 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0"
+						class="paper-btn dark-neutral-btn px-4 py-1.5 rounded-xl text-[13px] font-extrabold inline-flex items-center gap-1 shrink-0"
 					>
 						<span>Next</span>
 						<ArrowRight class="w-3.5 h-3.5" />

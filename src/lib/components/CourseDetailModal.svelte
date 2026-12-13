@@ -821,48 +821,6 @@
 									Include OD Classes as Present
 								</span>
 							</label>
-
-							<!-- Outcome Card -->
-							<div
-								class="p-3 rounded-xl bg-surface border-[1.5px] border-edge space-y-1"
-							>
-								<p
-									class="text-xs font-bold uppercase text-ink-subtle"
-								>
-									Projected Result
-								</p>
-								<p
-									class="text-base font-extrabold text-ink font-mono-num"
-								>
-									{projectedStats.percentage.toFixed(2)}%
-									<span
-										class="text-[13px] font-normal text-ink-muted"
-									>
-										({projectedStats.totalPresent} / {projectedStats.totalConducted})
-									</span>
-								</p>
-								<p
-									class="text-[13px] font-bold {projectedStats
-										.bunks.type === 'bunks_left'
-										? 'text-present-text'
-										: 'text-absent-text'}"
-								>
-									{#if projectedStats.bunks.type === "bunks_left"}
-										{projectedStats.bunks.count} bunk{projectedStats
-											.bunks.count === 1
-											? ""
-											: "s"} left.
-									{:else if projectedStats.bunks.impossible}
-										Cannot reach {effectiveThreshold}% at 100%
-										target.
-									{:else}
-										{projectedStats.bunks.count} class{projectedStats
-											.bunks.count === 1
-											? ""
-											: "es"} to recover.
-									{/if}
-								</p>
-							</div>
 						</div>
 
 						<!-- Disclaimer -->

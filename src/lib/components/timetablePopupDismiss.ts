@@ -6,6 +6,53 @@ export interface PopupClickGuard {
 	clear(): void;
 }
 
+export interface TimetablePopupKeys {
+	singleSlotKey: string | null;
+	emptyCellKey: string | null;
+	multiCellKey: string | null;
+	dayDate: string | null;
+	hasDomActionMenu?: boolean;
+}
+
+/**
+ * Returns true when clicking a cell whose selection/action menu is currently
+ * open (single-slot, empty-cell, or multi-slot), meaning the second click
+ * should open the Add Comp modal instead of dismissing/reopening the cell.
+ */
+export function isReclickingOpenCompCell(
+	cellKey: string | null | undefined,
+	popups: Pick<TimetablePopupKeys, 'singleSlotKey' | 'emptyCellKey' | 'multiCellKey'>
+): boolean {
+	if (!cellKey) return false;
+	return (
+		popups.singleSlotKey === cellKey ||
+		popups.emptyCellKey === cellKey ||
+		popups.multiCellKey === cellKey
+	);
+}
+
+/**
+ * Determines whether a pointerdown on a timetable control should suppress the
+ * trailing click so outside dismissal does not immediately open another menu.
+ */
+export function shouldSuppressPopupClickOnPointerDown(params: {
+	insideMultiChooser?: boolean;
+	targetCellKey?: string | null;
+	popups: TimetablePopupKeys;
+}): boolean {
+	const { insideMultiChooser = false, targetCellKey = null, popups } = params;
+	if (!insideMultiChooser && isReclickingOpenCompCell(targetCellKey, popups)) {
+		return false;
+	}
+	if (popups.singleSlotKey || popups.emptyCellKey || popups.dayDate) {
+		return true;
+	}
+	if (!insideMultiChooser && popups.multiCellKey) {
+		return true;
+	}
+	return Boolean(popups.hasDomActionMenu);
+}
+
 /**
  * Coordinates pointerdown outside-dismissal with subsequent click events on
  * timetable cells/headers so a click while an action menu is open only closes

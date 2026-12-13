@@ -15,11 +15,7 @@
 		replayGestureGuide,
 	} from "$lib/stores/gestureGuide";
 	import { isDesktopHover, isTouchScreen } from "$lib/stores/inputMode";
-	import {
-		formatShortDate,
-		getDayOfWeekFromIso,
-		DAY_FULL_LABELS,
-	} from "$lib/utils/dates";
+	import { formatFullOrdinalDate } from "$lib/utils/dates";
 	import SwipeActionCard from "./SwipeActionCard.svelte";
 
 	let {
@@ -58,10 +54,7 @@
 
 	let sectionEl = $state<HTMLElement | null>(null);
 
-	const todayDayName = $derived(
-		DAY_FULL_LABELS[getDayOfWeekFromIso(todayIso)],
-	);
-	const todayFormatted = $derived(formatShortDate(todayIso));
+	const todayLabel = $derived(formatFullOrdinalDate(todayIso));
 	const isOutsideSemester = $derived(
 		activeSemester
 			? todayIso < activeSemester.startDate ||
@@ -80,7 +73,7 @@
 					Today's Classes
 				</h2>
 				<p class="text-[13px] text-ink-muted">
-					{todayDayName}, {todayFormatted}
+					{todayLabel}
 					{#if isOutsideSemester && activeSemester}
 						<span class="ml-1.5 text-od-text font-semibold"
 							>(Outside semester dates)</span

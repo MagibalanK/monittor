@@ -1066,7 +1066,7 @@
 			<!-- Single-Circle Donut Chart -->
 			<div
 				bind:this={donutViewEl}
-				class="flex flex-col md:flex-row items-center justify-center gap-6 md:gap-10 py-2"
+				class="flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-10 py-2"
 				style="opacity: {isMorphing ? 0 : 1};"
 			>
 				<div

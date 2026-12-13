@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	addDaysIso,
 	formatDateDDMM,
+	formatFullOrdinalDate,
+	formatOrdinalDay,
+	formatOrdinalDayMonth,
 	formatShortDate,
+	formatWeekRange,
 	getDayOfWeekFromIso,
 	getWeekDays,
 	getWeekStartMonday,
@@ -35,5 +39,23 @@ describe('date utilities', () => {
 		expect(formatDateDDMM('2026-11-28')).toBe('28-11');
 		expect(formatDateDDMM('2026-01-05')).toBe('05-01');
 		expect(formatShortDate('2026-11-28')).toBe('28-11-2026');
+	});
+
+	it('formats ordinal days, full dates, and week ranges in UTC', () => {
+		expect(formatOrdinalDay(1)).toBe('1st');
+		expect(formatOrdinalDay(2)).toBe('2nd');
+		expect(formatOrdinalDay(3)).toBe('3rd');
+		expect(formatOrdinalDay(11)).toBe('11th');
+		expect(formatOrdinalDay(12)).toBe('12th');
+		expect(formatOrdinalDay(13)).toBe('13th');
+		expect(formatOrdinalDay(21)).toBe('21st');
+		expect(formatOrdinalDay(22)).toBe('22nd');
+		expect(formatOrdinalDay(23)).toBe('23rd');
+		expect(formatOrdinalDay(31)).toBe('31st');
+
+		expect(formatOrdinalDayMonth('2026-12-07')).toBe('7th Dec');
+		expect(formatFullOrdinalDate('2026-12-13')).toBe('Sunday, 13th Dec 2026');
+		expect(formatWeekRange('2026-12-07')).toBe('7th Dec - 13th Dec');
+		expect(formatWeekRange('2026-11-30')).toBe('30th Nov - 6th Dec');
 	});
 });

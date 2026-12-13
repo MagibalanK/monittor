@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPopupClickGuard } from './timetablePopupDismiss';
+import {
+	createPopupClickGuard,
+	isReclickingOpenCompCell,
+	shouldSuppressPopupClickOnPointerDown
+} from './timetablePopupDismiss';
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -48,5 +52,143 @@ describe('createPopupClickGuard', () => {
 		guard.onPointerEnd();
 		guard.onKeyDown(' ');
 		expect(guard.consumeSuppressedClick()).toBe(false);
+	});
+});
+
+describe('isReclickingOpenCompCell', () => {
+	it('returns true only when clicking the currently open single-slot, empty, or multi-cell key', () => {
+		expect(
+			isReclickingOpenCompCell('c1:2026-12-07', {
+				singleSlotKey: 'c1:2026-12-07',
+				emptyCellKey: null,
+				multiCellKey: null
+			})
+		).toBe(true);
+
+		expect(
+			isReclickingOpenCompCell('c1:2026-12-07', {
+				singleSlotKey: null,
+				emptyCellKey: 'c1:2026-12-07',
+				multiCellKey: null
+			})
+		).toBe(true);
+
+		expect(
+			isReclickingOpenCompCell('c1:2026-12-07', {
+				singleSlotKey: null,
+				emptyCellKey: null,
+				multiCellKey: 'c1:2026-12-07'
+			})
+		).toBe(true);
+
+		expect(
+			isReclickingOpenCompCell('c1:2026-12-07', {
+				singleSlotKey: 'multi:s1:2026-12-07',
+				emptyCellKey: null,
+				multiCellKey: 'c1:2026-12-07'
+			})
+		).toBe(true);
+
+		expect(
+			isReclickingOpenCompCell('c2:2026-12-07', {
+				singleSlotKey: 'c1:2026-12-07',
+				emptyCellKey: null,
+				multiCellKey: null
+			})
+		).toBe(false);
+
+		expect(
+			isReclickingOpenCompCell(null, {
+				singleSlotKey: 'c1:2026-12-07',
+				emptyCellKey: null,
+				multiCellKey: null
+			})
+		).toBe(false);
+	});
+});
+
+describe('shouldSuppressPopupClickOnPointerDown', () => {
+	it('does not suppress click when re-clicking an open single, empty, or multi cell for Add Comp', () => {
+		expect(
+			shouldSuppressPopupClickOnPointerDown({
+				targetCellKey: 'c1:2026-12-07',
+				popups: {
+					singleSlotKey: 'c1:2026-12-07',
+					emptyCellKey: null,
+					multiCellKey: null,
+					dayDate: null,
+					hasDomActionMenu: true
+				}
+			})
+		).toBe(false);
+
+		expect(
+			shouldSuppressPopupClickOnPointerDown({
+				targetCellKey: 'c1:2026-12-07',
+				popups: {
+					singleSlotKey: null,
+					emptyCellKey: 'c1:2026-12-07',
+					multiCellKey: null,
+					dayDate: null,
+					hasDomActionMenu: false
+				}
+			})
+		).toBe(false);
+
+		expect(
+			shouldSuppressPopupClickOnPointerDown({
+				targetCellKey: 'c1:2026-12-07',
+				popups: {
+					singleSlotKey: 'multi:s1:2026-12-07',
+					emptyCellKey: null,
+					multiCellKey: 'c1:2026-12-07',
+					dayDate: null,
+					hasDomActionMenu: true
+				}
+			})
+		).toBe(false);
+	});
+
+	it('suppresses click when clicking another cell while an empty cell highlight is active', () => {
+		expect(
+			shouldSuppressPopupClickOnPointerDown({
+				targetCellKey: 'c2:2026-12-07',
+				popups: {
+					singleSlotKey: null,
+					emptyCellKey: 'c1:2026-12-07',
+					multiCellKey: null,
+					dayDate: null,
+					hasDomActionMenu: false
+				}
+			})
+		).toBe(true);
+	});
+
+	it('suppresses click when clicking a different cell while any popup is open', () => {
+		expect(
+			shouldSuppressPopupClickOnPointerDown({
+				targetCellKey: 'c2:2026-12-07',
+				popups: {
+					singleSlotKey: 'c1:2026-12-07',
+					emptyCellKey: null,
+					multiCellKey: null,
+					dayDate: null
+				}
+			})
+		).toBe(true);
+	});
+
+	it('allows clicking slots inside an open multi-cell popup when no slot action menu is open', () => {
+		expect(
+			shouldSuppressPopupClickOnPointerDown({
+				insideMultiChooser: true,
+				popups: {
+					singleSlotKey: null,
+					emptyCellKey: null,
+					multiCellKey: 'c1:2026-12-07',
+					dayDate: null
+				}
+			})
+		).toBe(false);
 	});
 });

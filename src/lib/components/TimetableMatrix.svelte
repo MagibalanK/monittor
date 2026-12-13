@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from "svelte";
+	import { onDestroy, untrack } from "svelte";
 	import { fade, scale } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import {
@@ -35,7 +35,7 @@
 		DAY_LABELS,
 		formatShortDate,
 		formatWeekRange,
-		getWeekDays,
+		getWeekStartMonday,
 	} from "$lib/utils/dates";
 	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import {
@@ -44,7 +44,13 @@
 		portal,
 	} from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
-	import { createPopupClickGuard } from "./timetablePopupDismiss";
+	import {
+		createPopupClickGuard,
+		isReclickingOpenCompCell,
+		shouldSuppressPopupClickOnPointerDown,
+		type TimetablePopupKeys,
+	} from "./timetablePopupDismiss";
+	import { animateWeekSlideIn, timetableSwipe } from "./timetableSwipe";
 	import CourseIcon from "./CourseIcon.svelte";
 	import DayActionMenu from "./DayActionMenu.svelte";
 	import SlotActionMenu from "./SlotActionMenu.svelte";
@@ -110,7 +116,6 @@
 		onSelectCourse: (course: CourseDTO) => void;
 	} = $props();
 
-	let addCompMode = $state(false);
 	let kebabMenuOpen = $state(false);
 	let kebabMenuContainerEl = $state<HTMLDivElement | null>(null);
 	let multiCellState = $state<{ key: string; anchorEl: HTMLElement } | null>(
@@ -121,10 +126,59 @@
 	let multiLeftOffset = 0;
 	let multiPopupEl = $state<HTMLDivElement | null>(null);
 	const popupClickGuard = createPopupClickGuard();
-	onDestroy(() => popupClickGuard.clear());
+	let gridScrollEl = $state<HTMLDivElement | null>(null);
+	let innerCellsEl = $state<HTMLDivElement | null>(null);
+	let lastAnimatedWeek = untrack(() => weekMondayIso);
+	let lastAnimatedSemester = untrack(() => activeSemester?.id ?? null);
+	let cancelSlideIn: (() => void) | null = null;
+	let swipeSourceDir: -1 | 1 | null = null;
+	let suppressClickUntil = 0;
+
+	function markSwipeClickSuppressed() {
+		suppressClickUntil = performance.now() + 350;
+	}
+
+	function shouldSuppressSwipeClick(): boolean {
+		return performance.now() < suppressClickUntil;
+	}
+
+	function clearSlideIn() {
+		cancelSlideIn?.();
+		cancelSlideIn = null;
+	}
+
+	onDestroy(() => {
+		popupClickGuard.clear();
+		clearSlideIn();
+	});
+
+	$effect(() => {
+		const nextWeek = weekMondayIso;
+		const nextSemId = activeSemester?.id ?? null;
+		if (nextSemId !== lastAnimatedSemester) {
+			lastAnimatedSemester = nextSemId;
+			lastAnimatedWeek = nextWeek;
+			swipeSourceDir = null;
+			clearSlideIn();
+			return;
+		}
+		if (nextWeek !== lastAnimatedWeek) {
+			const dir: -1 | 1 =
+				swipeSourceDir ?? (nextWeek > lastAnimatedWeek ? 1 : -1);
+			const dist = swipeSourceDir !== null ? 68 : 44;
+			swipeSourceDir = null;
+			lastAnimatedWeek = nextWeek;
+			clearSlideIn();
+			cancelSlideIn = animateWeekSlideIn(innerCellsEl, dir, dist);
+		}
+	});
 	let singleSlotPopup = $state<{
 		key: string;
 		slot: CalendarSlotItem;
+		anchorEl: HTMLElement;
+	} | null>(null);
+	let emptyCellPopup = $state<{
+		key: string;
 		anchorEl: HTMLElement;
 	} | null>(null);
 	let dayPopup = $state<{ date: string; anchorEl: HTMLElement } | null>(null);
@@ -179,6 +233,7 @@
 
 	function handleTimetableUndo() {
 		singleSlotPopup = null;
+		emptyCellPopup = null;
 		multiCellState = null;
 		dayPopup = null;
 		trackedTimetableIds = undoLatestScopedActivity(
@@ -211,26 +266,10 @@
 	let compStartTime = $state("");
 	let compEndTime = $state("");
 
-	const displayColumns = $derived.by((): WeekColumnDTO[] => {
-		if (!addCompMode) return weekColumns;
-		const existingByDate = new Map(weekColumns.map((c) => [c.date, c]));
-		return getWeekDays(weekMondayIso).map(({ day, date }) => {
-			const existing = existingByDate.get(date);
-			if (existing) return existing;
-			return {
-				day,
-				date,
-				isWeekend: day === "SAT" || day === "SUN",
-				isToday: date === todayIso,
-				isOutsideSemester: activeSemester
-					? date < activeSemester.startDate ||
-						date > activeSemester.endDate
-					: false,
-			};
-		});
-	});
-
 	const weekLabel = $derived(formatWeekRange(weekMondayIso));
+	const isCurrentWeek = $derived(
+		weekMondayIso === getWeekStartMonday(todayIso),
+	);
 
 	const multiCellSlots = $derived.by(() => {
 		if (!multiCellState) return null;
@@ -314,21 +353,41 @@
 		return `${presentCount} / ${active.length}`;
 	}
 
-	function hasAnyOpenActionMenu(insideMultiChooser = false): boolean {
-		if (singleSlotPopup || dayPopup) return true;
-		if (!insideMultiChooser && multiCellState) return true;
-		if (
-			typeof document !== "undefined" &&
-			document.querySelector("[data-slot-action-menu], [data-day-action-menu]")
-		) {
-			return true;
-		}
-		return false;
+	function getPopupKeys(): TimetablePopupKeys {
+		return {
+			singleSlotKey: singleSlotPopup?.key ?? null,
+			emptyCellKey: emptyCellPopup?.key ?? null,
+			multiCellKey: multiCellState?.key ?? null,
+			dayDate: dayPopup?.date ?? null,
+			hasDomActionMenu:
+				typeof document !== "undefined" &&
+				Boolean(
+					document.querySelector(
+						"[data-slot-action-menu], [data-day-action-menu]",
+					),
+				),
+		};
 	}
 
-	function handleCellPointerDown(insideMultiChooser = false) {
+	function hasAnyOpenActionMenu(insideMultiChooser = false): boolean {
+		const popups = getPopupKeys();
+		if (popups.singleSlotKey || popups.emptyCellKey || popups.dayDate) {
+			return true;
+		}
+		if (!insideMultiChooser && popups.multiCellKey) return true;
+		return Boolean(popups.hasDomActionMenu);
+	}
+
+	function handleCellPointerDown(
+		insideMultiChooser = false,
+		targetCellKey: string | null = null,
+	) {
 		popupClickGuard.onPointerDown(
-			hasAnyOpenActionMenu(insideMultiChooser),
+			shouldSuppressPopupClickOnPointerDown({
+				insideMultiChooser,
+				targetCellKey,
+				popups: getPopupKeys(),
+			}),
 		);
 	}
 
@@ -337,8 +396,10 @@
 		slots: CalendarSlotItem[],
 		anchorEl: HTMLElement,
 	) {
+		if (shouldSuppressSwipeClick()) return;
 		if (popupClickGuard.consumeSuppressedClick()) return;
 		dayPopup = null;
+		emptyCellPopup = null;
 		if (slots.length === 1) {
 			if (!key.startsWith("multi:")) {
 				multiCellState = null;
@@ -354,7 +415,47 @@
 		}
 	}
 
+	function openEmptyCellInteraction(key: string, anchorEl: HTMLElement) {
+		if (!activeSemester || shouldSuppressSwipeClick()) return;
+		if (popupClickGuard.consumeSuppressedClick()) return;
+		dayPopup = null;
+		singleSlotPopup = null;
+		multiCellState = null;
+		emptyCellPopup = { key, anchorEl };
+	}
+
+	function handleReclickOrOpenCell(
+		cellKey: string,
+		course: CourseDTO,
+		date: string,
+		slots: CalendarSlotItem[],
+		anchorEl: HTMLElement,
+	) {
+		if (shouldSuppressSwipeClick()) return;
+		if (popupClickGuard.consumeSuppressedClick()) return;
+		if (
+			isReclickingOpenCompCell(cellKey, {
+				singleSlotKey: singleSlotPopup?.key ?? null,
+				emptyCellKey: emptyCellPopup?.key ?? null,
+				multiCellKey: multiCellState?.key ?? null,
+			})
+		) {
+			singleSlotPopup = null;
+			emptyCellPopup = null;
+			multiCellState = null;
+			dayPopup = null;
+			openCompPrompt(course, date);
+			return;
+		}
+		if (slots.length === 0) {
+			openEmptyCellInteraction(cellKey, anchorEl);
+			return;
+		}
+		openCellInteraction(cellKey, slots, anchorEl);
+	}
+
 	function openCompPrompt(course: CourseDTO, date: string) {
+		if (shouldSuppressSwipeClick()) return;
 		compTarget = { course, date };
 		compStartTime = "";
 		compEndTime = "";
@@ -368,7 +469,6 @@
 		const startTime = compStartTime || null;
 		const endTime = compEndTime || null;
 		compTarget = null;
-		addCompMode = false;
 		trackedAddComp({
 			courseId: target.course.id,
 			specificDate: target.date,
@@ -381,7 +481,9 @@
 	}
 
 	function handleToggleCutoff(date: string) {
+		if (shouldSuppressSwipeClick()) return;
 		singleSlotPopup = null;
+		emptyCellPopup = null;
 		multiCellState = null;
 		dayPopup = null;
 		onSelectCutoffDate?.(cutoffDate === date ? null : date);
@@ -399,7 +501,7 @@
 			colIdx = -1,
 			isLastRow = false,
 		} = options;
-		const isLastCol = !isCourseCol && colIdx === displayColumns.length - 1;
+		const isLastCol = !isCourseCol && colIdx === weekColumns.length - 1;
 		const topBorder = isHeader ? "border-t-[1.5px] border-t-edge" : "";
 		const leftBorder = isCourseCol ? "border-l-[1.5px] border-l-edge" : "";
 		const rightBorder = isLastCol
@@ -431,10 +533,31 @@
 				return "text-ink-muted opacity-75";
 		}
 	}
+	function compPromptColorClass(slots: CalendarSlotItem[]): string {
+		if (slots.length !== 1) return "text-ink";
+		switch (slots[0].status) {
+			case "ATTENDED":
+				return "text-present-ink";
+			case "ABSENT":
+				return "text-absent-ink";
+			case "OD":
+				return "text-od-ink";
+			default:
+				return "text-ink";
+		}
+	}
 </script>
 
 <svelte:window
 	onresize={refreshMultiPos}
+	onpointerdown={(e) => {
+		if (
+			emptyCellPopup &&
+			!(e.target instanceof Node && emptyCellPopup.anchorEl.contains(e.target))
+		) {
+			emptyCellPopup = null;
+		}
+	}}
 	onpointerup={() => popupClickGuard.onPointerEnd()}
 	onpointercancel={() => popupClickGuard.onPointerEnd()}
 	onkeydown={(e) => {
@@ -443,11 +566,27 @@
 			if (compTarget) compTarget = null;
 			else if (kebabMenuOpen) kebabMenuOpen = false;
 			else if (singleSlotPopup) singleSlotPopup = null;
+			else if (emptyCellPopup) emptyCellPopup = null;
 			else if (multiCellState) multiCellState = null;
 			else if (dayPopup) dayPopup = null;
 		}
 	}}
 />
+
+{#snippet cellCompPrompt(isCompact: boolean, colorClass: string)}
+	<span
+		class="inline-flex items-center justify-center gap-0.5 font-extrabold tracking-tight leading-none whitespace-nowrap pointer-events-none {isCompact
+			? 'text-[11px]'
+			: 'text-xs'} {colorClass}"
+	>
+		<Plus
+			class="{isCompact ? 'w-2.5 h-2.5' : 'w-3 h-3'} shrink-0"
+			strokeWidth={2.75}
+			aria-hidden="true"
+		/>
+		<span>comp</span>
+	</span>
+{/snippet}
 
 {#snippet slotStatusIcon(status: SlotDisplayStatus, isCompact: boolean)}
 	{@const iconSize = isCompact ? "w-4 h-4" : "w-[18px] h-[18px]"}
@@ -561,26 +700,8 @@
 			</p>
 		</div>
 
-		<div class="flex items-stretch justify-between gap-2">
-			{#if activeSemester && courses.length > 0}
-				<button
-					type="button"
-					onclick={() => {
-						addCompMode = !addCompMode;
-						kebabMenuOpen = false;
-						multiCellState = null;
-						singleSlotPopup = null;
-						dayPopup = null;
-					}}
-					class="paper-btn inline-flex items-center px-3 py-1.5 rounded-xl text-[13px] font-extrabold {addCompMode
-						? 'dark-neutral-active'
-						: 'bg-surface hover:bg-od-subtle-hover text-ink'}"
-				>
-					{addCompMode ? "Done" : "Add Comp"}
-				</button>
-			{/if}
-
-			<div class="flex items-stretch gap-2 ml-auto">
+		<div class="flex items-stretch justify-end gap-2">
+			<div class="flex items-stretch gap-2">
 				{#if canTimetableUndo}
 					<button
 						type="button"
@@ -594,7 +715,7 @@
 				{/if}
 
 				<div
-					class="inline-flex items-center rounded-xl border-[1.5px] border-edge bg-surface overflow-hidden"
+					class="inline-flex items-center rounded-xl border-[1.5px] border-edge bg-surface text-ink overflow-hidden"
 				>
 					<button
 						type="button"
@@ -606,13 +727,16 @@
 					</button>
 					<button
 						type="button"
+						disabled={isCurrentWeek}
 						onclick={() => onNavigateWeek("today")}
-						class="h-full px-2.5 min-[450px]:px-3 py-1.5 text-[13px] font-extrabold hover:bg-surface-muted-hover border-r border-edge inline-flex items-center justify-center"
+						class="h-full px-2.5 min-[450px]:px-3 py-1.5 text-[13px] font-extrabold border-r border-edge inline-flex items-center justify-center transition-colors {isCurrentWeek
+							? 'text-ink-faint cursor-default'
+							: 'hover:bg-surface-muted-hover cursor-pointer'}"
 						aria-label="This Week"
-						title="This Week"
+						title={isCurrentWeek ? "Current week" : "This Week"}
 					>
 						<span
-							class="min-[450px]:hidden w-3 h-3 rounded-full border-[1.75px] border-edge"
+							class="min-[450px]:hidden w-3 h-3 rounded-full border-[1.75px] border-current"
 						></span>
 						<span class="hidden min-[450px]:inline">This Week</span>
 					</button>
@@ -708,12 +832,13 @@
 )}
 	<button
 		type="button"
-		disabled={addCompMode || !activeSemester}
+		disabled={!activeSemester}
 		onpointerdown={() => handleCellPointerDown(false)}
 		onclick={(e) => {
-			if (addCompMode || !activeSemester) return;
+			if (!activeSemester || shouldSuppressSwipeClick()) return;
 			if (popupClickGuard.consumeSuppressedClick()) return;
 			singleSlotPopup = null;
+			emptyCellPopup = null;
 			multiCellState = null;
 			dayPopup =
 				dayPopup?.date === col.date
@@ -723,7 +848,7 @@
 							anchorEl: e.currentTarget,
 						};
 		}}
-		title={addCompMode || !activeSemester
+		title={!activeSemester
 			? undefined
 			: `Day options for ${formatShortDate(col.date)}`}
 		aria-label="Day options for {DAY_LABELS[col.day]}, {formatShortDate(col.date)}"
@@ -734,7 +859,7 @@
 			? 'bg-info-highlight'
 			: col.isWeekend
 				? 'bg-od-soft dark-neutral-weekend'
-				: 'bg-surface-warm'} {!addCompMode && activeSemester
+				: 'bg-surface-warm'} {activeSemester
 			? 'cursor-pointer hover:brightness-95'
 			: ''} {isAfterCutoff ? 'opacity-40' : ''}"
 	>
@@ -759,14 +884,17 @@
 	</button>
 {/snippet}
 
-			<div class="overflow-x-auto {compact ? '' : 'pb-1'}">
+			<div
+				bind:this={gridScrollEl}
+				class="overflow-x-auto {compact ? '' : 'pb-1'}"
+			>
 				<div
 					class={compact
 						? "grid gap-0 min-w-full w-max"
 						: "grid gap-1.5 w-max"}
 					style={compact
-						? `grid-template-columns: max-content repeat(${displayColumns.length}, minmax(54px, 1fr));`
-						: `min-width: max(100%, 640px); grid-template-columns: max-content repeat(${displayColumns.length}, minmax(92px, 1fr));`}
+						? `grid-template-columns: max-content repeat(${weekColumns.length}, minmax(54px, 1fr));`
+						: `min-width: max(100%, 640px); grid-template-columns: max-content repeat(${weekColumns.length}, minmax(92px, 1fr));`}
 				>
 					{#if showDateSelector}
 						<!-- Date cutoff radio row sitting above the table headers -->
@@ -776,7 +904,7 @@
 							role="radiogroup"
 							aria-label="Simulate attendance data until date"
 						>
-							{#each displayColumns as col (col.date)}
+							{#each weekColumns as col (col.date)}
 								{@const isCutoffSelected = cutoffDate === col.date}
 								<div
 									class="flex items-center justify-center {compact
@@ -821,7 +949,7 @@
 						Course
 					</div>
 
-					{#each displayColumns as col, colIdx (col.date)}
+					{#each weekColumns as col, colIdx (col.date)}
 						{@const hasDayNote = Boolean(
 							dayNotesByDate[col.date]?.trim(),
 						)}
@@ -855,122 +983,173 @@
 						{/if}
 					{/each}
 
-					{#each courses as course, courseIdx (course.id)}
-						{@const isLastRow = courseIdx === courses.length - 1}
+					<!-- Stationary left Course column -->
+					<div
+						class="flex flex-col {compact ? '' : 'gap-1.5'}"
+						style="grid-column: 1;"
+					>
+						{#each courses as course, courseIdx (course.id)}
+							{@const isLastRow = courseIdx === courses.length - 1}
+							{#if compact}
+								<button
+									type="button"
+									onclick={() => {
+										if (shouldSuppressSwipeClick()) return;
+										onSelectCourse(course);
+									}}
+									class="{compactCellFrameClass({
+										isCourseCol: true,
+										isLastRow,
+									})} h-9.5 overflow-hidden bg-surface hover:bg-surface-muted-hover text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
+									title="View {course.name} details"
+									aria-label="View {course.name} details"
+								>
+									<p
+										class="text-[12.5px] leading-tight font-extrabold text-ink whitespace-nowrap"
+									>
+										{course.name}
+									</p>
+								</button>
+							{:else}
+								<button
+									type="button"
+									onclick={() => {
+										if (shouldSuppressSwipeClick()) return;
+										onSelectCourse(course);
+									}}
+									class="w-full h-14.5 rounded-xl border-[1.5px] border-edge bg-surface hover:bg-surface-muted-hover flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer"
+									title="View {course.name} details"
+									aria-label="View {course.name} details"
+								>
+									<span
+										class="w-6 h-6 rounded-lg border border-edge flex items-center justify-center shrink-0"
+										style="background-color: {getThemedCourseColor(
+											course.color,
+											$resolvedTheme === 'dark',
+										)};"
+									>
+										<CourseIcon
+											name={course.iconSvg}
+											class="w-3.5 h-3.5 text-ink"
+										/>
+									</span>
+									<p
+										class="flex-1 text-[13.5px] font-extrabold text-ink whitespace-nowrap"
+									>
+										{course.name}
+									</p>
+								</button>
+							{/if}
+						{/each}
+					</div>
+
+					<!-- Swipable inner cells area (excludes row Course headers and column day headers) -->
+					<div
+						use:timetableSwipe={{
+							enabled: !compTarget && !kebabMenuOpen && !hasAnyOpenActionMenu(),
+							scrollEl: () => gridScrollEl,
+							slideEl: () => innerCellsEl,
+							onDragStart: clearSlideIn,
+							onSuppressClick: markSwipeClickSuppressed,
+							onSwipeCommit: () => {
+								singleSlotPopup = null;
+								emptyCellPopup = null;
+								multiCellState = null;
+								dayPopup = null;
+								kebabMenuOpen = false;
+							},
+							onNavigateWeek: (dir) => {
+								swipeSourceDir = dir;
+								onNavigateWeek(dir);
+							},
+						}}
+						class="relative overflow-hidden {compact
+							? 'rounded-br-2xl bg-surface-card'
+							: 'p-1 -m-1'}"
+						style="grid-column: 2 / -1;"
+					>
 						{#if compact}
-							<button
-								type="button"
-								onclick={() => onSelectCourse(course)}
-								class="{compactCellFrameClass({
-									isCourseCol: true,
-									isLastRow,
-								})} overflow-hidden bg-surface hover:bg-surface-muted-hover text-left flex flex-col justify-center px-2 py-1.5 cursor-pointer transition-colors"
-								title="View {course.name} details"
-								aria-label="View {course.name} details"
-							>
-								<p
-									class="text-[12.5px] leading-tight font-extrabold text-ink whitespace-nowrap"
-								>
-									{course.name}
-								</p>
-							</button>
-						{:else}
-							<button
-								type="button"
-								onclick={() => onSelectCourse(course)}
-								class="w-full rounded-xl border-[1.5px] border-edge bg-surface hover:bg-surface-muted-hover flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer"
-								title="View {course.name} details"
-								aria-label="View {course.name} details"
-							>
-								<span
-									class="w-6 h-6 rounded-lg border border-edge flex items-center justify-center shrink-0"
-									style="background-color: {getThemedCourseColor(
-										course.color,
-										$resolvedTheme === 'dark',
-									)};"
-								>
-									<CourseIcon
-										name={course.iconSvg}
-										class="w-3.5 h-3.5 text-ink"
-									/>
-								</span>
-								<p
-									class="flex-1 text-[13.5px] font-extrabold text-ink whitespace-nowrap"
-								>
-									{course.name}
-								</p>
-							</button>
+							<div
+								class="pointer-events-none absolute inset-0 border-r-[1.5px] border-r-edge border-b-[1.5px] border-b-edge rounded-br-2xl z-20"
+								aria-hidden="true"
+							></div>
 						{/if}
 
-						{#each displayColumns as col, colIdx (`${course.id}:${col.date}`)}
-							{@const cellKey = `${course.id}:${col.date}`}
-							{@const slots = timetableSlots[cellKey] ?? []}
-							{@const hasAdHoc = slots.some(
-								(s) => s.scheduleType === "AD_HOC",
-							)}
-							{@const hasNote = slots.some((s) => hasSlotNote(s))}
-							{@const isCellHighlighted =
-								singleSlotPopup?.key === cellKey ||
-								multiCellState?.key === cellKey}
-							{@const isAfterCutoff = Boolean(
-								cutoffDate && col.date > cutoffDate,
-							)}
-							<div
-								class="{compact
-									? `${compactCellFrameClass({ colIdx, isLastRow })} relative bg-surface-card min-h-9.5 overflow-hidden flex flex-col transition-opacity duration-150`
-									: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? 'border-edge bg-surface' : 'border-dashed border-edge-subtle bg-surface-muted'} min-h-14.5 overflow-hidden flex flex-col transition-opacity duration-150 ${isAfterCutoff ? 'opacity-40' : ''}`} {isCellHighlighted
-									? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10'
-									: ''}"
-							>
+						<div
+							bind:this={innerCellsEl}
+							class="grid {compact ? 'gap-0' : 'gap-1.5'}"
+							style="grid-template-columns: repeat({weekColumns.length}, minmax(0, 1fr));"
+						>
+							{#each courses as course, courseIdx (course.id)}
+								{@const isLastRow = courseIdx === courses.length - 1}
+								{#each weekColumns as col, colIdx (`${course.id}:${col.date}`)}
+									{@const cellKey = `${course.id}:${col.date}`}
+									{@const slots = timetableSlots[cellKey] ?? []}
+									{@const hasAdHoc = slots.some(
+										(s) => s.scheduleType === "AD_HOC",
+									)}
+									{@const hasNote = slots.some((s) => hasSlotNote(s))}
+									{@const isCellCompReady =
+										singleSlotPopup?.key === cellKey ||
+										emptyCellPopup?.key === cellKey ||
+										multiCellState?.key === cellKey}
+									{@const isCellHighlighted = isCellCompReady}
+									{@const isAfterCutoff = Boolean(
+										cutoffDate && col.date > cutoffDate,
+									)}
+									<div
+										class="{compact
+											? `${colIdx < weekColumns.length - 1 ? 'border-r border-r-surface-divider' : ''} ${!isLastRow ? 'border-b border-b-surface-divider' : ''} relative bg-surface-card h-9.5 overflow-hidden flex flex-col transition-opacity duration-150`
+											: `relative rounded-xl border-[1.5px] ${slots.length > 0 ? 'border-edge bg-surface' : 'border-dashed border-edge-subtle bg-surface-muted'} h-14.5 overflow-hidden flex flex-col transition-opacity duration-150 ${isAfterCutoff ? 'opacity-40' : ''}`} {isCellHighlighted
+											? 'ring-2 ring-ink-ring ring-offset-1 ring-offset-surface-raised z-10'
+											: ''}"
+									>
 								<div
 									class="flex-1 w-full h-full flex flex-col {compact
 										? `${slots.length > 0 ? 'bg-surface' : 'bg-surface-empty'} transition-opacity duration-150 ${isAfterCutoff ? 'opacity-40' : ''}`
 										: ''}"
 								>
-								{#if addCompMode}
+								{#if slots.length === 0}
 									<button
 										type="button"
-										onclick={() =>
-											openCompPrompt(course, col.date)}
-										class="w-full h-full flex-1 flex flex-col items-center justify-center gap-0.5 bg-od-subtle hover:bg-od-highlight transition-colors p-0.5 cursor-pointer"
-										title="Add compensation class for {course.name} on {formatShortDate(
-											col.date,
-										)}"
+										disabled={!activeSemester}
+										onpointerdown={() =>
+											handleCellPointerDown(false, cellKey)}
+										onclick={(e) =>
+											handleReclickOrOpenCell(
+												cellKey,
+												course,
+												col.date,
+												slots,
+												e.currentTarget,
+											)}
+										class="flex-1 w-full h-full flex items-center justify-center text-xs text-ink-faint focus:outline-none {activeSemester
+											? 'cursor-pointer hover:bg-surface-muted-hover transition-colors'
+											: ''}"
+										title={activeSemester
+											? isCellCompReady
+												? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
+												: `Select ${course.name} on ${formatShortDate(col.date)}`
+											: undefined}
+										aria-label={isCellCompReady
+											? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
+											: `Select ${course.name} on ${formatShortDate(col.date)}`}
 									>
-										<span
-											class="{compact
-												? 'w-5 h-5 rounded-none'
-												: 'w-6 h-6 rounded-full'} bg-surface border-[1.5px] border-edge flex items-center justify-center"
-										>
-											<Plus
-												class="{compact
-													? 'w-3 h-3'
-													: 'w-3.5 h-3.5'} text-ink"
-											/>
-										</span>
-										{#if slots.length > 0 && !compact}
-											<span
-												class="text-[10.5px] font-mono-num font-bold text-ink-secondary"
-											>
-												{slots.length} slot{slots.length >
-												1
-													? "s"
-													: ""}
-											</span>
+										{#if isCellCompReady}
+											{@render cellCompPrompt(
+												compact,
+												"text-ink",
+											)}
+										{:else}
+											—
 										{/if}
 									</button>
-								{:else if slots.length === 0}
-									<div
-										class="flex-1 flex items-center justify-center text-xs text-ink-faint"
-									>
-										—
-									</div>
 								{:else if $isDesktopHover && slots.length === 1}
 									<div
 										class="relative flex-1 w-full h-full flex flex-col group"
-										aria-label="{course.name} on {formatShortDate(
-											col.date,
-										)}: {cellSummary(course, slots)}"
+										aria-label={isCellCompReady
+											? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
+											: `${course.name} on ${formatShortDate(col.date)}: ${cellSummary(course, slots)}`}
 									>
 										<div
 											class="flex-1 w-full h-full flex"
@@ -980,18 +1159,25 @@
 													slots[0].status,
 												)} transition-colors"
 											>
-												{@render slotStatusIcon(
-													slots[0].status,
-													compact,
-												)}
+												{#if isCellCompReady}
+													{@render cellCompPrompt(
+														compact,
+														compPromptColorClass(slots),
+													)}
+												{:else}
+													{@render slotStatusIcon(
+														slots[0].status,
+														compact,
+													)}
+												{/if}
 											</div>
 										</div>
 
-										{#if hasNote}
+										{#if hasNote && !isCellCompReady}
 											{@render noteIndicator(compact)}
 										{/if}
 
-										{#if hasAdHoc}
+										{#if hasAdHoc && !isCellCompReady}
 											<span
 												class="absolute {compact
 													? 'top-0.5 right-1 text-[9.5px]'
@@ -1004,31 +1190,55 @@
 											</span>
 										{/if}
 
-										{@render cellHoverActions(
-											slots[0],
-											cellKey,
-											course.name,
-											compact,
-										)}
+										{#if isCellCompReady}
+											<button
+												type="button"
+												onpointerdown={() =>
+													handleCellPointerDown(
+														false,
+														cellKey,
+													)}
+												onclick={(e) =>
+													handleReclickOrOpenCell(
+														cellKey,
+														course,
+														col.date,
+														slots,
+														e.currentTarget,
+													)}
+												class="absolute inset-0 cursor-pointer focus:outline-none"
+												title="Add compensation class for {course.name} on {formatShortDate(col.date)}"
+												aria-label="Add compensation class for {course.name} on {formatShortDate(col.date)}"
+											></button>
+										{:else}
+											{@render cellHoverActions(
+												slots[0],
+												cellKey,
+												course.name,
+												compact,
+											)}
+										{/if}
 									</div>
 								{:else}
 									<button
 										type="button"
 										onpointerdown={() =>
-											handleCellPointerDown(false)}
+											handleCellPointerDown(false, cellKey)}
 										onclick={(e) => {
 											if (slots.length > 0) {
-												openCellInteraction(
+												handleReclickOrOpenCell(
 													cellKey,
+													course,
+													col.date,
 													slots,
 													e.currentTarget,
 												);
 											}
 										}}
 										class="relative flex-1 w-full h-full flex flex-col cursor-pointer focus:outline-none overflow-hidden group"
-										aria-label="{course.name} on {formatShortDate(
-											col.date,
-										)}: {cellSummary(course, slots)}"
+										aria-label={isCellCompReady
+											? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
+											: `${course.name} on ${formatShortDate(col.date)}: ${cellSummary(course, slots)}`}
 									>
 										<div
 											class="flex-1 w-full h-full flex"
@@ -1043,10 +1253,19 @@
 													)} transition-colors"
 												>
 													{#if slots.length === 1}
-														{@render slotStatusIcon(
-															s.status,
-															compact,
-														)}
+														{#if isCellCompReady}
+															{@render cellCompPrompt(
+																compact,
+																compPromptColorClass(
+																	slots,
+																),
+															)}
+														{:else}
+															{@render slotStatusIcon(
+																s.status,
+																compact,
+															)}
+														{/if}
 													{/if}
 												</div>
 											{/each}
@@ -1056,21 +1275,30 @@
 											<div
 												class="absolute inset-0 flex items-center justify-center pointer-events-none"
 											>
-												<span
-													class="{compact
-														? 'text-xs'
-														: 'text-[13.5px]'} font-mono-num font-extrabold text-ink"
-												>
-													{cellSummary(course, slots)}
-												</span>
+												{#if isCellCompReady}
+													{@render cellCompPrompt(
+														compact,
+														compPromptColorClass(
+															slots,
+														),
+													)}
+												{:else}
+													<span
+														class="{compact
+															? 'text-xs'
+															: 'text-[13.5px]'} font-mono-num font-extrabold text-ink"
+													>
+														{cellSummary(course, slots)}
+													</span>
+												{/if}
 											</div>
 										{/if}
 
-										{#if hasNote}
+										{#if hasNote && !isCellCompReady}
 											{@render noteIndicator(compact)}
 										{/if}
 
-										{#if hasAdHoc}
+										{#if hasAdHoc && !isCellCompReady}
 											<span
 												class="absolute {compact
 													? 'top-0.5 right-1 text-[9.5px]'
@@ -1086,8 +1314,10 @@
 								{/if}
 								</div>
 							</div>
-						{/each}
-					{/each}
+								{/each}
+							{/each}
+						</div>
+					</div>
 				</div>
 			</div>
 
@@ -1129,6 +1359,9 @@
 	<SlotActionMenu
 		slot={activeSingleSlot}
 		anchorEl={singleSlotPopup.anchorEl}
+		ignoreOutsideEl={singleSlotPopup.key.startsWith("multi:")
+			? (multiCellState?.anchorEl ?? null)
+			: singleSlotPopup.anchorEl}
 		onClose={() => (singleSlotPopup = null)}
 		onMark={trackedMark}
 		onUnmark={trackedUnmark}
@@ -1165,6 +1398,11 @@
 				!(
 					target instanceof Element &&
 					target.closest("[data-slot-action-menu]")
+				) &&
+				!(
+					multiCellState?.anchorEl &&
+					target instanceof Node &&
+					multiCellState.anchorEl.contains(target)
 				),
 			onDismiss: () => (multiCellState = null),
 			onScroll: followMultiAnchor,

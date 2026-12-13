@@ -22,6 +22,21 @@ export const DAY_FULL_LABELS: Record<DayOfWeek, string> = {
 	SUN: 'Sunday'
 };
 
+const MONTH_SHORT_LABELS = [
+	'Jan',
+	'Feb',
+	'Mar',
+	'Apr',
+	'May',
+	'Jun',
+	'Jul',
+	'Aug',
+	'Sep',
+	'Oct',
+	'Nov',
+	'Dec'
+] as const;
+
 /**
  * Parses YYYY-MM-DD strictly in UTC midnight so date arithmetic never shifts across timezones.
  */
@@ -114,9 +129,46 @@ export function formatShortDate(isoDate: string): string {
 	return formatDateDDMMYYYY(isoDate);
 }
 
+/**
+ * Appends English ordinal suffix to a day of month (e.g. 1 -> "1st", 13 -> "13th").
+ */
+export function formatOrdinalDay(day: number): string {
+	const mod100 = day % 100;
+	if (mod100 >= 11 && mod100 <= 13) return `${day}th`;
+	switch (day % 10) {
+		case 1:
+			return `${day}st`;
+		case 2:
+			return `${day}nd`;
+		case 3:
+			return `${day}rd`;
+		default:
+			return `${day}th`;
+	}
+}
+
+/**
+ * Formats YYYY-MM-DD as e.g. "7th Dec" or "13th Dec" in UTC.
+ */
+export function formatOrdinalDayMonth(isoDate: string): string {
+	const d = parseIsoDateUTC(isoDate);
+	const day = formatOrdinalDay(d.getUTCDate());
+	const month = MONTH_SHORT_LABELS[d.getUTCMonth()];
+	return `${day} ${month}`;
+}
+
+/**
+ * Formats YYYY-MM-DD as e.g. "Sunday, 13th Dec 2026" in UTC.
+ */
+export function formatFullOrdinalDate(isoDate: string): string {
+	const d = parseIsoDateUTC(isoDate);
+	const weekday = DAY_FULL_LABELS[getDayOfWeekFromIso(isoDate)];
+	return `${weekday}, ${formatOrdinalDayMonth(isoDate)} ${d.getUTCFullYear()}`;
+}
+
 export function formatWeekRange(mondayIso: string): string {
 	const sundayIso = addDaysIso(mondayIso, 6);
-	return `${formatDateDDMMYYYY(mondayIso)} – ${formatDateDDMMYYYY(sundayIso)}`;
+	return `${formatOrdinalDayMonth(mondayIso)} - ${formatOrdinalDayMonth(sundayIso)}`;
 }
 
 /**

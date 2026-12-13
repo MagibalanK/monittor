@@ -22,6 +22,7 @@
 	let {
 		slot,
 		anchorEl,
+		ignoreOutsideEl = null,
 		onClose,
 		onMark,
 		onUnmark,
@@ -32,6 +33,7 @@
 	}: {
 		slot: CalendarSlotItem;
 		anchorEl: HTMLElement | null;
+		ignoreOutsideEl?: HTMLElement | null;
 		onClose: () => void;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
 		onUnmark: (slot: CalendarSlotItem) => void;
@@ -146,8 +148,8 @@
 		{onMark}
 		{onUnmark}
 		{onReschedule}
-		onDeleteComp={onDeleteComp}
-		onSaveNote={onSaveNote}
+		{onDeleteComp}
+		{onSaveNote}
 		{onUndoActivity}
 	/>
 {:else}
@@ -157,6 +159,12 @@
 		use:portal
 		use:dismissOnOutside={{
 			enabled: !moreModalOpen,
+			shouldDismiss: (target) =>
+				!(
+					ignoreOutsideEl &&
+					target instanceof Node &&
+					ignoreOutsideEl.contains(target)
+				),
 			onDismiss: onClose,
 			onScroll: followAnchor,
 		}}

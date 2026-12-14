@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dismissOnOutside } from './portal';
+import { createAnchoredPopup, dismissOnOutside } from './portal';
 
 class FakeNode {
 	children: FakeNode[];
@@ -80,5 +80,60 @@ describe('dismissOnOutside', () => {
 		expect(onScroll).toHaveBeenCalledTimes(1);
 
 		action.destroy();
+	});
+
+	it('also invokes onResize while enabled and detaches resize listeners when disabled', () => {
+		const fakeWindow = createFakeWindow();
+		vi.stubGlobal('window', fakeWindow);
+		vi.stubGlobal('Node', FakeNode);
+
+		const popup = new FakeNode();
+		const onResize = vi.fn();
+		const action = dismissOnOutside(popup as unknown as HTMLElement, {
+			onDismiss: vi.fn(),
+			onResize
+		});
+
+		fakeWindow.dispatch('resize', {});
+		expect(onResize).toHaveBeenCalledTimes(1);
+
+		action.update({ enabled: false, onDismiss: vi.fn(), onResize });
+		fakeWindow.dispatch('resize', {});
+		expect(onResize).toHaveBeenCalledTimes(1);
+
+		action.destroy();
+	});
+});
+
+describe('createAnchoredPopup', () => {
+	it('places above when near viewport bottom, preserves side on refresh/follow, and flips on unlocked resize', () => {
+		let rect = { left: 200, top: 680, bottom: 720, width: 80, height: 40 };
+		const fakeWindow = { innerWidth: 320, innerHeight: 740 };
+		vi.stubGlobal('window', fakeWindow);
+
+		const anchorEl = {
+			getBoundingClientRect: () => rect
+		} as unknown as HTMLElement;
+
+		const updates: { left: number; top: number; placedAbove: boolean }[] = [];
+		const controller = createAnchoredPopup(
+			{ anchorEl, popupWidth: 160, height: 120 },
+			(next) => updates.push(next)
+		);
+
+		// Clamped right inside 320px viewport (320 - 160 - 12 = 148) and flipped above (680 - 6 - 120 = 554)
+		expect(controller.position).toEqual({ left: 148, top: 554, placedAbove: true });
+
+		// Scroll anchor upward so plenty of room exists below; locked refresh keeps placedAbove: true
+		rect = { left: 210, top: 200, bottom: 240, width: 80, height: 40 };
+		expect(controller.refresh(true)).toEqual({ left: 148, top: 74, placedAbove: true });
+
+		// follow() tracks horizontal offset (-62) and keeps side-lock
+		rect = { left: 220, top: 210, bottom: 250, width: 80, height: 40 };
+		expect(controller.follow()).toEqual({ left: 158, top: 84, placedAbove: true });
+
+		// Unlocked resize refresh re-evaluates side and flips below (250 + 6 = 256)
+		expect(controller.refresh(false)).toEqual({ left: 148, top: 256, placedAbove: false });
+		expect(updates).toHaveLength(3);
 	});
 });

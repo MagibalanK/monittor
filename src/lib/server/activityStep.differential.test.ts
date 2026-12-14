@@ -296,6 +296,36 @@ const variants: VariantCase[] = [
 		after: state({ records: [] })
 	},
 	{
+		variant: 'HOLIDAYS',
+		activity: {
+			id: 'a0000000-0000-4000-8000-00000000001a',
+			type: 'HOLIDAYS',
+			semesterId: SEM_1,
+			startDate: DATE,
+			endDate: DATE_2,
+			changes: [
+				{
+					courseId: COURSE_1,
+					scheduleId: SCHED_1,
+					date: DATE,
+					before: null,
+					after: recordAt(SCHED_1, DATE, 'CANCELLED')
+				},
+				{
+					courseId: COURSE_1,
+					scheduleId: SCHED_2,
+					date: DATE_2,
+					before: recordAt(SCHED_2, DATE_2, 'ATTENDED'),
+					after: recordAt(SCHED_2, DATE_2, 'CANCELLED')
+				}
+			]
+		},
+		before: state({ records: [recordAt(SCHED_2, DATE_2, 'ATTENDED')] }),
+		after: state({
+			records: [recordAt(SCHED_1, DATE, 'CANCELLED'), recordAt(SCHED_2, DATE_2, 'CANCELLED')]
+		})
+	},
+	{
 		variant: 'RESCHEDULE',
 		activity: {
 			id: 'a0000000-0000-4000-8000-000000000002',
@@ -659,10 +689,12 @@ function planToWrites(plan: StepPlan): NormalizedOp[] {
 			kind: 'insert',
 			table: 'attendanceRecords',
 			values: {
+				userId: USER,
 				courseId: r.courseId,
 				scheduleId: r.scheduleId,
 				date: r.date,
 				status: r.status,
+				clearedOverride: Boolean(r.clearedOverride),
 				deletedAt: null,
 				updatedAt: 'TIMESTAMP'
 			}
@@ -672,7 +704,7 @@ function planToWrites(plan: StepPlan): NormalizedOp[] {
 		ops.push({
 			kind: 'update',
 			table: 'attendanceRecords',
-			values: { deletedAt: 'TIMESTAMP', updatedAt: 'TIMESTAMP' },
+			values: { clearedOverride: false, deletedAt: 'TIMESTAMP', updatedAt: 'TIMESTAMP' },
 			targets: [r.scheduleId, r.date].sort()
 		});
 	}
@@ -681,6 +713,7 @@ function planToWrites(plan: StepPlan): NormalizedOp[] {
 			kind: 'insert',
 			table: 'classNotes',
 			values: {
+				userId: USER,
 				courseId: n.courseId,
 				scheduleId: n.scheduleId,
 				date: n.date,
@@ -703,6 +736,7 @@ function planToWrites(plan: StepPlan): NormalizedOp[] {
 			kind: 'insert',
 			table: 'dayNotes',
 			values: {
+				userId: USER,
 				semesterId: n.semesterId,
 				date: n.date,
 				note: n.note,

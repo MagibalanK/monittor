@@ -4,7 +4,10 @@ import type {
 	AttendanceRecordDTO,
 	ClassNoteDTO,
 	DayNoteDTO,
-	RawCourseDTO
+	RawCourseDTO,
+	SemesterDTO,
+	SemesterSharingDetailsDTO,
+	SharedCancellationDTO
 } from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
 import type { AttendanceStatus, DayOfWeek } from '$lib/utils/calculations';
@@ -13,6 +16,16 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 // Browsers share a ~64 KiB keepalive budget across all concurrent in-flight
 // requests; keeping individual keepalive payloads <= 16 KiB avoids exhausting it.
 const KEEPALIVE_BODY_LIMIT_BYTES = 16 * 1024;
+
+export class ApiError extends Error {
+	readonly status: number;
+
+	constructor(message: string, status: number) {
+		super(message);
+		this.name = 'ApiError';
+		this.status = status;
+	}
+}
 
 async function apiRequest<T>(url: string, init: RequestInit): Promise<T> {
 	const method = (init.method ?? 'GET').toUpperCase();
@@ -38,7 +51,7 @@ async function apiRequest<T>(url: string, init: RequestInit): Promise<T> {
 		} catch {
 			// keep fallback message
 		}
-		throw new Error(message);
+		throw new ApiError(message, res.status);
 	}
 
 	return (await res.json()) as T;
@@ -48,9 +61,25 @@ export async function fetchSemesterDataApi(semesterId: string) {
 	return apiRequest<{
 		rawCourses: RawCourseDTO[];
 		records: AttendanceRecordDTO[];
+		sharedCancellations?: SharedCancellationDTO[];
 		notes?: ClassNoteDTO[];
 		dayNotes?: DayNoteDTO[];
-	}>(`/api/dashboard?semesterId=${encodeURIComponent(semesterId)}`, { method: 'GET' });
+		syncVersion?: number;
+		semester?: Partial<SemesterDTO>;
+	}>(`/api/dashboard?semesterId=${encodeURIComponent(semesterId)}`, {
+		method: 'GET',
+		cache: 'no-store'
+	});
+}
+
+export async function fetchSemesterSyncVersionApi(semesterId: string) {
+	return apiRequest<{ syncVersion: number }>(
+		`/api/semesters/${encodeURIComponent(semesterId)}/sync`,
+		{
+			method: 'GET',
+			cache: 'no-store'
+		}
+	);
 }
 
 export async function updatePreferencesApi(prefs: PreferencePatch) {
@@ -95,10 +124,108 @@ export async function updateSemesterApi(
 	});
 }
 
-export async function deleteSemesterApi(id: string, activity?: UndoableActivity) {
+export async function deleteSemesterApi(
+	id: string,
+	activity?: UndoableActivity,
+	transferToUserId?: string
+) {
 	return apiRequest<SemesterMutationResponse>(`/api/semesters/${id}`, {
 		method: 'DELETE',
-		body: JSON.stringify({ activity })
+		body: JSON.stringify({
+			...(activity ? { activity } : {}),
+			...(transferToUserId ? { transferToUserId } : {})
+		})
+	});
+}
+
+export async function joinSemesterApi(code: string) {
+	return apiRequest<{
+		ok: boolean;
+		semester: SemesterDTO;
+		activeSemesterId: string | null;
+	}>('/api/semesters/join', {
+		method: 'POST',
+		body: JSON.stringify({ code })
+	});
+}
+
+export async function duplicateSemesterApi(id: string) {
+	return apiRequest<{
+		ok: boolean;
+		semester: SemesterDTO;
+		activeSemesterId: string | null;
+	}>(`/api/semesters/${id}/duplicate`, {
+		method: 'POST',
+		body: JSON.stringify({})
+	});
+}
+
+export async function fetchSemesterSharingApi(id: string) {
+	return apiRequest<SemesterSharingDetailsDTO>(`/api/semesters/${id}/sharing`, {
+		method: 'GET'
+	});
+}
+
+export async function shareSemesterApi(id: string) {
+	return apiRequest<{ ok: boolean; shareCode: string }>(`/api/semesters/${id}/share`, {
+		method: 'POST',
+		body: JSON.stringify({})
+	});
+}
+
+export async function regenerateShareCodeApi(id: string) {
+	return apiRequest<{ ok: boolean; shareCode: string }>(
+		`/api/semesters/${id}/regenerate-code`,
+		{
+			method: 'POST',
+			body: JSON.stringify({})
+		}
+	);
+}
+
+export async function addSemesterAdminApi(
+	id: string,
+	payload: { email: string; courseIds: string[] }
+) {
+	return apiRequest<SemesterSharingDetailsDTO>(`/api/semesters/${id}/admins`, {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function updateSemesterAdminCoursesApi(
+	id: string,
+	userId: string,
+	courseIds: string[]
+) {
+	return apiRequest<SemesterSharingDetailsDTO>(`/api/semesters/${id}/admins/${userId}`, {
+		method: 'PATCH',
+		body: JSON.stringify({ courseIds })
+	});
+}
+
+export async function removeSemesterAdminApi(id: string, userId: string) {
+	return apiRequest<SemesterSharingDetailsDTO>(`/api/semesters/${id}/admins/${userId}`, {
+		method: 'DELETE',
+		body: JSON.stringify({})
+	});
+}
+
+export async function updateCoursePreferencesApi(
+	courseId: string,
+	payload: {
+		hidden?: boolean;
+		name?: string | null;
+		color?: string | null;
+		iconSvg?: string | null;
+		threshold?: number | null;
+		odIsPresent?: boolean | null;
+		resetCustomizations?: boolean;
+	}
+) {
+	return apiRequest<{ ok: boolean; course: RawCourseDTO }>(`/api/courses/${courseId}/preferences`, {
+		method: 'PATCH',
+		body: JSON.stringify(payload)
 	});
 }
 
@@ -190,6 +317,8 @@ export async function markAttendanceApi(payload: {
 	scheduleId: string;
 	date: string;
 	status: AttendanceStatus;
+	clearedOverride?: boolean;
+	isSharedCancellation?: boolean;
 	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ record: unknown }>('/api/attendance', {
@@ -201,6 +330,7 @@ export async function markAttendanceApi(payload: {
 export async function unmarkAttendanceApi(payload: {
 	scheduleId: string;
 	date: string;
+	uncancelShared?: boolean;
 	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ ok: boolean }>('/api/attendance', {
@@ -216,6 +346,7 @@ export async function rescheduleClassApi(payload: {
 	targetDate: string;
 	startTime?: string | null;
 	endTime?: string | null;
+	isSharedCancellation?: boolean;
 	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ cancelledRecord: AttendanceRecordDTO; compSchedule: { id: string } }>(
@@ -255,6 +386,7 @@ export async function bulkMarkDayAttendanceApi(payload: {
 	date: string;
 	scheduleIds: string[];
 	status: AttendanceStatus;
+	isSharedCancellation?: boolean;
 	activity?: UndoableActivity;
 }) {
 	return apiRequest<{ records: AttendanceRecordDTO[] }>('/api/attendance/bulk', {
@@ -271,6 +403,18 @@ export async function bulkUnmarkDayAttendanceApi(payload: {
 }) {
 	return apiRequest<{ ok: boolean }>('/api/attendance/bulk', {
 		method: 'DELETE',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function markHolidaysApi(payload: {
+	semesterId: string;
+	entries: Array<{ scheduleId: string; date: string }>;
+	isSharedCancellation?: boolean;
+	activity?: UndoableActivity;
+}) {
+	return apiRequest<{ records: AttendanceRecordDTO[] }>('/api/attendance/holidays', {
+		method: 'PUT',
 		body: JSON.stringify(payload)
 	});
 }

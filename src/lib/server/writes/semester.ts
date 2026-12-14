@@ -1,13 +1,27 @@
-import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '$lib/server/db';
-import { semesters, users, type SemesterRow } from '$lib/server/db/schema';
+import {
+	semesterAdminCourses,
+	semesterMembers,
+	semesters,
+	users,
+	type SemesterRow
+} from '$lib/server/db/schema';
 import type { SemesterDTO } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import { isValidIsoDate } from '$lib/utils/dates';
 import { isValidUuid } from '$lib/utils/ids';
 import { logActivityCte, validateActivityId } from './activity';
 import { forbidden, invalid, notFound } from './errors';
-import { assertFoundOwner, executeCte, executorFor, type Executor, type WriteContext } from './shared';
+import { activeSemesterFallbackSql, hasSemesterAccessSql, isSemesterMemberSql } from './ownership';
+import {
+	assertFoundAccess,
+	assertFoundOwner,
+	executeCte,
+	executorFor,
+	type Executor,
+	type WriteContext
+} from './shared';
 
 export interface SemesterInput {
 	id?: unknown;
@@ -30,8 +44,27 @@ export function toSemesterDTO(row: {
 	name: string;
 	startDate: string;
 	endDate: string;
+	isShared?: boolean;
+	isOwner?: boolean;
+	isAdmin?: boolean;
+	shareCode?: string | null;
+	memberCount?: number;
+	allowedCourseIds?: string[];
+	syncVersion?: number;
 }): SemesterDTO {
-	return { id: row.id, name: row.name, startDate: row.startDate, endDate: row.endDate };
+	return {
+		id: row.id,
+		name: row.name,
+		startDate: row.startDate,
+		endDate: row.endDate,
+		...(row.isShared !== undefined ? { isShared: row.isShared } : {}),
+		...(row.isOwner !== undefined ? { isOwner: row.isOwner } : {}),
+		...(row.isAdmin !== undefined ? { isAdmin: row.isAdmin } : {}),
+		...(row.shareCode !== undefined ? { shareCode: row.shareCode } : {}),
+		...(row.memberCount !== undefined ? { memberCount: row.memberCount } : {}),
+		...(row.allowedCourseIds !== undefined ? { allowedCourseIds: row.allowedCourseIds } : {}),
+		...(row.syncVersion !== undefined ? { syncVersion: row.syncVersion } : {})
+	};
 }
 
 function requireName(value: unknown): string {
@@ -79,13 +112,18 @@ interface RawSemesterJson {
 	created_at: string;
 }
 
-function toSemesterRow(raw: RawSemesterJson): SemesterRow {
+function toSemesterRow(
+	raw: RawSemesterJson & { is_shared?: boolean; share_code?: string | null; sync_version?: number }
+): SemesterRow {
 	return {
 		id: raw.id,
 		userId: raw.user_id,
 		name: raw.name,
 		startDate: raw.start_date,
 		endDate: raw.end_date,
+		isShared: raw.is_shared ?? false,
+		shareCode: raw.share_code ?? null,
+		syncVersion: raw.sync_version ?? 1,
 		deletedAt: raw.deleted_at ? new Date(raw.deleted_at) : null,
 		createdAt: new Date(raw.created_at)
 	};
@@ -114,13 +152,22 @@ export async function ensureActive(userId: string, executor: Executor = getDb())
 	const candidates = await executor
 		.select({
 			id: semesters.id,
+			userId: semesters.userId,
 			name: semesters.name,
 			startDate: semesters.startDate,
 			endDate: semesters.endDate,
+			isShared: semesters.isShared,
+			shareCode: semesters.shareCode,
+			syncVersion: semesters.syncVersion,
 			createdAt: semesters.createdAt
 		})
 		.from(semesters)
-		.where(and(eq(semesters.userId, userId), isNull(semesters.deletedAt)))
+		.where(
+			and(
+				or(eq(semesters.userId, userId), isSemesterMemberSql(semesters.id, userId)),
+				isNull(semesters.deletedAt)
+			)
+		)
 		.orderBy(desc(semesters.startDate), desc(semesters.createdAt));
 
 	const activeSemesterId = resolve(candidates, userRow?.activeSemesterId);
@@ -129,7 +176,67 @@ export async function ensureActive(userId: string, executor: Executor = getDb())
 		await setActive(executor, userId, activeSemesterId);
 	}
 
-	return { activeSemesterId, semesters: candidates.map(toSemesterDTO) };
+	const sharedIds = candidates.filter((c) => c.isShared).map((c) => c.id);
+	const memberCountBySem = new Map<string, number>();
+	const myRoleBySem = new Map<string, 'ADMIN' | 'MEMBER'>();
+	const myAdminCoursesBySem = new Map<string, string[]>();
+
+	if (sharedIds.length > 0) {
+		const [memberRows, adminCourseRows] = await Promise.all([
+			executor
+				.select({
+					semesterId: semesterMembers.semesterId,
+					userId: semesterMembers.userId,
+					role: semesterMembers.role
+				})
+				.from(semesterMembers)
+				.where(inArray(semesterMembers.semesterId, sharedIds)),
+			executor
+				.select({
+					semesterId: semesterAdminCourses.semesterId,
+					courseId: semesterAdminCourses.courseId
+				})
+				.from(semesterAdminCourses)
+				.where(
+					and(
+						inArray(semesterAdminCourses.semesterId, sharedIds),
+						eq(semesterAdminCourses.userId, userId)
+					)
+				)
+		]);
+
+		for (const m of memberRows) {
+			memberCountBySem.set(m.semesterId, (memberCountBySem.get(m.semesterId) ?? 0) + 1);
+			if (m.userId === userId) {
+				myRoleBySem.set(m.semesterId, m.role);
+			}
+		}
+		for (const ac of adminCourseRows) {
+			const list = myAdminCoursesBySem.get(ac.semesterId) ?? [];
+			list.push(ac.courseId);
+			myAdminCoursesBySem.set(ac.semesterId, list);
+		}
+	}
+
+	return {
+		activeSemesterId,
+		semesters: candidates.map((c) => {
+			const isOwner = !c.userId || c.userId === userId;
+			if (!c.isShared && isOwner) {
+				return toSemesterDTO(c);
+			}
+			const isAdmin = !isOwner && myRoleBySem.get(c.id) === 'ADMIN';
+			return toSemesterDTO({
+				...c,
+				isShared: Boolean(c.isShared),
+				isOwner,
+				isAdmin,
+				shareCode: c.shareCode ?? null,
+				memberCount: 1 + (memberCountBySem.get(c.id) ?? 0),
+				...(isAdmin ? { allowedCourseIds: myAdminCoursesBySem.get(c.id) ?? [] } : {})
+			});
+		})
+	};
 }
 
 export const SemesterWrites = {
@@ -171,27 +278,7 @@ export const SemesterWrites = {
 				resolved AS (
 					${activateNew
 						? sql`SELECT id AS active_id FROM ins_sem`
-						: sql`
-							SELECT COALESCE(
-								(
-									SELECT s.id
-									FROM semesters s
-									INNER JOIN users u ON u.id = s.user_id
-									WHERE s.user_id = ${ctx.userId}::uuid
-										AND s.deleted_at IS NULL
-										AND s.id = u.active_semester_id
-									LIMIT 1
-								),
-								(
-									SELECT s.id
-									FROM semesters s
-									WHERE s.user_id = ${ctx.userId}::uuid
-										AND s.deleted_at IS NULL
-									ORDER BY s.start_date DESC, s.created_at DESC
-									LIMIT 1
-								)
-							) AS active_id
-						`}
+						: sql`SELECT ${activeSemesterFallbackSql(ctx.userId)} AS active_id`}
 				),
 				upd_user AS (
 					UPDATE users
@@ -234,6 +321,7 @@ export const SemesterWrites = {
 
 		const [row] = await executeCte<{
 			owner_id: string | null;
+			has_access?: boolean | null;
 			new_start: string | null;
 			new_end: string | null;
 			active_semester_id: string | null;
@@ -241,7 +329,8 @@ export const SemesterWrites = {
 			executor,
 			sql`
 				WITH target AS (
-					SELECT id, user_id AS owner_id, name, start_date, end_date
+					SELECT id, user_id AS owner_id, name, start_date, end_date,
+						${hasSemesterAccessSql(sql`semesters.user_id`, sql`semesters.id`, ctx.userId)} AS has_access
 					FROM semesters
 					WHERE id = ${id}::uuid AND deleted_at IS NULL
 					LIMIT 1
@@ -250,6 +339,7 @@ export const SemesterWrites = {
 					SELECT
 						id,
 						owner_id,
+						has_access,
 						COALESCE(${namePatch}, name) AS new_name,
 						COALESCE(${startPatch}::date, start_date) AS new_start,
 						COALESCE(${endPatch}::date, end_date) AS new_end
@@ -257,7 +347,8 @@ export const SemesterWrites = {
 				),
 				authorized AS (
 					SELECT * FROM checked
-					WHERE owner_id = ${ctx.userId}::uuid AND new_end >= new_start
+					WHERE ${hasPatch ? sql`owner_id = ${ctx.userId}::uuid` : sql`(owner_id = ${ctx.userId}::uuid OR has_access)`}
+						AND new_end >= new_start
 				),
 				upd_sem AS (
 					${hasPatch
@@ -278,26 +369,7 @@ export const SemesterWrites = {
 						? sql`SELECT id AS active_id FROM authorized`
 						: sql`
 							SELECT CASE
-								WHEN EXISTS (SELECT 1 FROM authorized) THEN COALESCE(
-									(
-										SELECT s.id
-										FROM semesters s
-										INNER JOIN users u ON u.id = s.user_id
-										WHERE s.user_id = ${ctx.userId}::uuid
-											AND s.deleted_at IS NULL
-											AND s.id = u.active_semester_id
-										LIMIT 1
-									),
-									(
-										SELECT s.id
-										FROM semesters s
-										LEFT JOIN authorized a ON a.id = s.id
-										WHERE s.user_id = ${ctx.userId}::uuid
-											AND s.deleted_at IS NULL
-										ORDER BY COALESCE(a.new_start, s.start_date) DESC, s.created_at DESC
-										LIMIT 1
-									)
-								)
+								WHEN EXISTS (SELECT 1 FROM authorized) THEN ${activeSemesterFallbackSql(ctx.userId, { startOverrideAlias: 'a' })}
 								ELSE NULL::uuid
 							END AS active_id
 						`}
@@ -312,13 +384,18 @@ export const SemesterWrites = {
 				logged AS (${logActivityCte(ctx, 'authorized', ctx.activity, resolvedActivityPayloadSql(ctx.activity))})
 				SELECT
 					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT has_access FROM target) AS has_access,
 					(SELECT new_start FROM checked) AS new_start,
 					(SELECT new_end FROM checked) AS new_end,
 					(SELECT active_id FROM resolved) AS active_semester_id
 			`
 		);
 
-		assertFoundOwner(row?.owner_id, ctx.userId, 'Semester');
+		assertFoundAccess(
+			row?.owner_id,
+			hasPatch ? row?.owner_id === ctx.userId : Boolean(row?.has_access),
+			'Semester'
+		);
 		if (row!.new_end! < row!.new_start!) {
 			throw invalid('End date must be on or after start date.');
 		}
@@ -356,27 +433,7 @@ export const SemesterWrites = {
 				),
 				resolved AS (
 					SELECT CASE
-						WHEN EXISTS (SELECT 1 FROM authorized) THEN COALESCE(
-							(
-								SELECT s.id
-								FROM semesters s
-								INNER JOIN users u ON u.id = s.user_id
-								WHERE s.user_id = ${ctx.userId}::uuid
-									AND s.deleted_at IS NULL
-									AND s.id <> (SELECT id FROM authorized)
-									AND s.id = u.active_semester_id
-								LIMIT 1
-							),
-							(
-								SELECT s.id
-								FROM semesters s
-								WHERE s.user_id = ${ctx.userId}::uuid
-									AND s.deleted_at IS NULL
-									AND s.id <> (SELECT id FROM authorized)
-								ORDER BY s.start_date DESC, s.created_at DESC
-								LIMIT 1
-							)
-						)
+						WHEN EXISTS (SELECT 1 FROM authorized) THEN ${activeSemesterFallbackSql(ctx.userId, { excludeAuthorized: true })}
 						ELSE NULL::uuid
 					END AS active_id
 				),

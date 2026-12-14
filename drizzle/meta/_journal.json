@@ -71,6 +71,20 @@
       "when": 1796621051463,
       "tag": "0009_drop_background_style",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797177369957,
+      "tag": "0010_shared_semesters",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797225012111,
+      "tag": "0011_semester_sync_version",
+      "breakpoints": true
     }
   ]
 }

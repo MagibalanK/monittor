@@ -10,36 +10,27 @@
 		Trash2,
 		X,
 	} from "lucide-svelte";
-	import {
-		bulkMarkDayAttendanceApi,
-		bulkUnmarkDayAttendanceApi,
-		deleteClassNoteApi,
-		deleteCompScheduleApi,
-		deleteDayNoteApi,
-		fetchSemesterDataApi,
-		markAttendanceApi,
-		rescheduleClassApi,
-		saveClassNoteApi,
-		saveDayNoteApi,
-		unmarkAttendanceApi,
-	} from "$lib/api/client";
-	import {
-		attendanceSaveKey,
-		noteSaveKey,
-		scheduleSaveKey,
-	} from "$lib/activities/key";
+	import { fetchSemesterDataApi } from "$lib/api/client";
+	import { createSnapshotActionSink } from "$lib/activities/actionShared";
+	import { createDayActions } from "$lib/activities/dayActions";
+	import { createSlotActions } from "$lib/activities/slotActions";
 	import { showActivityToast } from "$lib/stores/activityToast";
 	import { resolvedTheme } from "$lib/stores/preferences";
-	import { enqueueDbSave } from "$lib/stores/saveStatus";
 	import type {
 		AttendanceRecordDTO,
 		CalendarSlotItem,
 		ClassNoteDTO,
 		DayNoteDTO,
 		RawCourseDTO,
-		ScheduleSlotDTO,
 		SemesterDTO,
+		SharedCancellationDTO,
 	} from "$lib/types";
+	import {
+		canEditCourseShared,
+		isSharedCancellationLocked,
+		resolveEffectiveRecords,
+		visibleCourses,
+	} from "$lib/utils/sharedSemester";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import {
@@ -69,6 +60,7 @@
 	interface SemesterSnapshot {
 		rawCourses: RawCourseDTO[];
 		records: AttendanceRecordDTO[];
+		sharedCancellations?: SharedCancellationDTO[];
 		notes: ClassNoteDTO[];
 		dayNotes: DayNoteDTO[];
 	}
@@ -78,6 +70,7 @@
 		activeSemesterId,
 		rawCourses,
 		records,
+		sharedCancellations = [],
 		notes,
 		dayNotes,
 		onClose,
@@ -96,6 +89,7 @@
 		activeSemesterId: string | null;
 		rawCourses: RawCourseDTO[];
 		records: AttendanceRecordDTO[];
+		sharedCancellations?: SharedCancellationDTO[];
 		notes: ClassNoteDTO[];
 		dayNotes: DayNoteDTO[];
 		onClose: () => void;
@@ -144,13 +138,31 @@
 
 	const viewSnapshot = $derived.by((): SemesterSnapshot => {
 		if (isViewingActiveSemester) {
-			return { rawCourses, records, notes, dayNotes };
+			return { rawCourses, records, sharedCancellations, notes, dayNotes };
 		}
 		if (selectedSemesterId && otherSemesterCache[selectedSemesterId]) {
 			return otherSemesterCache[selectedSemesterId];
 		}
-		return { rawCourses: [], records: [], notes: [], dayNotes: [] };
+		return {
+			rawCourses: [],
+			records: [],
+			sharedCancellations: [],
+			notes: [],
+			dayNotes: [],
+		};
 	});
+
+	const visibleSnapshotCourses = $derived(
+		visibleCourses(viewSnapshot.rawCourses),
+	);
+	const effectiveSnapshotRecords = $derived(
+		resolveEffectiveRecords({
+			rawCourses: visibleSnapshotCourses,
+			records: viewSnapshot.records,
+			sharedCancellations: viewSnapshot.sharedCancellations,
+			semester: selectedSemester,
+		}),
+	);
 
 	const isLoadingSelected = $derived(
 		!isViewingActiveSemester &&
@@ -162,8 +174,8 @@
 	const allEntries = $derived(
 		buildAllNoteEntries({
 			semesterId: selectedSemesterId,
-			rawCourses: viewSnapshot.rawCourses,
-			records: viewSnapshot.records,
+			rawCourses: visibleSnapshotCourses,
+			records: effectiveSnapshotRecords,
 			notes: viewSnapshot.notes,
 			dayNotes: viewSnapshot.dayNotes,
 		}),
@@ -172,7 +184,7 @@
 		allEntries.filter((e): e is DayNoteEntry => e.kind === "day"),
 	);
 	const coursesWithNotes = $derived(
-		summarizeCoursesWithNotes(allEntries, viewSnapshot.rawCourses),
+		summarizeCoursesWithNotes(allEntries, visibleSnapshotCourses),
 	);
 	const filterCategoryCount = $derived(
 		(allDayEntries.length > 0 ? 1 : 0) + coursesWithNotes.length,
@@ -238,6 +250,7 @@
 				[semesterId]: {
 					rawCourses: fetched.rawCourses,
 					records: fetched.records,
+					sharedCancellations: fetched.sharedCancellations ?? [],
 					notes: fetched.notes ?? [],
 					dayNotes: fetched.dayNotes ?? [],
 				},
@@ -272,17 +285,45 @@
 		}
 	}
 
-	function updateInactiveSnapshot(
-		semesterId: string,
-		updater: (current: SemesterSnapshot) => SemesterSnapshot,
-	) {
-		const current = otherSemesterCache[semesterId];
-		if (!current) return;
-		otherSemesterCache = {
-			...otherSemesterCache,
-			[semesterId]: updater(current),
-		};
-		onInvalidateSemester?.(semesterId);
+	const inactiveSink = createSnapshotActionSink({
+		getSemesterId: () => selectedSemesterId,
+		getSemester: () => selectedSemester,
+		getSnapshot: (semesterId) => otherSemesterCache[semesterId],
+		onUpdateSnapshot: (semesterId, next) => {
+			otherSemesterCache = {
+				...otherSemesterCache,
+				[semesterId]: next,
+			};
+			onInvalidateSemester?.(semesterId);
+		},
+	});
+
+	const inactiveSlotActions = createSlotActions(inactiveSink, () => ({
+		semesterId: selectedSemesterId,
+		activeSemester: selectedSemester,
+		rawCourses: viewSnapshot.rawCourses,
+		records: viewSnapshot.records,
+		sharedCancellations: viewSnapshot.sharedCancellations ?? [],
+		notes: viewSnapshot.notes,
+	}));
+
+	const inactiveDayActions = createDayActions(inactiveSink, () => ({
+		semesterId: selectedSemesterId,
+		activeSemester: selectedSemester,
+		rawCourses: viewSnapshot.rawCourses,
+		records: viewSnapshot.records,
+		sharedCancellations: viewSnapshot.sharedCancellations ?? [],
+		dayNotes: viewSnapshot.dayNotes,
+	}));
+
+	function isSnapshotSlotLocked(slot: CalendarSlotItem): boolean {
+		return isSharedCancellationLocked({
+			semester: selectedSemester,
+			course: viewSnapshot.rawCourses.find((c) => c.id === slot.courseId),
+			scheduleId: slot.scheduleId,
+			date: slot.date,
+			sharedCancellations: viewSnapshot.sharedCancellations,
+		});
 	}
 
 	function handleSlotMark(slot: CalendarSlotItem, status: AttendanceStatus) {
@@ -290,37 +331,7 @@
 			onMark(slot, status);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId) return;
-		const nowIso = new Date().toISOString();
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			records: [
-				...cur.records.filter(
-					(r) =>
-						!(
-							r.scheduleId === slot.scheduleId &&
-							r.date === slot.date
-						),
-				),
-				{
-					courseId: slot.courseId,
-					scheduleId: slot.scheduleId,
-					date: slot.date,
-					status,
-					updatedAt: nowIso,
-				},
-			],
-		}));
-		enqueueDbSave(
-			() =>
-				markAttendanceApi({
-					scheduleId: slot.scheduleId,
-					date: slot.date,
-					status,
-				}),
-			attendanceSaveKey(slot.scheduleId, slot.date),
-		);
+		inactiveSlotActions.mark(slot, status);
 	}
 
 	function handleSlotUnmark(slot: CalendarSlotItem) {
@@ -328,23 +339,7 @@
 			onUnmark(slot);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId) return;
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			records: cur.records.filter(
-				(r) =>
-					!(r.scheduleId === slot.scheduleId && r.date === slot.date),
-			),
-		}));
-		enqueueDbSave(
-			() =>
-				unmarkAttendanceApi({
-					scheduleId: slot.scheduleId,
-					date: slot.date,
-				}),
-			attendanceSaveKey(slot.scheduleId, slot.date),
-		);
+		inactiveSlotActions.unmark(slot);
 	}
 
 	function handleSlotReschedule(slot: CalendarSlotItem, targetDate: string) {
@@ -352,58 +347,7 @@
 			onReschedule(slot, targetDate);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId) return;
-		const compScheduleId = crypto.randomUUID();
-		const nowIso = new Date().toISOString();
-		const compSchedule: ScheduleSlotDTO = {
-			id: compScheduleId,
-			courseId: slot.courseId,
-			scheduleType: "AD_HOC",
-			day: null,
-			specificDate: targetDate,
-			startTime: slot.startTime,
-			endTime: slot.endTime,
-		};
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			rawCourses: cur.rawCourses.map((c) =>
-				c.id === slot.courseId
-					? { ...c, schedules: [...c.schedules, compSchedule] }
-					: c,
-			),
-			records: [
-				...cur.records.filter(
-					(r) =>
-						!(
-							r.scheduleId === slot.scheduleId &&
-							r.date === slot.date
-						),
-				),
-				{
-					courseId: slot.courseId,
-					scheduleId: slot.scheduleId,
-					date: slot.date,
-					status: "CANCELLED",
-					updatedAt: nowIso,
-				},
-			],
-		}));
-		enqueueDbSave(
-			() =>
-				rescheduleClassApi({
-					compScheduleId,
-					scheduleId: slot.scheduleId,
-					sourceDate: slot.date,
-					targetDate,
-					startTime: slot.startTime,
-					endTime: slot.endTime,
-				}),
-			[
-				attendanceSaveKey(slot.scheduleId, slot.date),
-				scheduleSaveKey(compScheduleId),
-			],
-		);
+		inactiveSlotActions.reschedule(slot, targetDate);
 	}
 
 	function handleSlotDeleteComp(scheduleId: string) {
@@ -411,32 +355,7 @@
 			onDeleteComp(scheduleId);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId) return;
-		const snap = otherSemesterCache[semId];
-		const droppedRecords =
-			snap?.records.filter((r) => r.scheduleId === scheduleId) ?? [];
-		const droppedNotes =
-			snap?.notes.filter((n) => n.scheduleId === scheduleId) ?? [];
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			rawCourses: cur.rawCourses.map((c) => ({
-				...c,
-				schedules: c.schedules.filter((s) => s.id !== scheduleId),
-			})),
-			records: cur.records.filter((r) => r.scheduleId !== scheduleId),
-			notes: cur.notes.filter((n) => n.scheduleId !== scheduleId),
-		}));
-		enqueueDbSave(
-			() => deleteCompScheduleApi(scheduleId),
-			[
-				scheduleSaveKey(scheduleId),
-				...droppedRecords.map((r) =>
-					attendanceSaveKey(r.scheduleId, r.date),
-				),
-				...droppedNotes.map((n) => noteSaveKey(n.scheduleId, n.date)),
-			],
-		);
+		inactiveSlotActions.deleteComp(scheduleId);
 	}
 
 	function handleSlotSaveNote(slot: CalendarSlotItem, rawNote: string) {
@@ -444,47 +363,7 @@
 			onSaveNote(slot, rawNote);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId) return;
-		const trimmed = rawNote.trim();
-		const nowIso = new Date().toISOString();
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			notes: [
-				...cur.notes.filter(
-					(n) =>
-						!(
-							n.scheduleId === slot.scheduleId &&
-							n.date === slot.date
-						),
-				),
-				...(trimmed
-					? [
-							{
-								courseId: slot.courseId,
-								scheduleId: slot.scheduleId,
-								date: slot.date,
-								note: trimmed,
-								updatedAt: nowIso,
-							},
-						]
-					: []),
-			],
-		}));
-		enqueueDbSave(
-			() =>
-				trimmed
-					? saveClassNoteApi({
-							scheduleId: slot.scheduleId,
-							date: slot.date,
-							note: trimmed,
-						})
-					: deleteClassNoteApi({
-							scheduleId: slot.scheduleId,
-							date: slot.date,
-						}),
-			noteSaveKey(slot.scheduleId, slot.date),
-		);
+		inactiveSlotActions.saveNote(slot, rawNote);
 	}
 
 	function handleDayBulkMark(
@@ -496,37 +375,7 @@
 			onBulkMarkDay(date, slots, status);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId || slots.length === 0) return;
-		const targets = slots.filter((s) => s.status !== status);
-		if (targets.length === 0) return;
-		const nowIso = new Date().toISOString();
-		const targetIds = new Set(targets.map((s) => s.scheduleId));
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			records: [
-				...cur.records.filter(
-					(r) => !(r.date === date && targetIds.has(r.scheduleId)),
-				),
-				...targets.map((s) => ({
-					courseId: s.courseId,
-					scheduleId: s.scheduleId,
-					date,
-					status,
-					updatedAt: nowIso,
-				})),
-			],
-		}));
-		enqueueDbSave(
-			() =>
-				bulkMarkDayAttendanceApi({
-					semesterId: semId,
-					date,
-					scheduleIds: targets.map((s) => s.scheduleId),
-					status,
-				}),
-			targets.map((s) => attendanceSaveKey(s.scheduleId, date)),
-		);
+		inactiveDayActions.bulkMark(date, slots, status);
 	}
 
 	function handleDayBulkUnmark(date: string, slots: CalendarSlotItem[]) {
@@ -534,24 +383,7 @@
 			onBulkUnmarkDay(date, slots);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId || slots.length === 0) return;
-		const targetIds = new Set(slots.map((s) => s.scheduleId));
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			records: cur.records.filter(
-				(r) => !(r.date === date && targetIds.has(r.scheduleId)),
-			),
-		}));
-		enqueueDbSave(
-			() =>
-				bulkUnmarkDayAttendanceApi({
-					semesterId: semId,
-					date,
-					scheduleIds: slots.map((s) => s.scheduleId),
-				}),
-			slots.map((s) => attendanceSaveKey(s.scheduleId, date)),
-		);
+		inactiveDayActions.bulkUnmark(date, slots);
 	}
 
 	function handleDaySaveNote(date: string, rawNote: string) {
@@ -559,42 +391,7 @@
 			onSaveDayNote(date, rawNote);
 			return;
 		}
-		const semId = selectedSemesterId;
-		if (!semId) return;
-		const trimmed = rawNote.trim();
-		const nowIso = new Date().toISOString();
-		updateInactiveSnapshot(semId, (cur) => ({
-			...cur,
-			dayNotes: [
-				...cur.dayNotes.filter(
-					(n) => !(n.semesterId === semId && n.date === date),
-				),
-				...(trimmed
-					? [
-							{
-								semesterId: semId,
-								date,
-								note: trimmed,
-								updatedAt: nowIso,
-							},
-						]
-					: []),
-			],
-		}));
-		enqueueDbSave(
-			() =>
-				trimmed
-					? saveDayNoteApi({
-							semesterId: semId,
-							date,
-							note: trimmed,
-						})
-					: deleteDayNoteApi({
-							semesterId: semId,
-							date,
-						}),
-			`day-note:${semId}:${date}`,
-		);
+		inactiveDayActions.saveNote(date, rawNote);
 	}
 
 	function openModalForEntry(entry: NoteListItem) {
@@ -1042,13 +839,17 @@
 {/snippet}
 
 {#if activeClassModalEntry}
+	{@const canEditSlot = !selectedSemester?.isShared || canEditCourseShared(selectedSemester, viewSnapshot.rawCourses.find((c) => c.id === activeClassModalEntry.slot.courseId))}
+	{@const lockSlot = isSnapshotSlotLocked(activeClassModalEntry.slot)}
 	<SlotOptionsModal
 		slot={activeClassModalEntry.slot}
+		allowCancel={canEditSlot}
+		attendanceLocked={lockSlot}
 		onClose={() => (activeModal = null)}
 		onMark={handleSlotMark}
 		onUnmark={handleSlotUnmark}
-		onReschedule={handleSlotReschedule}
-		onDeleteComp={handleSlotDeleteComp}
+		onReschedule={canEditSlot ? handleSlotReschedule : undefined}
+		onDeleteComp={canEditSlot ? handleSlotDeleteComp : undefined}
 		onUndoActivity={isViewingActiveSemester ? onUndoActivity : undefined}
 		onSaveNote={(slot, nextNote) => {
 			const trimmed = nextNote.trim();
@@ -1059,10 +860,12 @@
 		}}
 	/>
 {:else if activeDayModalEntry}
+	{@const allowDayCancel = !selectedSemester?.isShared || activeDayModalEntry.slots.some((s) => canEditCourseShared(selectedSemester, viewSnapshot.rawCourses.find((c) => c.id === s.courseId)))}
 	<DayOptionsModal
 		date={activeDayModalEntry.date}
 		slots={activeDayModalEntry.slots}
 		dayNote={activeDayModalEntry.note}
+		allowCancel={allowDayCancel}
 		onClose={() => (activeModal = null)}
 		onBulkMark={handleDayBulkMark}
 		onBulkUnmark={handleDayBulkUnmark}

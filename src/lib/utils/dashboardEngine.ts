@@ -6,6 +6,7 @@ import type {
 	DayNoteDTO,
 	RawCourseDTO,
 	SemesterDTO,
+	SharedCancellationDTO,
 	SlotDisplayStatus,
 	WeekColumnDTO
 } from '$lib/types';
@@ -21,6 +22,7 @@ import {
 	getWeekStartMonday,
 	isWeekendIso
 } from './dates';
+import { resolveEffectiveRecords, visibleCourses } from './sharedSemester';
 
 function compareTimeNullable(a: string | null, b: string | null): number {
 	if (!a && !b) return 0;
@@ -40,6 +42,7 @@ export function resolveDefaultWeekAnchorIso(params: {
 	activeSemester: SemesterDTO | null;
 	rawCourses: readonly RawCourseDTO[];
 	records: readonly AttendanceRecordDTO[];
+	sharedCancellations?: readonly SharedCancellationDTO[];
 	notes?: readonly ClassNoteDTO[];
 	dayNotes?: readonly DayNoteDTO[];
 	todayIso: string;
@@ -48,6 +51,7 @@ export function resolveDefaultWeekAnchorIso(params: {
 		activeSemester,
 		rawCourses,
 		records,
+		sharedCancellations = [],
 		notes = [],
 		dayNotes = [],
 		todayIso
@@ -57,6 +61,12 @@ export function resolveDefaultWeekAnchorIso(params: {
 		return getWeekStartMonday(todayIso);
 	}
 
+	const shownCourses = visibleCourses(rawCourses);
+	const effectiveRecords = resolveEffectiveRecords({
+		rawCourses: shownCourses,
+		records,
+		sharedCancellations
+	});
 	const liveScheduleIds = new Set<string>();
 	let latestDate: string | null = null;
 	const consider = (date: string | null | undefined) => {
@@ -65,7 +75,7 @@ export function resolveDefaultWeekAnchorIso(params: {
 		}
 	};
 
-	for (const course of rawCourses) {
+	for (const course of shownCourses) {
 		for (const sched of course.schedules) {
 			liveScheduleIds.add(sched.id);
 			if (sched.scheduleType === 'AD_HOC') {
@@ -74,7 +84,7 @@ export function resolveDefaultWeekAnchorIso(params: {
 		}
 	}
 
-	for (const rec of records) {
+	for (const rec of effectiveRecords) {
 		if (liveScheduleIds.has(rec.scheduleId)) {
 			consider(rec.date);
 		}
@@ -165,6 +175,7 @@ export function computeDashboardView(params: {
 	activeSemester: SemesterDTO | null;
 	rawCourses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	sharedCancellations?: SharedCancellationDTO[];
 	notes?: ClassNoteDTO[];
 	dayNotes?: DayNoteDTO[];
 	todayIso: string;
@@ -177,6 +188,7 @@ export function computeDashboardView(params: {
 		activeSemester,
 		rawCourses,
 		records,
+		sharedCancellations = [],
 		notes = [],
 		dayNotes = [],
 		todayIso,
@@ -184,6 +196,7 @@ export function computeDashboardView(params: {
 		excludeWeekends,
 		cutoffDate = null
 	} = params;
+	const shownRawCourses = visibleCourses(rawCourses);
 	const weekMondayIso = getWeekStartMonday(weekAnchorIso);
 	const allDays = getWeekDays(weekMondayIso);
 	const dayNotesByDate: Record<string, string> = {};
@@ -192,7 +205,7 @@ export function computeDashboardView(params: {
 		dayNotesByDate[entry.date] = entry.note;
 	}
 
-	if (!activeSemester || rawCourses.length === 0) {
+	if (!activeSemester || shownRawCourses.length === 0) {
 		const weekColumns: WeekColumnDTO[] = allDays
 			.filter(
 				({ day, date }) =>
@@ -210,7 +223,7 @@ export function computeDashboardView(params: {
 
 		return {
 			weekMondayIso,
-			courses: rawCourses.map((c) => ({
+			courses: shownRawCourses.map((c) => ({
 				...c,
 				stats: computeCourseStats(
 					{ attended: 0, absent: 0, od: 0, cancelled: 0 },
@@ -232,16 +245,23 @@ export function computeDashboardView(params: {
 	}
 
 	const scheduleById = new Map<string, RawCourseDTO['schedules'][number]>();
-	for (const course of rawCourses) {
+	for (const course of shownRawCourses) {
 		for (const sched of course.schedules) {
 			scheduleById.set(sched.id, sched);
 		}
 	}
 
+	const effectiveRecords = resolveEffectiveRecords({
+		rawCourses: shownRawCourses,
+		records,
+		sharedCancellations,
+		semester: activeSemester
+	});
+
 	const recordsByCourse = new Map<string, AttendanceRecordDTO[]>();
 	const recordLookup = new Map<string, AttendanceRecordDTO>();
 
-	for (const rec of records) {
+	for (const rec of effectiveRecords) {
 		const sched = scheduleById.get(rec.scheduleId);
 		if (!sched) continue;
 		if (!cutoffDate || rec.date <= cutoffDate) {
@@ -261,7 +281,7 @@ export function computeDashboardView(params: {
 	let globalPresent = 0;
 	let globalConducted = 0;
 
-	const courses: CourseDTO[] = rawCourses.map((course) => {
+	const courses: CourseDTO[] = shownRawCourses.map((course) => {
 		const courseRecords = recordsByCourse.get(course.id) ?? [];
 
 		let attended = 0;

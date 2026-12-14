@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type {
 	AttendanceRecordDTO,
 	ClassNoteDTO,
@@ -6,177 +6,25 @@ import type {
 	DayNoteDTO,
 	RawCourseDTO,
 	ScheduleSlotDTO,
-	SemesterDTO
+	SemesterDTO,
+	SharedCancellationDTO
 } from '$lib/types';
 import type { AttendanceStatus } from '$lib/utils/calculations';
 import { resolveDefaultWeekAnchorIso } from '$lib/utils/dashboardEngine';
 import { getTodayIso, getWeekStartMonday, isValidIsoDate } from '$lib/utils/dates';
 import { isValidUuid } from '$lib/utils/ids';
+import { projectCourseOverrides } from '$lib/utils/sharedSemester';
+import { hasSemesterAccessSql } from './writes/ownership';
 import { SemesterWrites } from './writes/semester';
 import { executeCte } from './writes/shared';
 import { getDb } from './db';
-import { attendanceRecords, classNotes, classSchedules, courses, dayNotes, semesters } from './db/schema';
 import { maybePurgeExpiredSoftDeletes } from './maintenance';
 
 export { isValidUuid } from '$lib/utils/ids';
 
-export async function getOwnedSemester(userId: string, semesterId: string) {
-	const db = getDb();
-	const rows = await db
-		.select()
-		.from(semesters)
-		.where(and(eq(semesters.id, semesterId), eq(semesters.userId, userId), isNull(semesters.deletedAt)))
-		.limit(1);
-	return rows[0] ?? null;
-}
-
-export async function getOwnedCourse(userId: string, courseId: string) {
-	const db = getDb();
-	const rows = await db
-		.select({
-			course: courses,
-			semester: semesters
-		})
-		.from(courses)
-		.innerJoin(semesters, eq(courses.semesterId, semesters.id))
-		.where(
-			and(
-				eq(courses.id, courseId),
-				eq(semesters.userId, userId),
-				isNull(courses.deletedAt),
-				isNull(semesters.deletedAt)
-			)
-		)
-		.limit(1);
-	return rows[0] ?? null;
-}
-
-export async function getOwnedSchedule(userId: string, scheduleId: string) {
-	const db = getDb();
-	const rows = await db
-		.select({
-			schedule: classSchedules,
-			course: courses,
-			semester: semesters
-		})
-		.from(classSchedules)
-		.innerJoin(courses, eq(classSchedules.courseId, courses.id))
-		.innerJoin(semesters, eq(courses.semesterId, semesters.id))
-		.where(
-			and(
-				eq(classSchedules.id, scheduleId),
-				eq(semesters.userId, userId),
-				isNull(classSchedules.deletedAt),
-				isNull(courses.deletedAt),
-				isNull(semesters.deletedAt)
-			)
-		)
-		.limit(1);
-	return rows[0] ?? null;
-}
-
-export async function getSemesterRawState(
-	semesterId: string
-): Promise<{
-	rawCourses: RawCourseDTO[];
-	records: AttendanceRecordDTO[];
-	notes: ClassNoteDTO[];
-	dayNotes: DayNoteDTO[];
-}> {
-	const db = getDb();
-
-	const [courseRows, dayNoteRows] = await Promise.all([
-		db
-			.select()
-			.from(courses)
-			.where(and(eq(courses.semesterId, semesterId), isNull(courses.deletedAt)))
-			.orderBy(asc(courses.createdAt), asc(courses.name)),
-		db
-			.select()
-			.from(dayNotes)
-			.where(and(eq(dayNotes.semesterId, semesterId), isNull(dayNotes.deletedAt)))
-			.orderBy(asc(dayNotes.date), asc(dayNotes.createdAt))
-	]);
-
-	const dayNoteDTOs: DayNoteDTO[] = dayNoteRows.map((n) => ({
-		semesterId: n.semesterId,
-		date: n.date,
-		note: n.note,
-		updatedAt: n.updatedAt.toISOString()
-	}));
-
-	if (courseRows.length === 0) {
-		return { rawCourses: [], records: [], notes: [], dayNotes: dayNoteDTOs };
-	}
-
-	const courseIds = courseRows.map((c) => c.id);
-
-	const [scheduleRows, recordRows, noteRows] = await Promise.all([
-		db
-			.select()
-			.from(classSchedules)
-			.where(and(inArray(classSchedules.courseId, courseIds), isNull(classSchedules.deletedAt)))
-			.orderBy(asc(classSchedules.startTime), asc(classSchedules.id)),
-		db
-			.select()
-			.from(attendanceRecords)
-			.where(and(inArray(attendanceRecords.courseId, courseIds), isNull(attendanceRecords.deletedAt)))
-			.orderBy(asc(attendanceRecords.date), asc(attendanceRecords.createdAt)),
-		db
-			.select()
-			.from(classNotes)
-			.where(and(inArray(classNotes.courseId, courseIds), isNull(classNotes.deletedAt)))
-			.orderBy(asc(classNotes.date), asc(classNotes.createdAt))
-	]);
-
-	const schedulesByCourse = new Map<string, typeof scheduleRows>();
-	for (const s of scheduleRows) {
-		const list = schedulesByCourse.get(s.courseId) ?? [];
-		list.push(s);
-		schedulesByCourse.set(s.courseId, list);
-	}
-
-	const rawCourses: RawCourseDTO[] = courseRows.map((c) => ({
-		id: c.id,
-		semesterId: c.semesterId,
-		name: c.name,
-		color: c.color,
-		iconSvg: c.iconSvg ?? 'book-open',
-		threshold: Number(c.threshold ?? 75),
-		odIsPresent: c.odIsPresent,
-		schedules: (schedulesByCourse.get(c.id) ?? []).map((s) => ({
-			id: s.id,
-			courseId: s.courseId,
-			scheduleType: s.scheduleType,
-			day: s.day,
-			specificDate: s.specificDate,
-			startTime: s.startTime,
-			endTime: s.endTime
-		}))
-	}));
-
-	const records: AttendanceRecordDTO[] = recordRows.map((r) => ({
-		courseId: r.courseId,
-		scheduleId: r.scheduleId,
-		date: r.date,
-		status: r.status as AttendanceStatus,
-		updatedAt: r.updatedAt.toISOString()
-	}));
-
-	const notes: ClassNoteDTO[] = noteRows.map((n) => ({
-		courseId: n.courseId,
-		scheduleId: n.scheduleId,
-		date: n.date,
-		note: n.note,
-		updatedAt: n.updatedAt.toISOString()
-	}));
-
-	return { rawCourses, records, notes, dayNotes: dayNoteDTOs };
-}
-
 /**
- * Fetches an owned Semester's Courses, Schedules, Attendance, and Class/Day Notes
- * in one DB round trip for fast Semester switching via `/api/dashboard`.
+ * Fetches an accessible Semester's Courses, Schedules, Attendance, Shared Cancellations,
+ * and Class/Day Notes in one DB round trip for both SSR load and `/api/dashboard` switching.
  */
 export async function getOwnedSemesterRawState(
 	userId: string,
@@ -184,13 +32,26 @@ export async function getOwnedSemesterRawState(
 ): Promise<{
 	rawCourses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	sharedCancellations: SharedCancellationDTO[];
 	notes: ClassNoteDTO[];
 	dayNotes: DayNoteDTO[];
+	syncVersion?: number;
+	semester?: Partial<SemesterDTO>;
 } | null> {
 	if (!isValidUuid(semesterId)) return null;
 	const db = getDb();
 	const [row] = await executeCte<{
 		found: boolean;
+		name?: string;
+		start_date?: string;
+		end_date?: string;
+		share_code?: string | null;
+		sync_version?: number;
+		member_count?: number;
+		is_shared: boolean;
+		is_owner: boolean;
+		is_admin: boolean;
+		allowed_course_ids: string[];
 		courses: {
 			id: string;
 			semester_id: string;
@@ -199,6 +60,12 @@ export async function getOwnedSemesterRawState(
 			icon_svg: string | null;
 			threshold: string | number | null;
 			od_is_present: boolean;
+			hidden: boolean | null;
+			custom_name: string | null;
+			custom_color: string | null;
+			custom_icon_svg: string | null;
+			custom_threshold: string | number | null;
+			custom_od_is_present: boolean | null;
 		}[];
 		schedules: {
 			id: string;
@@ -214,6 +81,13 @@ export async function getOwnedSemesterRawState(
 			schedule_id: string;
 			date: string;
 			status: AttendanceStatus;
+			cleared_override: boolean;
+			updated_at: string;
+		}[];
+		shared_cancellations: {
+			course_id: string;
+			schedule_id: string;
+			date: string;
 			updated_at: string;
 		}[];
 		notes: {
@@ -233,18 +107,48 @@ export async function getOwnedSemesterRawState(
 		db,
 		sql`
 			WITH sem AS (
-				SELECT id
+				SELECT id, user_id, name, start_date, end_date, is_shared, share_code, sync_version
 				FROM semesters
 				WHERE id = ${semesterId}::uuid
-					AND user_id = ${userId}::uuid
+					AND ${hasSemesterAccessSql(sql`semesters.user_id`, sql`semesters.id`, userId)}
 					AND deleted_at IS NULL
 				LIMIT 1
 			),
+			mem AS (
+				SELECT role
+				FROM semester_members
+				WHERE semester_id = ${semesterId}::uuid
+					AND user_id = ${userId}::uuid
+				LIMIT 1
+			),
+			admin_courses AS (
+				SELECT course_id
+				FROM semester_admin_courses
+				WHERE semester_id = ${semesterId}::uuid
+					AND user_id = ${userId}::uuid
+			),
 			c AS (
-				SELECT id, semester_id, name, color, icon_svg, threshold, od_is_present, created_at
+				SELECT
+					courses.id,
+					courses.semester_id,
+					courses.name,
+					courses.color,
+					courses.icon_svg,
+					courses.threshold,
+					courses.od_is_present,
+					courses.created_at,
+					ucp.hidden,
+					ucp.custom_name,
+					ucp.custom_color,
+					ucp.custom_icon_svg,
+					ucp.custom_threshold,
+					ucp.custom_od_is_present
 				FROM courses
-				WHERE semester_id IN (SELECT id FROM sem) AND deleted_at IS NULL
-				ORDER BY created_at ASC, name ASC
+				LEFT JOIN user_course_preferences ucp
+					ON ucp.course_id = courses.id
+					AND ucp.user_id = ${userId}::uuid
+				WHERE courses.semester_id IN (SELECT id FROM sem) AND courses.deleted_at IS NULL
+				ORDER BY courses.created_at ASC, courses.name ASC
 			),
 			s AS (
 				SELECT id, course_id, schedule_type, day, specific_date, start_time, end_time
@@ -253,28 +157,53 @@ export async function getOwnedSemesterRawState(
 				ORDER BY start_time ASC, id ASC
 			),
 			r AS (
-				SELECT course_id, schedule_id, date, status, updated_at, created_at
+				SELECT course_id, schedule_id, date, status, cleared_override, updated_at, created_at
 				FROM attendance_records
-				WHERE course_id IN (SELECT id FROM c) AND deleted_at IS NULL
+				WHERE user_id = ${userId}::uuid
+					AND course_id IN (SELECT id FROM c)
+					AND deleted_at IS NULL
+				ORDER BY date ASC, created_at ASC
+			),
+			sc AS (
+				SELECT course_id, schedule_id, date, updated_at, created_at
+				FROM shared_cancellations
+				WHERE semester_id IN (SELECT id FROM sem WHERE is_shared = true)
+					AND course_id IN (SELECT id FROM c)
+					AND deleted_at IS NULL
 				ORDER BY date ASC, created_at ASC
 			),
 			n AS (
 				SELECT course_id, schedule_id, date, note, updated_at, created_at
 				FROM class_notes
-				WHERE course_id IN (SELECT id FROM c) AND deleted_at IS NULL
+				WHERE user_id = ${userId}::uuid
+					AND course_id IN (SELECT id FROM c)
+					AND deleted_at IS NULL
 				ORDER BY date ASC, created_at ASC
 			),
 			dn AS (
 				SELECT semester_id, date, note, updated_at, created_at
 				FROM day_notes
-				WHERE semester_id IN (SELECT id FROM sem) AND deleted_at IS NULL
+				WHERE user_id = ${userId}::uuid
+					AND semester_id IN (SELECT id FROM sem)
+					AND deleted_at IS NULL
 				ORDER BY date ASC, created_at ASC
 			)
 			SELECT
 				EXISTS(SELECT 1 FROM sem) AS found,
+				(SELECT name FROM sem) AS name,
+				(SELECT start_date FROM sem) AS start_date,
+				(SELECT end_date FROM sem) AS end_date,
+				(SELECT share_code FROM sem) AS share_code,
+				(SELECT sync_version FROM sem) AS sync_version,
+				COALESCE((SELECT 1 + count(*)::int FROM semester_members WHERE semester_id IN (SELECT id FROM sem)), 1) AS member_count,
+				COALESCE((SELECT is_shared FROM sem), false) AS is_shared,
+				COALESCE((SELECT user_id = ${userId}::uuid FROM sem), false) AS is_owner,
+				COALESCE((SELECT role = 'ADMIN' FROM mem), false) AS is_admin,
+				COALESCE((SELECT json_agg(course_id) FROM admin_courses), '[]'::json) AS allowed_course_ids,
 				COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c.created_at ASC, c.name ASC) FROM c), '[]'::json) AS courses,
 				COALESCE((SELECT json_agg(row_to_json(s) ORDER BY s.start_time ASC, s.id ASC) FROM s), '[]'::json) AS schedules,
 				COALESCE((SELECT json_agg(row_to_json(r) ORDER BY r.date ASC, r.created_at ASC) FROM r), '[]'::json) AS records,
+				COALESCE((SELECT json_agg(row_to_json(sc) ORDER BY sc.date ASC, sc.created_at ASC) FROM sc), '[]'::json) AS shared_cancellations,
 				COALESCE((SELECT json_agg(row_to_json(n) ORDER BY n.date ASC, n.created_at ASC) FROM n), '[]'::json) AS notes,
 				COALESCE((SELECT json_agg(row_to_json(dn) ORDER BY dn.date ASC, dn.created_at ASC) FROM dn), '[]'::json) AS day_notes
 		`
@@ -282,6 +211,7 @@ export async function getOwnedSemesterRawState(
 
 	if (!row?.found) return null;
 
+	const allowedSet = new Set(row.allowed_course_ids ?? []);
 	const schedulesByCourse = new Map<string, ScheduleSlotDTO[]>();
 	for (const s of row.schedules ?? []) {
 		const list = schedulesByCourse.get(s.course_id) ?? [];
@@ -297,23 +227,65 @@ export async function getOwnedSemesterRawState(
 		schedulesByCourse.set(s.course_id, list);
 	}
 
-	const rawCourses: RawCourseDTO[] = (row.courses ?? []).map((c) => ({
-		id: c.id,
-		semesterId: c.semester_id,
-		name: c.name,
-		color: c.color,
-		iconSvg: c.icon_svg ?? 'book-open',
-		threshold: Number(c.threshold ?? 75),
-		odIsPresent: c.od_is_present,
-		schedules: schedulesByCourse.get(c.id) ?? []
-	}));
+	const rawCourses: RawCourseDTO[] = (row.courses ?? []).map((c) => {
+		const projected = projectCourseOverrides(
+			{
+				name: c.name,
+				color: c.color,
+				iconSvg: c.icon_svg,
+				threshold: c.threshold,
+				odIsPresent: c.od_is_present
+			},
+			{
+				hidden: c.hidden,
+				customName: c.custom_name,
+				customColor: c.custom_color,
+				customIconSvg: c.custom_icon_svg,
+				customThreshold: c.custom_threshold,
+				customOdIsPresent: c.custom_od_is_present
+			}
+		);
+		const canEditShared = Boolean(
+			row.is_owner || (row.is_shared && row.is_admin && allowedSet.has(c.id))
+		);
+		return {
+			id: c.id,
+			semesterId: c.semester_id,
+			name: projected.name,
+			color: projected.color,
+			iconSvg: projected.iconSvg,
+			threshold: projected.threshold,
+			odIsPresent: projected.odIsPresent,
+			hidden: projected.hidden,
+			canEditShared,
+			isCustomized: projected.isCustomized,
+			...(row.is_shared
+				? {
+						sharedName: projected.sharedName,
+						sharedColor: projected.sharedColor,
+						sharedIconSvg: projected.sharedIconSvg,
+						sharedThreshold: projected.sharedThreshold,
+						sharedOdIsPresent: projected.sharedOdIsPresent
+					}
+				: {}),
+			schedules: schedulesByCourse.get(c.id) ?? []
+		};
+	});
 
 	const records: AttendanceRecordDTO[] = (row.records ?? []).map((r) => ({
 		courseId: r.course_id,
 		scheduleId: r.schedule_id,
 		date: r.date,
 		status: r.status,
+		...(r.cleared_override ? { clearedOverride: true } : {}),
 		updatedAt: new Date(r.updated_at).toISOString()
+	}));
+
+	const sharedCancelList: SharedCancellationDTO[] = (row.shared_cancellations ?? []).map((sc) => ({
+		courseId: sc.course_id,
+		scheduleId: sc.schedule_id,
+		date: sc.date,
+		updatedAt: new Date(sc.updated_at).toISOString()
 	}));
 
 	const notes: ClassNoteDTO[] = (row.notes ?? []).map((n) => ({
@@ -331,7 +303,34 @@ export async function getOwnedSemesterRawState(
 		updatedAt: new Date(n.updated_at).toISOString()
 	}));
 
-	return { rawCourses, records, notes, dayNotes: dayNotesList };
+	return {
+		rawCourses,
+		records,
+		sharedCancellations: sharedCancelList,
+		notes,
+		dayNotes: dayNotesList,
+		...(typeof row.sync_version === 'number' ? { syncVersion: row.sync_version } : {}),
+		...(row.name !== undefined
+			? {
+					semester: {
+						name: row.name,
+						startDate: row.start_date,
+						endDate: row.end_date,
+						isShared: Boolean(row.is_shared),
+						isOwner: Boolean(row.is_owner),
+						isAdmin: Boolean(row.is_admin),
+						shareCode: row.share_code ?? null,
+						...(typeof row.member_count === 'number'
+							? { memberCount: row.member_count }
+							: {}),
+						allowedCourseIds: row.is_admin ? [...allowedSet] : undefined,
+						...(typeof row.sync_version === 'number'
+							? { syncVersion: row.sync_version }
+							: {})
+					}
+				}
+			: {})
+	};
 }
 
 export async function getDashboardData(
@@ -340,19 +339,29 @@ export async function getDashboardData(
 	requestedTodayIso?: string | null
 ): Promise<DashboardPayload> {
 	void maybePurgeExpiredSoftDeletes(user.id).catch(() => {});
-	const db = getDb();
 	const todayIso =
 		requestedTodayIso && isValidIsoDate(requestedTodayIso) ? requestedTodayIso : getTodayIso();
 
 	const { activeSemesterId, semesters: semesterDTOs } = await SemesterWrites.ensureActive(
 		user.id,
-		db
+		getDb()
 	);
 	const activeRow = semesterDTOs.find((s) => s.id === activeSemesterId) ?? null;
 
-	const { rawCourses, records, notes, dayNotes: dayNoteList } = activeRow
-		? await getSemesterRawState(activeRow.id)
-		: { rawCourses: [], records: [], notes: [], dayNotes: [] };
+	const rawState = activeRow ? await getOwnedSemesterRawState(user.id, activeRow.id) : null;
+	const {
+		rawCourses,
+		records,
+		sharedCancellations: sharedCancelList,
+		notes,
+		dayNotes: dayNoteList
+	} = rawState ?? {
+		rawCourses: [],
+		records: [],
+		sharedCancellations: [],
+		notes: [],
+		dayNotes: []
+	};
 
 	const weekMondayIso =
 		requestedWeekIso && isValidIsoDate(requestedWeekIso)
@@ -361,6 +370,7 @@ export async function getDashboardData(
 					activeSemester: activeRow,
 					rawCourses,
 					records,
+					sharedCancellations: sharedCancelList,
 					notes,
 					dayNotes: dayNoteList,
 					todayIso
@@ -373,6 +383,9 @@ export async function getDashboardData(
 		activeSemesterId: activeRow?.id ?? null,
 		rawCourses,
 		records,
+		...(sharedCancelList.length > 0 || activeRow?.isShared
+			? { sharedCancellations: sharedCancelList }
+			: {}),
 		notes,
 		dayNotes: dayNoteList
 	};

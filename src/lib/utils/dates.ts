@@ -37,6 +37,21 @@ const MONTH_SHORT_LABELS = [
 	'Dec'
 ] as const;
 
+export const MONTH_FULL_LABELS = [
+	'January',
+	'February',
+	'March',
+	'April',
+	'May',
+	'June',
+	'July',
+	'August',
+	'September',
+	'October',
+	'November',
+	'December'
+] as const;
+
 /**
  * Parses YYYY-MM-DD strictly in UTC midnight so date arithmetic never shifts across timezones.
  */
@@ -127,6 +142,58 @@ export function formatDateDDMM(isoDate: string): string {
  */
 export function formatShortDate(isoDate: string): string {
 	return formatDateDDMMYYYY(isoDate);
+}
+
+/**
+ * Parses a user-entered "DD-MM-YYYY" (also accepting "/" or "." separators or 8 digits)
+ * into a calendar-valid "YYYY-MM-DD" string within `[1970, 2100]`, or returns null.
+ */
+export function parseDateDDMMYYYY(input: string): string | null {
+	const trimmed = input.trim();
+	let dayStr: string;
+	let monthStr: string;
+	let yearStr: string;
+
+	const sepMatch = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(trimmed);
+	if (sepMatch) {
+		[, dayStr, monthStr, yearStr] = sepMatch;
+	} else {
+		const compactMatch = /^(\d{2})(\d{2})(\d{4})$/.exec(trimmed);
+		if (!compactMatch) return null;
+		[, dayStr, monthStr, yearStr] = compactMatch;
+	}
+
+	const yearNum = Number(yearStr);
+	if (yearNum < 1970 || yearNum > 2100) return null;
+
+	const iso = `${yearStr}-${monthStr.padStart(2, '0')}-${dayStr.padStart(2, '0')}`;
+	return isValidIsoDate(iso) ? iso : null;
+}
+
+export interface CalendarGridCell {
+	iso: string;
+	day: number;
+	inCurrentMonth: boolean;
+}
+
+/**
+ * Builds a Monday-first 6-week (42-cell) calendar grid for `(year, monthIndex0)` in UTC.
+ */
+export function getCalendarMonthGrid(year: number, monthIndex0: number): CalendarGridCell[] {
+	const firstOfMonth = new Date(Date.UTC(year, monthIndex0, 1));
+	const utcDay = firstOfMonth.getUTCDay(); // 0=Sun..6=Sat
+	const offsetToMonday = utcDay === 0 ? -6 : 1 - utcDay;
+	const gridStart = new Date(Date.UTC(year, monthIndex0, 1 + offsetToMonday));
+
+	return Array.from({ length: 42 }, (_, idx) => {
+		const cellDate = new Date(gridStart.getTime());
+		cellDate.setUTCDate(gridStart.getUTCDate() + idx);
+		return {
+			iso: formatIsoDateUTC(cellDate),
+			day: cellDate.getUTCDate(),
+			inCurrentMonth: cellDate.getUTCMonth() === monthIndex0 && cellDate.getUTCFullYear() === year
+		};
+	});
 }
 
 /**

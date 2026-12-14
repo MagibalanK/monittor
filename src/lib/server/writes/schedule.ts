@@ -6,7 +6,8 @@ import { isValidIsoDate } from '$lib/utils/dates';
 import { isValidUuid } from '$lib/utils/ids';
 import { logActivityCte, validateActivityId } from './activity';
 import { forbidden, invalid, notFound } from './errors';
-import { assertFoundOwner, executeCte, executorFor, type Executor, type WriteContext } from './shared';
+import { canEditCourseSql, isSemesterMemberSql } from './ownership';
+import { assertFoundAccess, executeCte, executorFor, type Executor, type WriteContext } from './shared';
 
 export interface AdHocInput {
 	id?: unknown;
@@ -66,6 +67,7 @@ export const ScheduleWrites = {
 
 		const [row] = await executeCte<{
 			owner_id: string | null;
+			can_edit: boolean | null;
 			start_date: string | null;
 			end_date: string | null;
 			schedule: {
@@ -81,7 +83,8 @@ export const ScheduleWrites = {
 			executor,
 			sql`
 				WITH target AS (
-					SELECT c.id AS course_id, s.user_id AS owner_id, s.start_date, s.end_date
+					SELECT c.id AS course_id, s.id AS semester_id, s.user_id AS owner_id, s.start_date, s.end_date,
+						${canEditCourseSql(sql`s.user_id`, sql`s.is_shared`, sql`s.id`, sql`c.id`, ctx.userId)} AS can_edit
 					FROM courses c
 					INNER JOIN semesters s ON c.semester_id = s.id
 					WHERE c.id = ${input.courseId}::uuid
@@ -91,7 +94,7 @@ export const ScheduleWrites = {
 				),
 				authorized AS (
 					SELECT course_id FROM target
-					WHERE owner_id = ${ctx.userId}::uuid
+					WHERE (owner_id = ${ctx.userId}::uuid OR can_edit)
 						AND ${specificDate}::date >= start_date
 						AND ${specificDate}::date <= end_date
 				),
@@ -111,13 +114,14 @@ export const ScheduleWrites = {
 				logged AS (${logActivityCte(ctx, 'authorized')})
 				SELECT
 					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT can_edit FROM target) AS can_edit,
 					(SELECT start_date FROM target) AS start_date,
 					(SELECT end_date FROM target) AS end_date,
 					(SELECT row_to_json(ins_schedule.*) FROM ins_schedule) AS schedule
 			`
 		);
 
-		assertFoundOwner(row?.owner_id, ctx.userId, 'Course');
+		assertFoundAccess(row?.owner_id, Boolean(row?.can_edit), 'Course');
 		if (specificDate < row!.start_date! || specificDate > row!.end_date!) {
 			throw invalid('specificDate must be inside its Semester.');
 		}
@@ -145,12 +149,14 @@ export const ScheduleWrites = {
 
 		const [row] = await executeCte<{
 			owner_id: string | null;
+			can_edit: boolean | null;
 			schedule_type: string | null;
 		}>(
 			executor,
 			sql`
 				WITH target AS (
-					SELECT cs.id AS schedule_id, cs.schedule_type::text AS schedule_type, s.user_id AS owner_id
+					SELECT cs.id AS schedule_id, cs.schedule_type::text AS schedule_type, s.user_id AS owner_id,
+						${canEditCourseSql(sql`s.user_id`, sql`s.is_shared`, sql`s.id`, sql`c.id`, ctx.userId)} AS can_edit
 					FROM class_schedules cs
 					INNER JOIN courses c ON cs.course_id = c.id
 					INNER JOIN semesters s ON c.semester_id = s.id
@@ -162,7 +168,7 @@ export const ScheduleWrites = {
 				),
 				authorized AS (
 					SELECT schedule_id FROM target
-					WHERE owner_id = ${ctx.userId}::uuid
+					WHERE (owner_id = ${ctx.userId}::uuid OR can_edit)
 						AND schedule_type = 'AD_HOC'
 				),
 				del_schedule AS (
@@ -175,11 +181,12 @@ export const ScheduleWrites = {
 				logged AS (${logActivityCte(ctx, 'authorized')})
 				SELECT
 					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT can_edit FROM target) AS can_edit,
 					(SELECT schedule_type FROM target) AS schedule_type
 			`
 		);
 
-		assertFoundOwner(row?.owner_id, ctx.userId, 'Schedule slot');
+		assertFoundAccess(row?.owner_id, Boolean(row?.can_edit), 'Schedule slot');
 		if (row?.schedule_type !== 'AD_HOC') {
 			throw invalid('Only AD_HOC compensation slots can be deleted directly here.');
 		}
@@ -305,7 +312,31 @@ export const ScheduleWrites = {
 				.from(classSchedules)
 				.innerJoin(courses, eq(classSchedules.courseId, courses.id))
 				.innerJoin(semesters, eq(courses.semesterId, semesters.id))
-				.where(and(inArray(classSchedules.id, ids), ne(semesters.userId, userId)))
+				.where(
+					and(
+						inArray(classSchedules.id, ids),
+						ne(semesters.userId, userId),
+						sql`NOT (${isSemesterMemberSql(semesters.id, userId)})`
+					)
+				)
+		)[0];
+		if (foreign) throw forbidden(`Cannot write foreign Schedule: ${foreign.id}`);
+	},
+
+	async rejectForeignEditIds(executor: Executor, userId: string, ids: string[]): Promise<void> {
+		if (ids.length === 0) return;
+		const foreign = (
+			await executor
+				.select({ id: classSchedules.id })
+				.from(classSchedules)
+				.innerJoin(courses, eq(classSchedules.courseId, courses.id))
+				.innerJoin(semesters, eq(courses.semesterId, semesters.id))
+				.where(
+					and(
+						inArray(classSchedules.id, ids),
+						sql`NOT ${canEditCourseSql(semesters.userId, semesters.isShared, semesters.id, courses.id, userId)}`
+					)
+				)
 		)[0];
 		if (foreign) throw forbidden(`Cannot write foreign Schedule: ${foreign.id}`);
 	}

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { getDb } from '$lib/server/db';
 import {
 	attendanceRecords,
@@ -7,44 +7,22 @@ import {
 	courses,
 	dayNotes,
 	semesters,
+	sharedCancellations,
 	users
 } from '$lib/server/db/schema';
 import { AttendanceWrites } from '$lib/server/writes/attendance';
 import { CourseWrites } from '$lib/server/writes/course';
 import { DayNoteWrites } from '$lib/server/writes/dayNote';
 import { NoteWrites } from '$lib/server/writes/note';
+import { isSemesterMemberSql } from '$lib/server/writes/ownership';
 import { ScheduleWrites } from '$lib/server/writes/schedule';
 import { SemesterWrites } from '$lib/server/writes/semester';
 import type { Executor } from '$lib/server/writes/shared';
-import type {
-	AttendanceRecordDTO,
-	ClassNoteDTO,
-	DayNoteDTO,
-	RawCourseDTO,
-	ScheduleSlotDTO,
-	SemesterDTO
-} from '$lib/types';
-import type { ActivitiesState } from './index';
+import type { ActivitiesPlan, ActivitiesState } from './index';
+import { diffActivitiesStates } from './index';
 
-export interface ActivitiesPlan {
-	semesters: { upserts: SemesterDTO[]; softDeletes: string[] };
-	courses: { upserts: RawCourseDTO[]; softDeletes: string[] };
-	schedules: { upserts: ScheduleSlotDTO[]; softDeletes: string[] };
-	records: {
-		upserts: AttendanceRecordDTO[];
-		softDeletes: { scheduleId: string; date: string }[];
-	};
-	notes?: {
-		upserts: ClassNoteDTO[];
-		softDeletes: { scheduleId: string; date: string }[];
-	};
-	dayNotes?: {
-		upserts: DayNoteDTO[];
-		softDeletes: { semesterId: string; date: string }[];
-	};
-	/** Undefined means the active Semester must not be written. */
-	activeSemesterId: string | null | undefined;
-}
+export type { ActivitiesPlan };
+export { diffActivitiesStates as diffStates };
 
 export interface ServerActivitiesOptions {
 	userId: string;
@@ -65,121 +43,13 @@ function copyState(state: ActivitiesState): ActivitiesState {
 		activeSemesterId: state.activeSemesterId,
 		courses: state.courses.map((c) => ({ ...c, schedules: c.schedules.map((s) => ({ ...s })) })),
 		records: state.records.map((r) => ({ ...r })),
+		...(state.sharedCancellations !== undefined
+			? { sharedCancellations: state.sharedCancellations.map((sc) => ({ ...sc })) }
+			: {}),
 		...(state.notes !== undefined ? { notes: state.notes.map((n) => ({ ...n })) } : {}),
 		...(state.dayNotes !== undefined
 			? { dayNotes: state.dayNotes.map((n) => ({ ...n })) }
 			: {})
-	};
-}
-
-function allSchedules(state: ActivitiesState): ScheduleSlotDTO[] {
-	return state.courses.flatMap((c) => c.schedules);
-}
-
-function datedEntryKey(entry: { scheduleId: string; date: string }): string {
-	return `${entry.scheduleId}|${entry.date}`;
-}
-
-function dayNoteKey(entry: { semesterId: string; date: string }): string {
-	return `${entry.semesterId}|${entry.date}`;
-}
-
-export function diffStates(before: ActivitiesState, after: ActivitiesState): ActivitiesPlan {
-	const beforeSemesters = new Map(before.semesters.map((s) => [s.id, s]));
-	const beforeCourses = new Map(before.courses.map((c) => [c.id, c]));
-	const beforeSchedules = new Map(allSchedules(before).map((s) => [s.id, s]));
-	const beforeRecords = new Map(before.records.map((r) => [datedEntryKey(r), r]));
-	const beforeNoteList = before.notes ?? [];
-	const afterNoteList = after.notes ?? [];
-	const beforeNotes = new Map(beforeNoteList.map((n) => [datedEntryKey(n), n]));
-	const beforeDayNoteList = before.dayNotes ?? [];
-	const afterDayNoteList = after.dayNotes ?? [];
-	const beforeDayNotes = new Map(beforeDayNoteList.map((n) => [dayNoteKey(n), n]));
-
-	return {
-		semesters: {
-			upserts: after.semesters.filter((s) => {
-				const old = beforeSemesters.get(s.id);
-				return (
-					!old ||
-					old.name !== s.name ||
-					old.startDate !== s.startDate ||
-					old.endDate !== s.endDate
-				);
-			}),
-			softDeletes: before.semesters.filter((s) => !after.semesters.some((n) => n.id === s.id)).map((s) => s.id)
-		},
-		courses: {
-			upserts: after.courses.filter((c) => {
-				const old = beforeCourses.get(c.id);
-				return (
-					!old ||
-					old.semesterId !== c.semesterId ||
-					old.name !== c.name ||
-					old.color !== c.color ||
-					old.iconSvg !== c.iconSvg ||
-					Number(old.threshold) !== Number(c.threshold) ||
-					old.odIsPresent !== c.odIsPresent
-				);
-			}),
-			softDeletes: before.courses.filter((c) => !after.courses.some((n) => n.id === c.id)).map((c) => c.id)
-		},
-		schedules: {
-			upserts: allSchedules(after).filter((s) => {
-				const old = beforeSchedules.get(s.id);
-				return (
-					!old ||
-					old.courseId !== s.courseId ||
-					old.scheduleType !== s.scheduleType ||
-					old.day !== s.day ||
-					old.specificDate !== s.specificDate ||
-					old.startTime !== s.startTime ||
-					old.endTime !== s.endTime
-				);
-			}),
-			softDeletes: allSchedules(before)
-				.filter((s) => !allSchedules(after).some((n) => n.id === s.id))
-				.map((s) => s.id)
-		},
-		records: {
-			upserts: after.records.filter((r) => {
-				const old = beforeRecords.get(datedEntryKey(r));
-				return (
-					!old ||
-					old.courseId !== r.courseId ||
-					old.status !== r.status ||
-					old.updatedAt !== r.updatedAt
-				);
-			}),
-			softDeletes: before.records
-				.filter((r) => !after.records.some((n) => datedEntryKey(n) === datedEntryKey(r)))
-				.map((r) => ({ scheduleId: r.scheduleId, date: r.date }))
-		},
-		notes: {
-			upserts: afterNoteList.filter((n) => {
-				const old = beforeNotes.get(datedEntryKey(n));
-				return (
-					!old ||
-					old.courseId !== n.courseId ||
-					old.note !== n.note ||
-					old.updatedAt !== n.updatedAt
-				);
-			}),
-			softDeletes: beforeNoteList
-				.filter((n) => !afterNoteList.some((next) => datedEntryKey(next) === datedEntryKey(n)))
-				.map((n) => ({ scheduleId: n.scheduleId, date: n.date }))
-		},
-		dayNotes: {
-			upserts: afterDayNoteList.filter((n) => {
-				const old = beforeDayNotes.get(dayNoteKey(n));
-				return !old || old.note !== n.note || old.updatedAt !== n.updatedAt;
-			}),
-			softDeletes: beforeDayNoteList
-				.filter((n) => !afterDayNoteList.some((next) => dayNoteKey(next) === dayNoteKey(n)))
-				.map((n) => ({ semesterId: n.semesterId, date: n.date }))
-		},
-		activeSemesterId:
-			before.activeSemesterId === after.activeSemesterId ? undefined : after.activeSemesterId
 	};
 }
 
@@ -193,7 +63,12 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 	const semesterRows = await executor
 		.select()
 		.from(semesters)
-		.where(and(eq(semesters.userId, userId), isNull(semesters.deletedAt)))
+		.where(
+			and(
+				or(eq(semesters.userId, userId), isSemesterMemberSql(semesters.id, userId)),
+				isNull(semesters.deletedAt)
+			)
+		)
 		.orderBy(desc(semesters.startDate), desc(semesters.createdAt));
 	const semesterIds = semesterRows.map((s) => s.id);
 	// Reads resolve the active Semester but never persist it; undo/redo starts
@@ -216,8 +91,9 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 		.from(courses)
 		.where(and(inArray(courses.semesterId, semesterIds), isNull(courses.deletedAt)));
 	const courseIds = courseRows.map((c) => c.id);
+	const sharedSemIds = semesterRows.filter((s) => s.isShared).map((s) => s.id);
 
-	const [scheduleRows, recordRows, noteRows, dayNoteRows] = await Promise.all([
+	const [scheduleRows, recordRows, sharedCancelRows, noteRows, dayNoteRows] = await Promise.all([
 		courseIds.length
 			? executor
 					.select()
@@ -229,7 +105,22 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 					.select()
 					.from(attendanceRecords)
 					.where(
-						and(inArray(attendanceRecords.courseId, courseIds), isNull(attendanceRecords.deletedAt))
+						and(
+							eq(attendanceRecords.userId, userId),
+							inArray(attendanceRecords.courseId, courseIds),
+							isNull(attendanceRecords.deletedAt)
+						)
+					)
+			: Promise.resolve([]),
+		sharedSemIds.length
+			? executor
+					.select()
+					.from(sharedCancellations)
+					.where(
+						and(
+							inArray(sharedCancellations.semesterId, sharedSemIds),
+							isNull(sharedCancellations.deletedAt)
+						)
 					)
 			: Promise.resolve([]),
 		courseIds.length
@@ -237,13 +128,23 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 					.select()
 					.from(classNotes)
 					.where(
-						and(inArray(classNotes.courseId, courseIds), isNull(classNotes.deletedAt))
+						and(
+							eq(classNotes.userId, userId),
+							inArray(classNotes.courseId, courseIds),
+							isNull(classNotes.deletedAt)
+						)
 					)
 			: Promise.resolve([]),
 		executor
 			.select()
 			.from(dayNotes)
-			.where(and(inArray(dayNotes.semesterId, semesterIds), isNull(dayNotes.deletedAt)))
+			.where(
+				and(
+					eq(dayNotes.userId, userId),
+					inArray(dayNotes.semesterId, semesterIds),
+					isNull(dayNotes.deletedAt)
+				)
+			)
 	]);
 
 	const schedulesByCourse = new Map<string, typeof scheduleRows>();
@@ -284,8 +185,19 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 			scheduleId: r.scheduleId,
 			date: r.date,
 			status: r.status,
+			...(r.clearedOverride ? { clearedOverride: true } : {}),
 			updatedAt: r.updatedAt.toISOString()
 		})),
+		...(sharedCancelRows.length > 0
+			? {
+					sharedCancellations: sharedCancelRows.map((sc) => ({
+						courseId: sc.courseId,
+						scheduleId: sc.scheduleId,
+						date: sc.date,
+						updatedAt: sc.updatedAt.toISOString()
+					}))
+				}
+			: {}),
 		notes: noteRows.map((n) => ({
 			courseId: n.courseId,
 			scheduleId: n.scheduleId,
@@ -312,20 +224,23 @@ async function rejectForeignTargets(executor: Executor, userId: string, plan: Ac
 	// with the modules that own each table.
 	const noteUpserts = plan.notes?.upserts ?? [];
 	const dayNoteUpserts = plan.dayNotes?.upserts ?? [];
-	await SemesterWrites.rejectForeignIds(executor, userId, [
-		...new Set([
-			...plan.semesters.upserts.map((target) => target.id),
-			...dayNoteUpserts.map((target) => target.semesterId)
-		])
-	]);
+	await SemesterWrites.rejectForeignIds(
+		executor,
+		userId,
+		plan.semesters.upserts.map((target) => target.id)
+	);
 	await CourseWrites.rejectForeignIds(
 		executor,
 		userId,
 		plan.courses.upserts.map((target) => target.id)
 	);
+	await ScheduleWrites.rejectForeignEditIds(
+		executor,
+		userId,
+		plan.schedules.upserts.map((target) => target.id)
+	);
 	await ScheduleWrites.rejectForeignIds(executor, userId, [
 		...new Set([
-			...plan.schedules.upserts.map((target) => target.id),
 			...plan.records.upserts.map((target) => target.scheduleId),
 			...noteUpserts.map((target) => target.scheduleId)
 		])
@@ -378,6 +293,62 @@ async function writePlan(
 	}
 	await AttendanceWrites.softDelete(executor, plan.records.softDeletes, courseScope);
 
+	const sharedCancelUpserts = plan.sharedCancellations?.upserts ?? [];
+	const sharedCancelDeletes = plan.sharedCancellations?.softDeletes ?? [];
+	if (sharedCancelUpserts.length > 0 || sharedCancelDeletes.length > 0) {
+		const courseSemMap = new Map(baseline.courses.map((c) => [c.id, c.semesterId]));
+		for (const c of plan.courses.upserts) courseSemMap.set(c.id, c.semesterId);
+		const now = new Date();
+		for (const target of sharedCancelUpserts) {
+			if (!courseIds.has(target.courseId)) continue;
+			const semesterId = courseSemMap.get(target.courseId);
+			if (!semesterId) continue;
+			await executor
+				.insert(sharedCancellations)
+				.values({
+					semesterId,
+					courseId: target.courseId,
+					scheduleId: target.scheduleId,
+					date: target.date,
+					deletedAt: null,
+					updatedAt: now
+				})
+				.onConflictDoUpdate({
+					target: [sharedCancellations.scheduleId, sharedCancellations.date],
+					set: {
+						semesterId,
+						courseId: target.courseId,
+						deletedAt: null,
+						updatedAt: now
+					},
+					where: inArray(sharedCancellations.courseId, [...courseIds])
+				});
+			await executor
+				.update(attendanceRecords)
+				.set({ deletedAt: now, clearedOverride: false, updatedAt: now })
+				.where(
+					and(
+						inArray(attendanceRecords.courseId, [...courseIds]),
+						eq(attendanceRecords.scheduleId, target.scheduleId),
+						eq(attendanceRecords.date, target.date),
+						isNull(attendanceRecords.deletedAt)
+					)
+				);
+		}
+		for (const target of sharedCancelDeletes) {
+			await executor
+				.update(sharedCancellations)
+				.set({ deletedAt: now, updatedAt: now })
+				.where(
+					and(
+						inArray(sharedCancellations.courseId, [...courseIds]),
+						eq(sharedCancellations.scheduleId, target.scheduleId),
+						eq(sharedCancellations.date, target.date)
+					)
+				);
+		}
+	}
+
 	for (const target of plan.notes?.upserts ?? []) {
 		if (!courseIds.has(target.courseId)) continue;
 		await NoteWrites.upsert(executor, target, courseScope);
@@ -414,7 +385,7 @@ export function createServerActivitiesAdapter({
 
 		async commit(nextState) {
 			const from = baseline ?? (await loadState());
-			const plan = diffStates(from, nextState);
+			const plan = diffActivitiesStates(from, nextState);
 			if (write) {
 				await write(userId, plan, copyState(from));
 			} else if (executor) {

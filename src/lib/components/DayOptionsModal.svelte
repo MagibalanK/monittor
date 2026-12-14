@@ -34,6 +34,7 @@
 		date,
 		slots,
 		dayNote,
+		allowCancel = true,
 		onClose,
 		onBulkMark,
 		onBulkUnmark,
@@ -43,6 +44,7 @@
 		date: string;
 		slots: CalendarSlotItem[];
 		dayNote: string | null;
+		allowCancel?: boolean;
 		onClose: () => void;
 		onBulkMark: (
 			date: string,
@@ -100,6 +102,7 @@
 
 	function triggerBulkMark(status: AttendanceStatus) {
 		if (!hasSlots || isAllStatus(status)) return;
+		if (status === "CANCELLED" && !allowCancel) return;
 		trackedUndoIds = recordScopedPush(trackedUndoIds, () =>
 			onBulkMark(date, slots, status),
 		);
@@ -273,7 +276,7 @@
 
 				<button
 					type="button"
-					disabled={!hasSlots}
+					disabled={!hasSlots || !allowCancel}
 					onclick={() => triggerBulkMark("CANCELLED")}
 					aria-pressed={isAllStatus("CANCELLED")}
 					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {isAllStatus(

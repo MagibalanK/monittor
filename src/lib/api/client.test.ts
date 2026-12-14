@@ -10,6 +10,7 @@ import {
 	fetchSemesterDataApi,
 	importCoursesApi,
 	markAttendanceApi,
+	markHolidaysApi,
 	reportClientSurfaceApi,
 	rescheduleClassApi,
 	saveClassNoteApi,
@@ -194,6 +195,17 @@ describe('apiRequest transport hints', () => {
 				url: '/api/notes',
 				method: 'DELETE',
 				call: () => deleteClassNoteApi({ scheduleId, date: '2026-11-26', activity })
+			},
+			{
+				name: 'markHolidaysApi',
+				url: '/api/attendance/holidays',
+				method: 'PUT',
+				call: () =>
+					markHolidaysApi({
+						semesterId,
+						entries: [{ scheduleId, date: '2026-11-26' }],
+						activity
+					})
 			}
 		];
 

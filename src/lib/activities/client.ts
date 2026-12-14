@@ -25,7 +25,8 @@ import type {
 	AttendanceRecordDTO,
 	ClassNoteDTO,
 	DayNoteDTO,
-	RawCourseDTO
+	RawCourseDTO,
+	SharedCancellationDTO
 } from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
 import { activityReadKeys, activitySaveKeys, canUndoActivityInStack } from './key';
@@ -34,6 +35,7 @@ import { Activities, type ActivitiesState } from './index';
 export interface SemesterData {
 	courses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	sharedCancellations?: SharedCancellationDTO[];
 	notes?: ClassNoteDTO[];
 	dayNotes?: DayNoteDTO[];
 }
@@ -96,12 +98,19 @@ function copyDayNotes(dayNotes: DayNoteDTO[]): DayNoteDTO[] {
 	return dayNotes.map((n) => ({ ...n }));
 }
 
+function copySharedCancellations(items: SharedCancellationDTO[]): SharedCancellationDTO[] {
+	return items.map((s) => ({ ...s }));
+}
+
 function copyState(state: ActivitiesState): ActivitiesState {
 	return {
 		semesters: state.semesters.map((s) => ({ ...s })),
 		activeSemesterId: state.activeSemesterId,
 		courses: copyCourses(state.courses),
 		records: copyRecords(state.records),
+		...(state.sharedCancellations !== undefined
+			? { sharedCancellations: copySharedCancellations(state.sharedCancellations) }
+			: {}),
 		...(state.notes !== undefined ? { notes: copyNotes(state.notes) } : {}),
 		...(state.dayNotes !== undefined ? { dayNotes: copyDayNotes(state.dayNotes) } : {})
 	};
@@ -130,8 +139,15 @@ export function createClientActivitiesAdapter({
 	initialState,
 	onCommit,
 	fetchSemesterData = async (semesterId) => {
-		const { rawCourses, records, notes, dayNotes } = await fetchSemesterDataApi(semesterId);
-		return { courses: rawCourses, records, notes: notes ?? [], dayNotes: dayNotes ?? [] };
+		const { rawCourses, records, sharedCancellations, notes, dayNotes } =
+			await fetchSemesterDataApi(semesterId);
+		return {
+			courses: rawCourses,
+			records,
+			sharedCancellations: sharedCancellations ?? [],
+			notes: notes ?? [],
+			dayNotes: dayNotes ?? []
+		};
 	},
 	applyStep = applyHistoryStepApi,
 	recordActivity = recordActivityApi,
@@ -148,12 +164,16 @@ export function createClientActivitiesAdapter({
 		courses: RawCourseDTO[],
 		records: AttendanceRecordDTO[],
 		notes?: ClassNoteDTO[],
-		dayNotes?: DayNoteDTO[]
+		dayNotes?: DayNoteDTO[],
+		sharedCancellations?: SharedCancellationDTO[]
 	) {
 		if (!semesterId) return;
 		cache.set(semesterId, {
 			courses: copyCourses(courses),
 			records: copyRecords(records),
+			...(sharedCancellations !== undefined
+				? { sharedCancellations: copySharedCancellations(sharedCancellations) }
+				: {}),
 			...(notes !== undefined ? { notes: copyNotes(notes) } : {}),
 			...(dayNotes !== undefined ? { dayNotes: copyDayNotes(dayNotes) } : {})
 		});
@@ -173,7 +193,14 @@ export function createClientActivitiesAdapter({
 			cache.delete(semesterId);
 			return;
 		}
-		cacheSemester(semesterId, state.courses, state.records, state.notes, state.dayNotes);
+		cacheSemester(
+			semesterId,
+			state.courses,
+			state.records,
+			state.notes,
+			state.dayNotes,
+			state.sharedCancellations
+		);
 	}
 
 	cacheSemester(
@@ -181,7 +208,8 @@ export function createClientActivitiesAdapter({
 		initialState.courses,
 		initialState.records,
 		initialState.notes,
-		initialState.dayNotes
+		initialState.dayNotes,
+		initialState.sharedCancellations
 	);
 
 	function applyState(nextState: ActivitiesState, options: { cache?: boolean } = {}) {
@@ -192,10 +220,39 @@ export function createClientActivitiesAdapter({
 				state.courses,
 				state.records,
 				state.notes,
-				state.dayNotes
+				state.dayNotes,
+				state.sharedCancellations
 			);
 		}
 		onCommit?.(copyState(state));
+	}
+
+	function buildSwitchState(
+		baseState: ActivitiesState,
+		semesterId: string | null,
+		cached: SemesterData | undefined
+	): ActivitiesState {
+		return {
+			...baseState,
+			activeSemesterId: semesterId,
+			courses: cached ? copyCourses(cached.courses) : [],
+			records: cached ? copyRecords(cached.records) : [],
+			...(cached?.sharedCancellations !== undefined
+				? { sharedCancellations: copySharedCancellations(cached.sharedCancellations) }
+				: baseState.sharedCancellations !== undefined
+					? { sharedCancellations: [] }
+					: {}),
+			...(cached?.notes !== undefined
+				? { notes: copyNotes(cached.notes) }
+				: baseState.notes !== undefined
+					? { notes: [] }
+					: {}),
+			...(cached?.dayNotes !== undefined
+				? { dayNotes: copyDayNotes(cached.dayNotes) }
+				: baseState.dayNotes !== undefined
+					? { dayNotes: [] }
+					: {})
+		};
 	}
 
 	function commit(nextState: ActivitiesState) {
@@ -206,25 +263,7 @@ export function createClientActivitiesAdapter({
 		if (semesterChanged) {
 			cacheSwitchAway(previousSemesterId);
 			const cached = nextState.activeSemesterId ? cache.get(nextState.activeSemesterId) : undefined;
-			const notesPatch =
-				cached?.notes !== undefined
-					? { notes: copyNotes(cached.notes) }
-					: state.notes !== undefined
-						? { notes: [] }
-						: {};
-			const dayNotesPatch =
-				cached?.dayNotes !== undefined
-					? { dayNotes: copyDayNotes(cached.dayNotes) }
-					: state.dayNotes !== undefined
-						? { dayNotes: [] }
-						: {};
-			resolved = {
-				...nextState,
-				courses: cached ? copyCourses(cached.courses) : [],
-				records: cached ? copyRecords(cached.records) : [],
-				...notesPatch,
-				...dayNotesPatch
-			};
+			resolved = buildSwitchState(nextState, nextState.activeSemesterId, cached);
 		}
 		applyState(resolved, { cache: !semesterChanged });
 	}
@@ -261,30 +300,7 @@ export function createClientActivitiesAdapter({
 			// activate it and join that fetch, not consume a stale cache entry.
 			if (state.activeSemesterId !== semesterId) {
 				cacheSwitchAway(state.activeSemesterId);
-				const pendingCached = cache.get(semesterId);
-				const pendingNotesPatch =
-					pendingCached?.notes !== undefined
-						? { notes: copyNotes(pendingCached.notes) }
-						: state.notes !== undefined
-							? { notes: [] }
-							: {};
-				const pendingDayNotesPatch =
-					pendingCached?.dayNotes !== undefined
-						? { dayNotes: copyDayNotes(pendingCached.dayNotes) }
-						: state.dayNotes !== undefined
-							? { dayNotes: [] }
-							: {};
-				applyState(
-					{
-						...state,
-						activeSemesterId: semesterId,
-						courses: pendingCached ? copyCourses(pendingCached.courses) : [],
-						records: pendingCached ? copyRecords(pendingCached.records) : [],
-						...pendingNotesPatch,
-						...pendingDayNotesPatch
-					},
-					{ cache: false }
-				);
+				applyState(buildSwitchState(state, semesterId, cache.get(semesterId)), { cache: false });
 			}
 			return pending;
 		}
@@ -302,29 +318,7 @@ export function createClientActivitiesAdapter({
 
 		if (state.activeSemesterId !== semesterId) {
 			cacheSwitchAway(state.activeSemesterId);
-			const notesPatch =
-				cached?.notes !== undefined
-					? { notes: copyNotes(cached.notes) }
-					: state.notes !== undefined
-						? { notes: [] }
-						: {};
-			const dayNotesPatch =
-				cached?.dayNotes !== undefined
-					? { dayNotes: copyDayNotes(cached.dayNotes) }
-					: state.dayNotes !== undefined
-						? { dayNotes: [] }
-						: {};
-			applyState(
-				{
-					...state,
-					activeSemesterId: semesterId,
-					courses: cached ? copyCourses(cached.courses) : [],
-					records: cached ? copyRecords(cached.records) : [],
-					...notesPatch,
-					...dayNotesPatch
-				},
-				{ cache: false }
-			);
+			applyState(buildSwitchState(state, semesterId, cached), { cache: false });
 		}
 
 		const startedAtGeneration = generation;
@@ -347,7 +341,8 @@ export function createClientActivitiesAdapter({
 						fetched.courses,
 						fetched.records,
 						fetched.notes,
-						fetched.dayNotes
+						fetched.dayNotes,
+						fetched.sharedCancellations
 					);
 				}
 				if (generation === startedAtGeneration && state.activeSemesterId === semesterId) {
@@ -357,6 +352,9 @@ export function createClientActivitiesAdapter({
 							...state,
 							courses: fetched.courses,
 							records: fetched.records,
+							...(fetched.sharedCancellations !== undefined
+								? { sharedCancellations: fetched.sharedCancellations }
+								: {}),
 							...(fetched.notes !== undefined ? { notes: fetched.notes } : {}),
 							...(fetched.dayNotes !== undefined ? { dayNotes: fetched.dayNotes } : {})
 						},
@@ -381,7 +379,8 @@ export function createClientActivitiesAdapter({
 			[],
 			[],
 			state.notes !== undefined ? [] : undefined,
-			state.dayNotes !== undefined ? [] : undefined
+			state.dayNotes !== undefined ? [] : undefined,
+			state.sharedCancellations !== undefined ? [] : undefined
 		);
 	}
 

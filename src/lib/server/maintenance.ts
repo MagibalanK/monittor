@@ -1,6 +1,14 @@
 import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { getDb } from './db';
-import { attendanceRecords, classNotes, classSchedules, courses, dayNotes, semesters } from './db/schema';
+import {
+	attendanceRecords,
+	classNotes,
+	classSchedules,
+	courses,
+	dayNotes,
+	semesters,
+	sharedCancellations
+} from './db/schema';
 import { getTodayIso } from '$lib/utils/dates';
 
 /**
@@ -14,6 +22,34 @@ export async function purgeExpiredSoftDeletes(userId: string, dayStart: Date) {
 		.from(semesters)
 		.where(eq(semesters.userId, userId));
 
+	await db
+		.delete(attendanceRecords)
+		.where(
+			and(
+				eq(attendanceRecords.userId, userId),
+				isNotNull(attendanceRecords.deletedAt),
+				lt(attendanceRecords.deletedAt, dayStart)
+			)
+		);
+	await db
+		.delete(classNotes)
+		.where(
+			and(
+				eq(classNotes.userId, userId),
+				isNotNull(classNotes.deletedAt),
+				lt(classNotes.deletedAt, dayStart)
+			)
+		);
+	await db
+		.delete(dayNotes)
+		.where(
+			and(
+				eq(dayNotes.userId, userId),
+				isNotNull(dayNotes.deletedAt),
+				lt(dayNotes.deletedAt, dayStart)
+			)
+		);
+
 	if (userSemesters.length > 0) {
 		const semIds = userSemesters.map((s) => s.id);
 		const userCourses = await db
@@ -21,26 +57,18 @@ export async function purgeExpiredSoftDeletes(userId: string, dayStart: Date) {
 			.from(courses)
 			.where(inArray(courses.semesterId, semIds));
 
+		await db
+			.delete(sharedCancellations)
+			.where(
+				and(
+					inArray(sharedCancellations.semesterId, semIds),
+					isNotNull(sharedCancellations.deletedAt),
+					lt(sharedCancellations.deletedAt, dayStart)
+				)
+			);
+
 		if (userCourses.length > 0) {
 			const courseIds = userCourses.map((c) => c.id);
-			await db
-				.delete(attendanceRecords)
-				.where(
-					and(
-						inArray(attendanceRecords.courseId, courseIds),
-						isNotNull(attendanceRecords.deletedAt),
-						lt(attendanceRecords.deletedAt, dayStart)
-					)
-				);
-			await db
-				.delete(classNotes)
-				.where(
-					and(
-						inArray(classNotes.courseId, courseIds),
-						isNotNull(classNotes.deletedAt),
-						lt(classNotes.deletedAt, dayStart)
-					)
-				);
 			await db
 				.delete(classSchedules)
 				.where(
@@ -61,15 +89,6 @@ export async function purgeExpiredSoftDeletes(userId: string, dayStart: Date) {
 				);
 		}
 
-		await db
-			.delete(dayNotes)
-			.where(
-				and(
-					inArray(dayNotes.semesterId, semIds),
-					isNotNull(dayNotes.deletedAt),
-					lt(dayNotes.deletedAt, dayStart)
-				)
-			);
 		await db
 			.delete(semesters)
 			.where(

@@ -186,6 +186,27 @@ const cases: DescriptionCase[] = [
 		unnamed: 'all classes unmarked on 26-11-2026'
 	},
 	{
+		variant: 'HOLIDAYS',
+		activity: {
+			id: 'a1e',
+			type: 'HOLIDAYS',
+			semesterId: SEMESTER_ID,
+			startDate: DATE,
+			endDate: TARGET_DATE,
+			changes: []
+		},
+		named: 'holidays added (26-11-2026 to 27-11-2026)',
+		unnamedActivity: {
+			id: 'a1e',
+			type: 'HOLIDAYS',
+			semesterId: SEMESTER_ID,
+			startDate: DATE,
+			endDate: DATE,
+			changes: []
+		},
+		unnamed: 'holiday added on 26-11-2026'
+	},
+	{
 		variant: 'RESCHEDULE',
 		activity: {
 			id: 'a2', type: 'RESCHEDULE', semesterId: SEMESTER_ID,

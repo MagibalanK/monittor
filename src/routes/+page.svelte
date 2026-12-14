@@ -2,18 +2,23 @@
 	import { invalidateAll, replaceState } from "$app/navigation";
 	import { page } from "$app/stores";
 	import { onMount, untrack } from "svelte";
-	import { ArrowDownToLine, ArrowLeftRight, PlusCircle } from "lucide-svelte";
+	import { ArrowDownToLine, ArrowLeftRight, Globe, PlusCircle } from "lucide-svelte";
 	import type { PageData } from "./$types";
 	import {
 		addCompScheduleApi,
 		createCourseApi,
+		duplicateSemesterApi,
 		importCoursesApi,
 		createSemesterApi,
 		deleteAccountApi,
 		deleteCourseApi,
 		deleteSemesterApi,
+		fetchSemesterDataApi,
+		fetchSemesterSyncVersionApi,
+		joinSemesterApi,
 		undoTodayApi,
 		updateCourseApi,
+		updateCoursePreferencesApi,
 		updatePreferencesApi,
 		updateSemesterApi,
 	} from "$lib/api/client";
@@ -30,6 +35,7 @@
 	import { describeActivity } from "$lib/activities/describe";
 	import { getJumpSteps } from "$lib/activities/timeline";
 	import ActivityToast from "$lib/components/ActivityToast.svelte";
+	import AddHolidaysModal from "$lib/components/AddHolidaysModal.svelte";
 	import AttendanceDonut from "$lib/components/AttendanceDonut.svelte";
 	import CourseDetailModal from "$lib/components/CourseDetailModal.svelte";
 	import CourseFormModal from "$lib/components/CourseFormModal.svelte";
@@ -40,6 +46,7 @@
 	import PwaInstallBanner from "$lib/components/PwaInstallBanner.svelte";
 	import SaveStatusPopup from "$lib/components/SaveStatusPopup.svelte";
 	import SemesterModal from "$lib/components/SemesterModal.svelte";
+	import { createSharedSemesterSync } from "$lib/components/sharedSemesterSync";
 	import SwipeActionGuide from "$lib/components/SwipeActionGuide.svelte";
 	import TimetableMatrix from "$lib/components/TimetableMatrix.svelte";
 	import TodayClasses from "$lib/components/TodayClasses.svelte";
@@ -58,7 +65,7 @@
 	import { clientPreferences } from "$lib/preferences/client";
 	import { syncDashboardPwaState } from "$lib/pwa/installPromptStore";
 	import { userPreferences } from "$lib/stores/preferences";
-	import { enqueueDbSave } from "$lib/stores/saveStatus";
+	import { enqueueDbSave, saveStatus } from "$lib/stores/saveStatus";
 	import type {
 		AttendanceRecordDTO,
 		ClassNoteDTO,
@@ -68,6 +75,7 @@
 		RawCourseDTO,
 		ScheduleSlotDTO,
 		SemesterDTO,
+		SharedCancellationDTO,
 	} from "$lib/types";
 	import type { UndoableActivity } from "$lib/types/history";
 	import type { DayOfWeek } from "$lib/utils/calculations";
@@ -76,6 +84,11 @@
 		resolveDefaultWeekAnchorIso,
 	} from "$lib/utils/dashboardEngine";
 	import { addDaysIso, getWeekStartMonday } from "$lib/utils/dates";
+	import type { HolidayTarget } from "$lib/utils/holidays";
+	import {
+		canEditCourseShared,
+		isSemesterOwner,
+	} from "$lib/utils/sharedSemester";
 
 	let { data }: { data: PageData } = $props();
 
@@ -88,6 +101,7 @@
 	let activeSemesterId = $state<string | null>(null);
 	let rawCourses = $state<RawCourseDTO[]>([]);
 	let records = $state<AttendanceRecordDTO[]>([]);
+	let sharedCancellations = $state<SharedCancellationDTO[]>([]);
 	let notes = $state<ClassNoteDTO[]>([]);
 	let dayNotes = $state<DayNoteDTO[]>([]);
 	let todayIso = $state<string>(untrack(() => data.initialTodayIso));
@@ -100,8 +114,10 @@
 	let showNotesModal = $state(false);
 	let showSemesterModal = $state(false);
 	let semesterModalInitialCreate = $state(false);
+	let semesterModalInitialMode = $state<"create" | "join">("create");
 	let showCourseFormModal = $state(false);
 	let showImportCoursesModal = $state(false);
+	let showAddHolidaysModal = $state(false);
 	let showUndoHistoryModal = $state(false);
 	let showUndoTodayConfirm = $state(false);
 	let editingCourse = $state<CourseDTO | null>(null);
@@ -130,6 +146,7 @@
 			activeSemesterId: null,
 			courses: [],
 			records: [],
+			sharedCancellations: [],
 			notes: [],
 			dayNotes: [],
 		},
@@ -141,12 +158,14 @@
 				(dashboardReady && next.courses.length === 0)
 			) {
 				selectedDetailCourseId = null;
+				showAddHolidaysModal = false;
 				clearCutoff();
 			}
 			semesters = next.semesters;
 			activeSemesterId = next.activeSemesterId;
 			rawCourses = next.courses;
 			records = next.records;
+			sharedCancellations = next.sharedCancellations ?? [];
 			notes = next.notes ?? [];
 			dayNotes = next.dayNotes ?? [];
 			if (semesterChanged && dashboardReady) {
@@ -166,20 +185,41 @@
 		deleteComp: handleDeleteComp,
 	} = createSlotActions(activities, () => ({
 		semesterId: activeSemesterId,
+		activeSemester,
 		rawCourses,
 		records,
+		sharedCancellations,
 		notes,
 	}));
 
 	const {
 		bulkMark: handleBulkMarkDay,
 		bulkUnmark: handleBulkUnmarkDay,
+		markHolidays: handleMarkHolidays,
 		saveNote: handleSaveDayNote,
 	} = createDayActions(activities, () => ({
 		semesterId: activeSemesterId,
+		activeSemester,
+		rawCourses,
 		records,
+		sharedCancellations,
 		dayNotes,
 	}));
+
+	function applyHolidays(payload: {
+		startDate: string;
+		endDate: string;
+		targets: HolidayTarget[];
+	}) {
+		const updatedCount = handleMarkHolidays(payload);
+		if (updatedCount > 0) {
+			showActivityToast(
+				`Marked ${updatedCount} ${updatedCount === 1 ? "class" : "classes"} as Cancelled`,
+			);
+		} else {
+			showActivityToast("No classes to update in that range");
+		}
+	}
 
 	function applyDashboardPayload(payload: DashboardPayload) {
 		todayIso = payload.todayIso;
@@ -189,6 +229,7 @@
 			activeSemesterId: payload.activeSemesterId,
 			courses: payload.rawCourses,
 			records: payload.records,
+			sharedCancellations: payload.sharedCancellations ?? [],
 			notes: payload.notes,
 			dayNotes: payload.dayNotes ?? [],
 		});
@@ -240,6 +281,57 @@
 		};
 	});
 
+	const sharedSync = createSharedSemesterSync({
+		getActiveSemester: () => activeSemester,
+		isEnabled: () => dashboardReady && Boolean(activeSemester?.isShared),
+		getPendingSaveCount: () => $saveStatus.pendingCount,
+		fetchVersion: async (semesterId) => {
+			const res = await fetchSemesterSyncVersionApi(semesterId);
+			return res.syncVersion;
+		},
+		onVersionChanged: async (semesterId, remoteVersion) => {
+			const fetched = await fetchSemesterDataApi(semesterId);
+			const current = activities.load();
+			if (current.activeSemesterId !== semesterId) return;
+			if ($saveStatus.pendingCount > 0) return;
+			const resolvedVersion = fetched.syncVersion ?? remoteVersion;
+			activities.commit({
+				...current,
+				semesters: current.semesters.map((s) =>
+					s.id === semesterId
+						? {
+								...s,
+								...(fetched.semester ?? {}),
+								syncVersion: resolvedVersion,
+							}
+						: s,
+				),
+				courses: fetched.rawCourses,
+				records: fetched.records,
+				sharedCancellations: fetched.sharedCancellations ?? [],
+				notes: fetched.notes ?? [],
+				dayNotes: fetched.dayNotes ?? [],
+			});
+			sharedSync.setKnownVersion(semesterId, resolvedVersion);
+		},
+		onAccessLost: async () => {
+			await invalidateAll();
+		},
+	});
+
+	$effect(() => {
+		const sem = activeSemester;
+		if (sem?.isShared && typeof sem.syncVersion === "number") {
+			sharedSync.setKnownVersion(sem.id, sem.syncVersion);
+		}
+		if (dashboardReady && sem?.isShared) {
+			sharedSync.start();
+		} else {
+			sharedSync.stop();
+		}
+		return () => sharedSync.stop();
+	});
+
 	onMount(() => {
 		activities.initSession();
 		void syncDashboardPwaState();
@@ -255,6 +347,7 @@
 			activeSemester,
 			rawCourses,
 			records,
+			sharedCancellations,
 			notes,
 			dayNotes,
 			todayIso,
@@ -282,6 +375,7 @@
 				showSemesterModal ||
 				showCourseFormModal ||
 				showImportCoursesModal ||
+				showAddHolidaysModal ||
 				showUndoHistoryModal ||
 				showUndoTodayConfirm ||
 				selectedDetailCourse !== null,
@@ -294,6 +388,7 @@
 			activeSemester: sem,
 			rawCourses,
 			records,
+			sharedCancellations,
 			notes,
 			dayNotes,
 			todayIso,
@@ -316,6 +411,7 @@
 				...activities.load(),
 				courses: [],
 				records: [],
+				sharedCancellations: [],
 				notes: [],
 				dayNotes: [],
 			});
@@ -482,6 +578,42 @@
 			const courseId = payload.id;
 			const beforeCourse =
 				rawCourses.find((c) => c.id === courseId) ?? null;
+
+			if (
+				activeSemester?.isShared &&
+				!canEditCourseShared(activeSemester, beforeCourse)
+			) {
+				const current = activities.load();
+				activities.commit({
+					...current,
+					courses: current.courses.map((c) =>
+						c.id === courseId
+							? {
+									...c,
+									name: payload.name,
+									color: payload.color,
+									iconSvg: payload.iconSvg,
+									threshold: payload.threshold,
+									odIsPresent: payload.odIsPresent,
+									isCustomized: true,
+								}
+							: c,
+					),
+				});
+				enqueueDbSave(
+					() =>
+						updateCoursePreferencesApi(courseId, {
+							name: payload.name,
+							color: payload.color,
+							iconSvg: payload.iconSvg,
+							threshold: payload.threshold,
+							odIsPresent: payload.odIsPresent,
+						}),
+					`course-pref:${courseId}`,
+				);
+				return;
+			}
+
 			const normalizedSchedules = payload.schedules.map((s) => ({
 				id: s.id ?? crypto.randomUUID(),
 				courseId,
@@ -509,6 +641,9 @@
 				iconSvg: payload.iconSvg,
 				threshold: payload.threshold,
 				odIsPresent: payload.odIsPresent,
+				hidden: beforeCourse?.hidden,
+				isCustomized: beforeCourse?.isCustomized,
+				canEditShared: beforeCourse?.canEditShared,
 				schedules: [...normalizedSchedules, ...adHocSchedules],
 			};
 
@@ -649,6 +784,32 @@
 		showImportCoursesModal = false;
 	}
 
+	async function handleResetCoursePersonal(courseId: string) {
+		const targetSemesterId = activeSemesterId;
+		if (!targetSemesterId) return;
+		try {
+			const res = await updateCoursePreferencesApi(courseId, {
+				resetCustomizations: true,
+			});
+			const current = activities.load();
+			if (current.activeSemesterId === targetSemesterId) {
+				activities.commit({
+					...current,
+					courses: current.courses.map((c) =>
+						c.id === courseId ? { ...res.course } : c,
+					),
+				});
+			} else {
+				activities.invalidateSemester(targetSemesterId);
+			}
+			showActivityToast("Course reset to shared defaults");
+		} catch (err) {
+			showActivityToast(
+				err instanceof Error ? err.message : "Failed to reset course",
+			);
+		}
+	}
+
 	function handleDeleteCourse(courseId: string) {
 		if (!activeSemesterId) return;
 		const beforeCourse = rawCourses.find((c) => c.id === courseId) ?? null;
@@ -726,7 +887,9 @@
 		payload: { name: string; startDate: string; endDate: string },
 	) {
 		const beforeSemester = semesters.find((s) => s.id === id) ?? null;
-		const afterSemester: SemesterDTO = { id, ...payload };
+		const afterSemester: SemesterDTO = beforeSemester
+			? { ...beforeSemester, ...payload }
+			: { id, ...payload };
 
 		if (beforeSemester) {
 			const activity: UndoableActivity = {
@@ -771,14 +934,82 @@
 		);
 	}
 
-	async function handleDeleteSemester(id: string) {
+	async function handleJoinSemester(code: string) {
+		const res = await joinSemesterApi(code);
+		const current = activities.load();
+		const nextSemesters = current.semesters.some(
+			(s) => s.id === res.semester.id,
+		)
+			? current.semesters.map((s) =>
+					s.id === res.semester.id ? res.semester : s,
+				)
+			: [...current.semesters, res.semester];
+		const nextActive = res.activeSemesterId ?? res.semester.id;
+		activities.commit({
+			...current,
+			semesters: nextSemesters,
+			activeSemesterId: nextActive,
+		});
+		await prepareSemesterData(nextActive, { syncDefaultWeek: true });
+	}
+
+	async function handleDuplicateSemester(id: string) {
+		const res = await duplicateSemesterApi(id);
+		const current = activities.load();
+		const nextSemesters = [...current.semesters, res.semester];
+		const nextActive = res.activeSemesterId ?? res.semester.id;
+		activities.commit({
+			...current,
+			semesters: nextSemesters,
+			activeSemesterId: nextActive,
+		});
+		await prepareSemesterData(nextActive, { syncDefaultWeek: true });
+		showActivityToast(`Duplicated "${res.semester.name}"`);
+	}
+
+	function handleShareStateChange(
+		semesterId: string,
+		patch: Partial<SemesterDTO>,
+	) {
+		const current = activities.load();
+		activities.commit({
+			...current,
+			semesters: current.semesters.map((s) =>
+				s.id === semesterId ? { ...s, ...patch } : s,
+			),
+		});
+	}
+
+	async function handleToggleCourseHidden(
+		semesterId: string,
+		courseId: string,
+		hidden: boolean,
+	) {
+		await updateCoursePreferencesApi(courseId, { hidden });
+		const current = activities.load();
+		if (current.activeSemesterId === semesterId) {
+			activities.commit({
+				...current,
+				courses: current.courses.map((c) =>
+					c.id === courseId ? { ...c, hidden } : c,
+				),
+			});
+		} else {
+			activities.invalidateSemester(semesterId);
+		}
+	}
+
+	async function handleDeleteSemester(
+		id: string,
+		transferToUserId?: string,
+	) {
 		const beforeSemester = semesters.find((s) => s.id === id) ?? null;
 		const prevActive = activeSemesterId;
 		// No array-order fallback: the active id is provisional until the delete
 		// response returns the server-resolved one, which is then recorded.
 		const nextActive = activeSemesterId === id ? null : activeSemesterId;
 
-		if (beforeSemester) {
+		if (beforeSemester && !beforeSemester.isShared && !transferToUserId) {
 			const activity: UndoableActivity = {
 				id: crypto.randomUUID(),
 				type: "SEMESTER_DELETE",
@@ -792,8 +1023,27 @@
 				() => deleteSemesterApi(id, activity),
 				{ recordedByPersist: true },
 			);
-		} else {
-			enqueueDbSave(() => deleteSemesterApi(id), semesterSaveKeys(id));
+			return;
+		}
+
+		const res = await deleteSemesterApi(id, undefined, transferToUserId);
+		const current = activities.load();
+		const remainingSemesters = current.semesters.filter((s) => s.id !== id);
+		const resolvedActive =
+			res.activeSemesterId !== undefined
+				? res.activeSemesterId
+				: current.activeSemesterId === id
+					? null
+					: current.activeSemesterId;
+		const switchingFromDeleted = current.activeSemesterId !== resolvedActive;
+		activities.commit({
+			...current,
+			semesters: remainingSemesters,
+			activeSemesterId: resolvedActive,
+		});
+		activities.invalidateSemester(id);
+		if (switchingFromDeleted && resolvedActive) {
+			await prepareSemesterData(resolvedActive, { syncDefaultWeek: true });
 		}
 	}
 
@@ -814,6 +1064,7 @@
 		canRedo={dashboardReady && $activityHistory.redoStack.length > 0}
 		{undoingToday}
 		isAdmin={data.isAdmin}
+		canManageCourses={isSemesterOwner(activeSemester)}
 		{cutoffDate}
 		onResetCutoff={clearCutoff}
 		onJumpToCutoff={handleJumpToDate}
@@ -983,16 +1234,32 @@
 					Start by adding your first semester!
 				</p>
 
-				<button
-					type="button"
-					onclick={() => {
-						semesterModalInitialCreate = semesters.length === 0;
-						showSemesterModal = true;
-					}}
-					class="paper-btn mt-1 px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+				<div
+					class="mt-1 flex flex-wrap items-center justify-center gap-2.5"
 				>
-					<PlusCircle class="w-4 h-4" /> Add Semester
-				</button>
+					<button
+						type="button"
+						onclick={() => {
+							semesterModalInitialCreate = semesters.length === 0;
+							semesterModalInitialMode = "create";
+							showSemesterModal = true;
+						}}
+						class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+					>
+						<PlusCircle class="w-4 h-4" /> Add Semester
+					</button>
+					<button
+						type="button"
+						onclick={() => {
+							semesterModalInitialCreate = true;
+							semesterModalInitialMode = "join";
+							showSemesterModal = true;
+						}}
+						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+					>
+						<Globe class="w-4 h-4" /> Join with Code
+					</button>
+				</div>
 			</div>
 		{:else if view.courses.length === 0}
 			<div class="flex justify-end px-0.5">
@@ -1106,36 +1373,59 @@
 				</svg>
 
 				<p class="text-sm font-medium text-ink-muted">
-					Now lets add your courses
+					{#if rawCourses.length > 0}
+						All courses in this semester are hidden
+					{:else if isSemesterOwner(activeSemester)}
+						Now lets add your courses
+					{:else}
+						No courses in this semester yet
+					{/if}
 				</p>
 
-				<div
-					class="mt-1 flex flex-wrap items-center justify-center gap-2.5"
-				>
-					<button
-						type="button"
-						onclick={() => (showImportCoursesModal = true)}
-						class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+				{#if rawCourses.length > 0}
+					<div class="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+						<button
+							type="button"
+							onclick={() => {
+								semesterModalInitialCreate = false;
+								showSemesterModal = true;
+							}}
+							class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+						>
+							Manage Semesters
+						</button>
+					</div>
+				{:else if isSemesterOwner(activeSemester)}
+					<div
+						class="mt-1 flex flex-wrap items-center justify-center gap-2.5"
 					>
-						<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
-					</button>
-					<button
-						type="button"
-						onclick={() => {
-							editingCourse = null;
-							showCourseFormModal = true;
-						}}
-						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-					>
-						<PlusCircle class="w-4 h-4" /> Add Course Manually
-					</button>
-				</div>
+						<button
+							type="button"
+							onclick={() => (showImportCoursesModal = true)}
+							class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+						>
+							<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
+						</button>
+						<button
+							type="button"
+							onclick={() => {
+								editingCourse = null;
+								showCourseFormModal = true;
+							}}
+							class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+						>
+							<PlusCircle class="w-4 h-4" /> Add Course Manually
+						</button>
+					</div>
+				{/if}
 			</div>
 		{:else}
 			<TodayClasses
 				{todayIso}
 				todayClasses={view.todayClasses}
 				{activeSemester}
+				{rawCourses}
+				{sharedCancellations}
 				hasCourses={view.courses.length > 0}
 				swipeEnabled={$userPreferences.todaySwipeAction}
 				onMark={handleMark}
@@ -1169,6 +1459,7 @@
 			<TimetableMatrix
 				courses={view.courses}
 				{activeSemester}
+				{sharedCancellations}
 				weekMondayIso={view.weekMondayIso}
 				{todayIso}
 				weekColumns={view.weekColumns}
@@ -1179,6 +1470,7 @@
 				{cutoffDate}
 				onToggleDateSelector={toggleDateSelector}
 				onSelectCutoffDate={(date) => (cutoffDate = date)}
+				onOpenAddHolidays={() => (showAddHolidaysModal = true)}
 				onNavigateWeek={handleNavigateWeek}
 				onMark={handleMark}
 				onUnmark={handleUnmark}
@@ -1228,6 +1520,7 @@
 			activeSemesterId,
 			courses: rawCourses,
 			records,
+			sharedCancellations,
 			notes,
 			dayNotes,
 		}}
@@ -1261,16 +1554,24 @@
 {/if}
 
 {#if showCourseFormModal}
+	{@const isPersonalEdit = Boolean(
+		editingCourse &&
+			activeSemester?.isShared &&
+			!canEditCourseShared(activeSemester, editingCourse),
+	)}
 	<CourseFormModal
 		course={editingCourse}
 		defaultThreshold={$userPreferences.defaultThreshold}
 		defaultOdIsPresent={$userPreferences.defaultOdIsPresent}
+		personalMode={isPersonalEdit}
+		canDelete={isSemesterOwner(activeSemester)}
 		onClose={() => {
 			showCourseFormModal = false;
 			editingCourse = null;
 		}}
 		onSave={handleSaveCourse}
 		onDelete={handleDeleteCourse}
+		onResetPersonal={handleResetCoursePersonal}
 	/>
 {/if}
 
@@ -1285,12 +1586,26 @@
 	/>
 {/if}
 
+{#if showAddHolidaysModal && activeSemester}
+	<AddHolidaysModal
+		{activeSemester}
+		{rawCourses}
+		{records}
+		{sharedCancellations}
+		excludeWeekends={$userPreferences.excludeWeekends}
+		{todayIso}
+		onApply={applyHolidays}
+		onClose={() => (showAddHolidaysModal = false)}
+	/>
+{/if}
+
 {#if showNotesModal}
 	<NotesModal
 		{semesters}
 		{activeSemesterId}
 		{rawCourses}
 		{records}
+		{sharedCancellations}
 		{notes}
 		{dayNotes}
 		onClose={() => (showNotesModal = false)}
@@ -1323,13 +1638,19 @@
 		{activeSemester}
 		{todayIso}
 		initialShowCreate={semesterModalInitialCreate}
+		initialAddMode={semesterModalInitialMode}
 		onClose={() => {
 			showSemesterModal = false;
 			semesterModalInitialCreate = false;
+			semesterModalInitialMode = "create";
 		}}
 		onCreate={handleCreateSemester}
+		onJoin={handleJoinSemester}
 		onUpdate={handleUpdateSemester}
 		onActivate={handleActivateSemester}
 		onDelete={handleDeleteSemester}
+		onDuplicate={handleDuplicateSemester}
+		onShareStateChange={handleShareStateChange}
+		onToggleCourseHidden={handleToggleCourseHidden}
 	/>
 {/if}

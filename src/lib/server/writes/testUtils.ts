@@ -7,7 +7,11 @@ import {
 	classSchedules,
 	courses,
 	dayNotes,
+	semesterAdminCourses,
+	semesterMembers,
 	semesters,
+	sharedCancellations,
+	userCoursePreferences,
 	users
 } from '$lib/server/db/schema';
 import type { Executor } from './shared';
@@ -15,9 +19,13 @@ import type { Executor } from './shared';
 export type TableKey =
 	| 'users'
 	| 'semesters'
+	| 'semesterMembers'
+	| 'semesterAdminCourses'
 	| 'courses'
+	| 'userCoursePreferences'
 	| 'classSchedules'
 	| 'attendanceRecords'
+	| 'sharedCancellations'
 	| 'classNotes'
 	| 'dayNotes'
 	| 'activityLogs';
@@ -74,9 +82,13 @@ export function createFakeExecutor(options: {
 	const rows: Record<TableKey, Row[]> = {
 		users: [],
 		semesters: [],
+		semesterMembers: [],
+		semesterAdminCourses: [],
 		courses: [],
+		userCoursePreferences: [],
 		classSchedules: [],
 		attendanceRecords: [],
+		sharedCancellations: [],
 		classNotes: [],
 		dayNotes: [],
 		activityLogs: [],
@@ -96,17 +108,25 @@ export function createFakeExecutor(options: {
 			? 'users'
 			: table === semesters
 				? 'semesters'
-				: table === courses
-					? 'courses'
-					: table === classSchedules
-						? 'classSchedules'
-						: table === classNotes
-							? 'classNotes'
-							: table === dayNotes
-								? 'dayNotes'
-								: table === activityLogs
-									? 'activityLogs'
-									: 'attendanceRecords';
+				: table === semesterMembers
+					? 'semesterMembers'
+					: table === semesterAdminCourses
+						? 'semesterAdminCourses'
+						: table === courses
+							? 'courses'
+							: table === userCoursePreferences
+								? 'userCoursePreferences'
+								: table === classSchedules
+									? 'classSchedules'
+									: table === sharedCancellations
+										? 'sharedCancellations'
+										: table === classNotes
+											? 'classNotes'
+											: table === dayNotes
+												? 'dayNotes'
+												: table === activityLogs
+													? 'activityLogs'
+													: 'attendanceRecords';
 
 	function flattenSql(value: unknown, out: unknown[] = []): unknown[] {
 		if (value && typeof value === 'object') {
@@ -299,16 +319,52 @@ export function createFakeExecutor(options: {
 				return [{ foreign_kind: null, foreign_id: null }];
 			}
 
+			const callerId = matchParam(querySql, params, /user_id = \$(\d+)::uuid/) as
+				| string
+				| undefined;
+			const isOwnerOf = (ownerId: unknown) => Boolean(ownerId && callerId && ownerId === callerId);
+			const isMemberOf = (semesterId: unknown) =>
+				Boolean(
+					semesterId &&
+						callerId &&
+						rows.semesterMembers.some(
+							(m) => m.semesterId === semesterId && m.userId === callerId
+						)
+				);
+			const isCourseAdminOf = (semesterId: unknown, courseId: unknown, isShared: unknown) =>
+				Boolean(
+					isShared &&
+						semesterId &&
+						courseId &&
+						callerId &&
+						rows.semesterMembers.some(
+							(m) => m.semesterId === semesterId && m.userId === callerId && m.role === 'ADMIN'
+						) &&
+						rows.semesterAdminCourses.some(
+							(ac) =>
+								ac.semesterId === semesterId &&
+								ac.userId === callerId &&
+								ac.courseId === courseId
+						)
+				);
+
 			if (
 				querySql.includes('FROM semesters') &&
 				(querySql.includes('INSERT INTO day_notes') || querySql.includes('UPDATE day_notes'))
 			) {
 				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
-				return [{ owner_id: sem?.userId ?? null }];
+				const ownerId = (sem?.userId as string | null) ?? null;
+				return [
+					{
+						owner_id: ownerId,
+						has_access: isOwnerOf(ownerId) || isMemberOf(sem?.id)
+					}
+				];
 			}
 
 			if (querySql.includes('AS sem_owner_id') && querySql.includes('missing_schedule_id')) {
 				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
+				const semOwnerId = (sem?.userId as string | null) ?? null;
 				const schedList = (joinedRows.classSchedules ?? []) as {
 					schedule?: Row;
 					course?: Row;
@@ -332,7 +388,8 @@ export function createFakeExecutor(options: {
 						: [];
 				return [
 					{
-						sem_owner_id: sem?.userId ?? null,
+						sem_owner_id: semOwnerId,
+						sem_has_access: isOwnerOf(semOwnerId) || isMemberOf(sem?.id),
 						missing_schedule_id: missing ? (missing.schedule?.id ?? 'missing-schedule') : null,
 						foreign_owner_id: foreign ? (foreign.semester?.userId ?? 'other-user') : null,
 						mismatched_semester_id: foreign ? (foreign.course?.semesterId ?? null) : null,
@@ -345,10 +402,18 @@ export function createFakeExecutor(options: {
 				const joined = joinedRows.courses?.[0] as
 					| { course?: Row; semester?: Row }
 					| undefined;
+				const ownerId = (joined?.semester?.userId as string | null) ?? null;
 				const foreignSched = joinedRows.classSchedules?.[0];
 				return [
 					{
-						owner_id: joined?.semester?.userId ?? null,
+						owner_id: ownerId,
+						can_edit:
+							isOwnerOf(ownerId) ||
+							isCourseAdminOf(
+								joined?.semester?.id,
+								joined?.course?.id,
+								joined?.semester?.isShared
+							),
 						foreign_sched_id: foreignSched?.id ?? null
 					}
 				];
@@ -363,11 +428,19 @@ export function createFakeExecutor(options: {
 
 			if (/\bAS schedule_type\b/.test(querySql)) {
 				const joined = joinedRows.classSchedules?.[0] as
-					| { schedule?: Row; semester?: Row }
+					| { schedule?: Row; course?: Row; semester?: Row }
 					| undefined;
+				const ownerId = (joined?.semester?.userId as string | null) ?? null;
 				return [
 					{
-						owner_id: joined?.semester?.userId ?? null,
+						owner_id: ownerId,
+						can_edit:
+							isOwnerOf(ownerId) ||
+							isCourseAdminOf(
+								joined?.semester?.id,
+								joined?.course?.id ?? joined?.schedule?.courseId,
+								joined?.semester?.isShared
+							),
 						schedule_type: joined?.schedule?.scheduleType ?? null
 					}
 				];
@@ -377,6 +450,7 @@ export function createFakeExecutor(options: {
 				const joined = joinedRows.courses?.[0] as
 					| { course?: Row; semester?: Row }
 					| undefined;
+				const ownerId = (joined?.semester?.userId as string | null) ?? null;
 				const id =
 					(matchParam(querySql, params, /COALESCE\(\$(\d+)::uuid, gen_random_uuid\(\)\)/) as
 						| string
@@ -389,7 +463,14 @@ export function createFakeExecutor(options: {
 				);
 				return [
 					{
-						owner_id: joined?.semester?.userId ?? null,
+						owner_id: ownerId,
+						can_edit:
+							isOwnerOf(ownerId) ||
+							isCourseAdminOf(
+								joined?.semester?.id,
+								joined?.course?.id,
+								joined?.semester?.isShared
+							),
 						start_date: joined?.semester?.startDate ?? null,
 						end_date: joined?.semester?.endDate ?? null,
 						schedule: {
@@ -409,6 +490,15 @@ export function createFakeExecutor(options: {
 				const joined = joinedRows.classSchedules?.[0] as
 					| { schedule?: Row; course?: Row; semester?: Row }
 					| undefined;
+				const ownerId = (joined?.semester?.userId as string | null) ?? null;
+				const canEdit =
+					isOwnerOf(ownerId) ||
+					isCourseAdminOf(
+						joined?.semester?.id,
+						joined?.course?.id,
+						joined?.semester?.isShared
+					);
+				const hasAccess = isOwnerOf(ownerId) || isMemberOf(joined?.semester?.id);
 				if (querySql.includes('AS comp_schedule')) {
 					const compId =
 						(matchParam(querySql, params, /COALESCE\(\$(\d+)::uuid, gen_random_uuid\(\)\)/) as
@@ -424,7 +514,8 @@ export function createFakeExecutor(options: {
 					);
 					return [
 						{
-							owner_id: joined?.semester?.userId ?? null,
+							owner_id: ownerId,
+							can_edit: canEdit,
 							start_date: joined?.semester?.startDate ?? null,
 							end_date: joined?.semester?.endDate ?? null,
 							course_id: joined?.course?.id ?? null,
@@ -442,7 +533,11 @@ export function createFakeExecutor(options: {
 				}
 				return [
 					{
-						owner_id: joined?.semester?.userId ?? null,
+						owner_id: ownerId,
+						has_access: hasAccess,
+						can_edit: canEdit,
+						can_personal_cancel: true,
+						is_locked_shared_cancel: false,
 						course_id: joined?.course?.id ?? null
 					}
 				];
@@ -459,7 +554,7 @@ export function createFakeExecutor(options: {
 				return [{ owner_id: sem?.userId ?? null, ids: parsed.map((c) => c.id) }];
 			}
 
-			if (querySql.includes('WITH sem AS') && querySql.includes('AS course')) {
+			if (querySql.includes('WITH sem AS') && /\bAS course\b/.test(querySql)) {
 				const sem = (rows.semesters[0] ?? joinedRows.semesters?.[0]) as Row | undefined;
 				const id =
 					(matchParam(querySql, params, /COALESCE\(\$(\d+)::uuid, gen_random_uuid\(\)\)/) as
@@ -540,12 +635,118 @@ export function createFakeExecutor(options: {
 							candidates.map((c) => (c.id === sem?.id && newStart ? { ...c, startDate: newStart } : c)),
 							rows.users?.[0]?.activeSemesterId
 						);
+				const semOwnerId = (sem?.userId as string | null) ?? null;
 				return [
 					{
-						owner_id: sem?.userId ?? null,
+						owner_id: semOwnerId,
+						has_access: isOwnerOf(semOwnerId) || isMemberOf(sem?.id),
 						new_start: newStart,
 						new_end: newEnd,
 						active_semester_id: activeId
+					}
+				];
+			}
+
+			if (querySql.includes('AS day_notes') && querySql.includes('WITH sem AS')) {
+				const semId = matchParam(querySql, params, /WHERE id = \$(\d+)::uuid/) as
+					| string
+					| undefined;
+				const sem = rows.semesters.find((s) => s.id === semId && !s.deletedAt);
+				if (!sem) return [{ found: false }];
+				const semCourses = rows.courses.filter((c) => c.semesterId === sem.id && !c.deletedAt);
+				const courseIds = new Set(semCourses.map((c) => c.id));
+				const prefByCourse = new Map(
+					rows.userCoursePreferences.map((p) => [p.courseId as string, p])
+				);
+				return [
+					{
+						found: true,
+						name: sem.name,
+						start_date: sem.startDate,
+						end_date: sem.endDate,
+						share_code: sem.shareCode ?? null,
+						sync_version: sem.syncVersion ?? 1,
+						member_count: 1 + rows.semesterMembers.filter((m) => m.semesterId === sem.id).length,
+						is_shared: Boolean(sem.isShared),
+						is_owner: isOwnerOf(sem.userId),
+						is_admin: false,
+						allowed_course_ids: [],
+						courses: semCourses.map((c) => {
+							const pref = prefByCourse.get(c.id as string);
+							return {
+								id: c.id,
+								semester_id: c.semesterId,
+								name: c.name,
+								color: c.color,
+								icon_svg: c.iconSvg ?? null,
+								threshold: c.threshold ?? 75,
+								od_is_present: Boolean(c.odIsPresent),
+								hidden: pref?.hidden ?? false,
+								custom_name: pref?.customName ?? null,
+								custom_color: pref?.customColor ?? null,
+								custom_icon_svg: pref?.customIconSvg ?? null,
+								custom_threshold: pref?.customThreshold ?? null,
+								custom_od_is_present: pref?.customOdIsPresent ?? null
+							};
+						}),
+						schedules: rows.classSchedules
+							.filter((s) => courseIds.has(s.courseId) && !s.deletedAt)
+							.map((s) => ({
+								id: s.id,
+								course_id: s.courseId,
+								schedule_type: s.scheduleType,
+								day: s.day,
+								specific_date: s.specificDate ?? null,
+								start_time: s.startTime ?? null,
+								end_time: s.endTime ?? null
+							})),
+						records: rows.attendanceRecords
+							.filter((r) => courseIds.has(r.courseId) && !r.deletedAt)
+							.map((r) => ({
+								course_id: r.courseId,
+								schedule_id: r.scheduleId,
+								date: r.date,
+								status: r.status,
+								cleared_override: Boolean(r.clearedOverride),
+								updated_at:
+									r.updatedAt instanceof Date
+										? r.updatedAt.toISOString()
+										: String(r.updatedAt ?? new Date().toISOString())
+							})),
+						shared_cancellations: rows.sharedCancellations
+							.filter((sc) => sc.semesterId === sem.id && courseIds.has(sc.courseId) && !sc.deletedAt)
+							.map((sc) => ({
+								course_id: sc.courseId,
+								schedule_id: sc.scheduleId,
+								date: sc.date,
+								updated_at:
+									sc.updatedAt instanceof Date
+										? sc.updatedAt.toISOString()
+										: String(sc.updatedAt ?? new Date().toISOString())
+							})),
+						notes: rows.classNotes
+							.filter((n) => courseIds.has(n.courseId) && !n.deletedAt)
+							.map((n) => ({
+								course_id: n.courseId,
+								schedule_id: n.scheduleId,
+								date: n.date,
+								note: n.note,
+								updated_at:
+									n.updatedAt instanceof Date
+										? n.updatedAt.toISOString()
+										: String(n.updatedAt ?? new Date().toISOString())
+							})),
+						day_notes: rows.dayNotes
+							.filter((dn) => dn.semesterId === sem.id && !dn.deletedAt)
+							.map((dn) => ({
+								semester_id: dn.semesterId,
+								date: dn.date,
+								note: dn.note,
+								updated_at:
+									dn.updatedAt instanceof Date
+										? dn.updatedAt.toISOString()
+										: String(dn.updatedAt ?? new Date().toISOString())
+							}))
 					}
 				];
 			}

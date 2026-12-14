@@ -1,3 +1,4 @@
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '$lib/types';
 import { createFakeExecutor } from './writes/testUtils';
@@ -11,7 +12,7 @@ const holder = vi.hoisted(() => {
 	};
 	return {
 		defaultSelect,
-		execute: vi.fn(async () => []),
+		execute: vi.fn(async (_query: unknown) => []),
 		dbOverride: null as ReturnType<typeof createFakeExecutor>['executor'] | null
 	};
 });
@@ -126,6 +127,9 @@ describe('getOwnedSemesterRawState', () => {
 		holder.execute.mockResolvedValueOnce([
 			{
 				found: true,
+				is_shared: false,
+				is_owner: true,
+				is_admin: false,
 				courses: [
 					{
 						id: courseId,
@@ -179,6 +183,9 @@ describe('getOwnedSemesterRawState', () => {
 
 		const state = await getOwnedSemesterRawState('11111111-1111-4111-8111-111111111111', semId);
 		expect(holder.execute).toHaveBeenCalledTimes(1);
+		const executedSql = new PgDialect().sqlToQuery(holder.execute.mock.calls[0][0] as never).sql;
+		expect(executedSql).toContain('sm.semester_id = semesters.id');
+		expect(executedSql).not.toContain('sm.semester_id = id');
 		expect(state).toEqual({
 			rawCourses: [
 				{
@@ -189,6 +196,9 @@ describe('getOwnedSemesterRawState', () => {
 					iconSvg: 'book-open',
 					threshold: 75,
 					odIsPresent: true,
+					hidden: false,
+					canEditShared: true,
+					isCustomized: false,
 					schedules: [
 						{
 							id: schedId,
@@ -211,6 +221,7 @@ describe('getOwnedSemesterRawState', () => {
 					updatedAt: '2026-11-26T09:00:00.000Z'
 				}
 			],
+			sharedCancellations: [],
 			notes: [
 				{
 					courseId,

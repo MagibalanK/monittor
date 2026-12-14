@@ -4,6 +4,7 @@ import {
 	check,
 	date,
 	index,
+	integer,
 	jsonb,
 	numeric,
 	pgEnum,
@@ -38,6 +39,8 @@ export const dayOfWeekEnum = pgEnum('day_of_week', [
 ]);
 
 export const scheduleTypeEnum = pgEnum('schedule_type', ['REPEATING', 'AD_HOC']);
+
+export const semesterMemberRoleEnum = pgEnum('semester_member_role', ['ADMIN', 'MEMBER']);
 
 // ==============================================================================
 // 2. TABLES DEFINITIONS
@@ -103,10 +106,32 @@ export const semesters = pgTable(
 		name: text('name').notNull(),
 		startDate: date('start_date', { mode: 'string' }).notNull(),
 		endDate: date('end_date', { mode: 'string' }).notNull(),
+		isShared: boolean('is_shared').notNull().default(false),
+		shareCode: text('share_code').unique(),
+		syncVersion: integer('sync_version').notNull().default(1),
 		deletedAt: timestamp('deleted_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [index('idx_semesters_user').on(table.userId)]
+);
+
+export const semesterMembers = pgTable(
+	'semester_members',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		semesterId: uuid('semester_id')
+			.notNull()
+			.references(() => semesters.id, { onDelete: 'cascade' }),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		role: semesterMemberRoleEnum('role').notNull().default('MEMBER'),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		unique('semester_members_sem_user_unique').on(table.semesterId, table.userId),
+		index('idx_semester_members_user').on(table.userId)
+	]
 );
 
 export const courses = pgTable(
@@ -125,6 +150,51 @@ export const courses = pgTable(
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [index('idx_courses_semester').on(table.semesterId)]
+);
+
+export const semesterAdminCourses = pgTable(
+	'semester_admin_courses',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		semesterId: uuid('semester_id')
+			.notNull()
+			.references(() => semesters.id, { onDelete: 'cascade' }),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		courseId: uuid('course_id')
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		unique('semester_admin_courses_unique').on(table.semesterId, table.userId, table.courseId),
+		index('idx_semester_admin_courses_sem_user').on(table.semesterId, table.userId)
+	]
+);
+
+export const userCoursePreferences = pgTable(
+	'user_course_preferences',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		courseId: uuid('course_id')
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		hidden: boolean('hidden').notNull().default(false),
+		customName: text('custom_name'),
+		customColor: text('custom_color'),
+		customIconSvg: text('custom_icon_svg'),
+		customThreshold: numeric('custom_threshold', { precision: 5, scale: 2 }),
+		customOdIsPresent: boolean('custom_od_is_present'),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		unique('user_course_prefs_user_course_unique').on(table.userId, table.courseId),
+		index('idx_user_course_prefs_user').on(table.userId)
+	]
 );
 
 export const classSchedules = pgTable(
@@ -153,10 +223,38 @@ export const classSchedules = pgTable(
 	]
 );
 
+export const sharedCancellations = pgTable(
+	'shared_cancellations',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		semesterId: uuid('semester_id')
+			.notNull()
+			.references(() => semesters.id, { onDelete: 'cascade' }),
+		courseId: uuid('course_id')
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		scheduleId: uuid('schedule_id')
+			.notNull()
+			.references(() => classSchedules.id, { onDelete: 'cascade' }),
+		date: date('date', { mode: 'string' }).notNull(),
+		deletedAt: timestamp('deleted_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		unique('shared_cancellations_schedule_date_unique').on(table.scheduleId, table.date),
+		index('idx_shared_cancellations_sem_date').on(table.semesterId, table.date),
+		index('idx_shared_cancellations_course').on(table.courseId)
+	]
+);
+
 export const attendanceRecords = pgTable(
 	'attendance_records',
 	{
 		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
 		courseId: uuid('course_id')
 			.notNull()
 			.references(() => courses.id, { onDelete: 'cascade' }),
@@ -165,13 +263,18 @@ export const attendanceRecords = pgTable(
 			.references(() => classSchedules.id, { onDelete: 'cascade' }),
 		date: date('date', { mode: 'string' }).notNull(),
 		status: attendanceStatusEnum('status').notNull(),
+		clearedOverride: boolean('cleared_override').notNull().default(false),
 		deletedAt: timestamp('deleted_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [
-		unique('attendance_records_schedule_date_unique').on(table.scheduleId, table.date),
-		index('idx_records_course_date').on(table.courseId, table.date),
+		unique('attendance_records_user_schedule_date_unique').on(
+			table.userId,
+			table.scheduleId,
+			table.date
+		),
+		index('idx_records_user_course_date').on(table.userId, table.courseId, table.date),
 		index('idx_records_schedule').on(table.scheduleId)
 	]
 );
@@ -180,6 +283,9 @@ export const classNotes = pgTable(
 	'class_notes',
 	{
 		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
 		courseId: uuid('course_id')
 			.notNull()
 			.references(() => courses.id, { onDelete: 'cascade' }),
@@ -193,8 +299,8 @@ export const classNotes = pgTable(
 		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [
-		unique('class_notes_schedule_date_unique').on(table.scheduleId, table.date),
-		index('idx_notes_course_date').on(table.courseId, table.date),
+		unique('class_notes_user_schedule_date_unique').on(table.userId, table.scheduleId, table.date),
+		index('idx_notes_user_course_date').on(table.userId, table.courseId, table.date),
 		index('idx_notes_schedule').on(table.scheduleId)
 	]
 );
@@ -203,6 +309,9 @@ export const dayNotes = pgTable(
 	'day_notes',
 	{
 		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
 		semesterId: uuid('semester_id')
 			.notNull()
 			.references(() => semesters.id, { onDelete: 'cascade' }),
@@ -213,8 +322,8 @@ export const dayNotes = pgTable(
 		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [
-		unique('day_notes_semester_date_unique').on(table.semesterId, table.date),
-		index('idx_day_notes_semester_date').on(table.semesterId, table.date)
+		unique('day_notes_user_semester_date_unique').on(table.userId, table.semesterId, table.date),
+		index('idx_day_notes_user_semester_date').on(table.userId, table.semesterId, table.date)
 	]
 );
 
@@ -236,8 +345,12 @@ export const activityLogs = pgTable(
 
 export type UserRow = typeof users.$inferSelect;
 export type SemesterRow = typeof semesters.$inferSelect;
+export type SemesterMemberRow = typeof semesterMembers.$inferSelect;
+export type SemesterAdminCourseRow = typeof semesterAdminCourses.$inferSelect;
+export type UserCoursePreferenceRow = typeof userCoursePreferences.$inferSelect;
 export type CourseRow = typeof courses.$inferSelect;
 export type ClassScheduleRow = typeof classSchedules.$inferSelect;
+export type SharedCancellationRow = typeof sharedCancellations.$inferSelect;
 export type AttendanceRecordRow = typeof attendanceRecords.$inferSelect;
 export type ClassNoteRow = typeof classNotes.$inferSelect;
 export type DayNoteRow = typeof dayNotes.$inferSelect;

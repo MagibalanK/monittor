@@ -12,6 +12,7 @@ export type ActivityType = UndoableActivity['type'];
 export const ATTENDANCE_ACTIVITY_TYPES: readonly ActivityType[] = [
 	'ATTENDANCE',
 	'DAY_BULK_ATTENDANCE',
+	'HOLIDAYS',
 	'RESCHEDULE',
 	'COMP_ADD',
 	'COMP_DELETE'

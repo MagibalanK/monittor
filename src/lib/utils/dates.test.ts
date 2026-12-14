@@ -7,10 +7,12 @@ import {
 	formatOrdinalDayMonth,
 	formatShortDate,
 	formatWeekRange,
+	getCalendarMonthGrid,
 	getDayOfWeekFromIso,
 	getWeekDays,
 	getWeekStartMonday,
-	isWeekendIso
+	isWeekendIso,
+	parseDateDDMMYYYY
 } from './dates';
 
 describe('date utilities', () => {
@@ -57,5 +59,25 @@ describe('date utilities', () => {
 		expect(formatFullOrdinalDate('2026-12-13')).toBe('Sunday, 13th Dec 2026');
 		expect(formatWeekRange('2026-12-07')).toBe('7th Dec - 13th Dec');
 		expect(formatWeekRange('2026-11-30')).toBe('30th Nov - 6th Dec');
+	});
+
+	it('parses DD-MM-YYYY strings strictly and rejects invalid dates', () => {
+		expect(parseDateDDMMYYYY('13-12-2026')).toBe('2026-12-13');
+		expect(parseDateDDMMYYYY('5-1-2026')).toBe('2026-01-05');
+		expect(parseDateDDMMYYYY('13/12/2026')).toBe('2026-12-13');
+		expect(parseDateDDMMYYYY('13122026')).toBe('2026-12-13');
+		expect(parseDateDDMMYYYY('29-02-2024')).toBe('2024-02-29');
+		expect(parseDateDDMMYYYY('29-02-2026')).toBeNull();
+		expect(parseDateDDMMYYYY('31-04-2026')).toBeNull();
+		expect(parseDateDDMMYYYY('2026-12-13')).toBeNull();
+		expect(parseDateDDMMYYYY('13-12-1800')).toBeNull();
+	});
+
+	it('builds a Monday-first 42-cell calendar grid in UTC', () => {
+		const dec2026 = getCalendarMonthGrid(2026, 11);
+		expect(dec2026).toHaveLength(42);
+		expect(dec2026[0]).toEqual({ iso: '2026-11-30', day: 30, inCurrentMonth: false });
+		expect(dec2026[1]).toEqual({ iso: '2026-12-01', day: 1, inCurrentMonth: true });
+		expect(dec2026[31]).toEqual({ iso: '2026-12-31', day: 31, inCurrentMonth: true });
 	});
 });

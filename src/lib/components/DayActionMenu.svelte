@@ -9,7 +9,7 @@
 		getDayOfWeekFromIso,
 	} from "$lib/utils/dates";
 	import {
-		computeAnchoredPosition,
+		createAnchoredPopup,
 		dismissOnOutside,
 		portal,
 	} from "$lib/utils/portal";
@@ -22,6 +22,7 @@
 		slots,
 		dayNote,
 		anchorEl,
+		allowCancel = true,
 		onClose,
 		onBulkMark,
 		onBulkUnmark,
@@ -32,6 +33,7 @@
 		slots: CalendarSlotItem[];
 		dayNote: string | null;
 		anchorEl: HTMLElement | null;
+		allowCancel?: boolean;
 		onClose: () => void;
 		onBulkMark: (
 			date: string,
@@ -46,7 +48,6 @@
 	let moreModalOpen = $state(false);
 	let menuHeight = $state(0);
 	let menuContainerEl = $state<HTMLDivElement | null>(null);
-	let leftOffset = 0;
 
 	const hasSlots = $derived(slots.length > 0);
 	const hasDayNote = $derived(
@@ -63,74 +64,38 @@
 		return 146 + noteHeight;
 	}
 
-	function calcInitialPos() {
-		const initial = computeAnchoredPosition(
-			anchorEl,
-			MENU_WIDTH,
-			estimateHeight(),
+	let pos = $state({ left: 12, top: 12, placedAbove: false });
+	const popup = untrack(() => {
+		const controller = createAnchoredPopup(
+			{
+				anchorEl,
+				popupWidth: MENU_WIDTH,
+				height: estimateHeight(),
+			},
+			(next) => {
+				pos = next;
+			},
 		);
-		if (anchorEl && typeof window !== "undefined") {
-			leftOffset = initial.left - anchorEl.getBoundingClientRect().left;
-		}
-		return initial;
-	}
-
-	let pos = $state(untrack(() => calcInitialPos()));
-
-	function refreshPosition(lockSide = true) {
-		const effectiveHeight = menuHeight > 0 ? menuHeight : estimateHeight();
-		const next = computeAnchoredPosition(
-			anchorEl,
-			MENU_WIDTH,
-			effectiveHeight,
-		);
-		if (!anchorEl || typeof window === "undefined") {
-			pos = next;
-			return;
-		}
-		const rect = anchorEl.getBoundingClientRect();
-		leftOffset = next.left - rect.left;
-		if (!lockSide) {
-			pos = next;
-			return;
-		}
-		const top = pos.placedAbove
-			? Math.max(12, rect.top - 6 - effectiveHeight)
-			: Math.min(
-					rect.bottom + 6,
-					Math.max(12, window.innerHeight - effectiveHeight - 12),
-				);
-		pos = { left: next.left, top, placedAbove: pos.placedAbove };
-	}
-
-	function followAnchor() {
-		if (!anchorEl || typeof window === "undefined") return;
-		const effectiveHeight = menuHeight > 0 ? menuHeight : estimateHeight();
-		const rect = anchorEl.getBoundingClientRect();
-		pos = {
-			left: rect.left + leftOffset,
-			top: pos.placedAbove
-				? rect.top - 6 - effectiveHeight
-				: rect.bottom + 6,
-			placedAbove: pos.placedAbove,
-		};
-	}
+		pos = controller.position;
+		return controller;
+	});
 
 	function staggerOf(topDownIndex: number): number {
 		return topDownIndex;
 	}
 
 	$effect(() => {
-		void anchorEl;
+		const height = menuHeight > 0 ? menuHeight : estimateHeight();
+		popup.setSpec({ anchorEl, popupWidth: MENU_WIDTH, height });
 		void hasDayNote;
-		void menuHeight;
 		void tick().then(() => {
-			refreshPosition(true);
+			popup.refresh(true);
 		});
 	});
 
 	function triggerBulkMark(status: AttendanceStatus) {
 		if (!hasSlots) return;
+		if (status === "CANCELLED" && !allowCancel) return;
 		const targetDate = date;
 		const targetSlots = slots;
 		onClose();
@@ -139,7 +104,6 @@
 </script>
 
 <svelte:window
-	onresize={() => refreshPosition(false)}
 	onkeydown={(e) => {
 		if (e.key === "Escape" && !moreModalOpen) {
 			onClose();
@@ -152,6 +116,7 @@
 		{date}
 		{slots}
 		{dayNote}
+		{allowCancel}
 		{onClose}
 		{onBulkMark}
 		{onBulkUnmark}
@@ -166,7 +131,8 @@
 		use:dismissOnOutside={{
 			enabled: !moreModalOpen,
 			onDismiss: onClose,
-			onScroll: followAnchor,
+			onScroll: () => popup.follow(),
+			onResize: () => popup.refresh(false),
 		}}
 		data-day-action-menu
 		class="fixed z-[9999] w-40 flex {pos.placedAbove
@@ -214,7 +180,7 @@
 
 		<button
 			type="button"
-			disabled={!hasSlots}
+			disabled={!hasSlots || !allowCancel}
 			onclick={() => triggerBulkMark("CANCELLED")}
 			style="--stagger: {staggerOf(2)};"
 			class="{pos.placedAbove

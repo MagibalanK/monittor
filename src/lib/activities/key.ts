@@ -46,6 +46,7 @@ export function activitySaveKeys(activity: UndoableActivity): string[] {
 			keys = [attendanceSaveKey(activity.scheduleId, activity.date)];
 			break;
 		case 'DAY_BULK_ATTENDANCE':
+		case 'HOLIDAYS':
 			keys = activity.changes.map((entry) => attendanceSaveKey(entry.scheduleId, entry.date));
 			break;
 		case 'CLASS_NOTE':
@@ -130,6 +131,7 @@ export function activityReadKeys(activity: UndoableActivity): string[] {
 			];
 			break;
 		case 'DAY_BULK_ATTENDANCE':
+		case 'HOLIDAYS':
 			keys = [
 				semesterSaveKey(activity.semesterId),
 				...activity.changes.flatMap((entry) => [

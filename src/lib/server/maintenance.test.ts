@@ -39,19 +39,20 @@ describe('maybePurgeExpiredSoftDeletes', () => {
 		vi.setSystemTime(new Date('2026-11-26T12:00:00.000Z'));
 
 		await maybePurgeExpiredSoftDeletes(USER_A);
-		expect(operationCount(db)).toBe(8); // 2 selects + 6 deletes
+		expect(operationCount(db)).toBe(9); // 2 selects + 7 deletes (including sharedCancellations)
+		expect(db.deletes.map((d) => d.table)).toContain('sharedCancellations');
 		// 2026-11-26 in Asia/Kolkata starts at 2026-11-25T18:30:00.000Z.
 		expect(db.params(db.deletes[0].where)).toContain('2026-11-25T18:30:00.000Z');
 
 		await maybePurgeExpiredSoftDeletes(USER_A);
-		expect(operationCount(db)).toBe(8);
+		expect(operationCount(db)).toBe(9);
 
 		await maybePurgeExpiredSoftDeletes(USER_B);
-		expect(operationCount(db)).toBe(16);
+		expect(operationCount(db)).toBe(18);
 
 		// 2026-11-26T19:00Z is already 2026-11-27 in Asia/Kolkata.
 		vi.setSystemTime(new Date('2026-11-26T19:00:00.000Z'));
 		await maybePurgeExpiredSoftDeletes(USER_A);
-		expect(operationCount(db)).toBe(24);
+		expect(operationCount(db)).toBe(27);
 	});
 });

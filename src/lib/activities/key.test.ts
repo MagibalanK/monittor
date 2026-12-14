@@ -116,6 +116,33 @@ const keyCases: { name: string; activity: UndoableActivity; expected: string[] }
 		expected: ['attendance:sched-2:2026-11-26']
 	},
 	{
+		name: 'HOLIDAYS',
+		activity: {
+			id: 'activity-holidays',
+			type: 'HOLIDAYS',
+			semesterId: SEMESTER,
+			startDate: DATE,
+			endDate: OTHER_DATE,
+			changes: [
+				{
+					courseId: COURSE,
+					scheduleId: SCHEDULE,
+					date: DATE,
+					before: null,
+					after: record(SCHEDULE, DATE, 'CANCELLED')
+				},
+				{
+					courseId: COURSE,
+					scheduleId: SCHEDULE,
+					date: OTHER_DATE,
+					before: record(SCHEDULE, OTHER_DATE, 'ATTENDED'),
+					after: record(SCHEDULE, OTHER_DATE, 'CANCELLED')
+				}
+			]
+		},
+		expected: [`attendance:${SCHEDULE}:${DATE}`, `attendance:${SCHEDULE}:${OTHER_DATE}`]
+	},
+	{
 		name: 'RESCHEDULE',
 		activity: reschedule,
 		expected: [`attendance:${SCHEDULE}:${DATE}`, `schedule:${COMP_SCHEDULE}`]

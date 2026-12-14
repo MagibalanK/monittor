@@ -4,7 +4,8 @@ import type {
 	DayNoteDTO,
 	RawCourseDTO,
 	ScheduleSlotDTO,
-	SemesterDTO
+	SemesterDTO,
+	SharedCancellationDTO
 } from '$lib/types';
 
 export type ActivityDirection = 'undo' | 'redo';
@@ -19,18 +20,40 @@ export type UndoableActivity =
 			date: string;
 			before: AttendanceRecordDTO | null;
 			after: AttendanceRecordDTO | null;
+			isSharedCancellation?: boolean;
+			sharedBefore?: SharedCancellationDTO | null;
+			sharedAfter?: SharedCancellationDTO | null;
 	  }
 	| {
 			id: string;
 			type: 'DAY_BULK_ATTENDANCE';
 			semesterId: string;
 			date: string;
+			isSharedCancellation?: boolean;
 			changes: Array<{
 				courseId: string;
 				scheduleId: string;
 				date: string;
 				before: AttendanceRecordDTO | null;
 				after: AttendanceRecordDTO | null;
+				sharedBefore?: SharedCancellationDTO | null;
+				sharedAfter?: SharedCancellationDTO | null;
+			}>;
+	  }
+	| {
+			id: string;
+			type: 'HOLIDAYS';
+			semesterId: string;
+			startDate: string;
+			endDate: string;
+			isSharedCancellation?: boolean;
+			changes: Array<{
+				courseId: string;
+				scheduleId: string;
+				date: string;
+				before: AttendanceRecordDTO | null;
+				after: AttendanceRecordDTO;
+				alreadySharedCancelled?: boolean;
 			}>;
 	  }
 	| {
@@ -57,6 +80,9 @@ export type UndoableActivity =
 			semesterId: string;
 			cancelledBefore: AttendanceRecordDTO | null;
 			cancelledAfter: AttendanceRecordDTO;
+			isSharedCancellation?: boolean;
+			sharedBefore?: SharedCancellationDTO | null;
+			sharedAfter?: SharedCancellationDTO | null;
 			compSchedule: ScheduleSlotDTO;
 	  }
 	| {

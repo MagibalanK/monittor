@@ -31,13 +31,18 @@
 		course = null,
 		defaultThreshold = 75,
 		defaultOdIsPresent = false,
+		personalMode = false,
+		canDelete = true,
 		onClose,
 		onSave,
 		onDelete,
+		onResetPersonal,
 	}: {
 		course?: CourseDTO | null;
 		defaultThreshold?: number;
 		defaultOdIsPresent?: boolean;
+		personalMode?: boolean;
+		canDelete?: boolean;
 		onClose: () => void;
 		onSave: (payload: {
 			id?: string;
@@ -54,6 +59,7 @@
 			}[];
 		}) => void;
 		onDelete?: (courseId: string) => void;
+		onResetPersonal?: (courseId: string) => void;
 	} = $props();
 
 	let name = $state("");
@@ -159,6 +165,7 @@
 			return;
 		}
 		if (
+			!personalMode &&
 			schedules.some(
 				(s) => s.startTime && s.endTime && s.endTime < s.startTime,
 			)
@@ -195,6 +202,12 @@
 		onDelete(course.id);
 		onClose();
 	}
+
+	function handleResetPersonal() {
+		if (!course || !onResetPersonal) return;
+		onResetPersonal(course.id);
+		onClose();
+	}
 </script>
 
 <svelte:window
@@ -229,7 +242,11 @@
 			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
 		>
 			<h2 class="text-lg font-extrabold text-ink">
-				{course ? "Edit Course & Schedule" : "Add New Course"}
+				{personalMode
+					? "Customize Course"
+					: course
+						? "Edit Course & Schedule"
+						: "Add New Course"}
 			</h2>
 			<button
 				type="button"
@@ -388,92 +405,106 @@
 			</div>
 		</div>
 
-		<div class="space-y-2">
-			<div class="flex items-center justify-between">
-				<span class="text-[13px] font-extrabold text-ink-strong"
-					>Weekly Repeating Classes</span
-				>
-				<button
-					type="button"
-					onclick={addScheduleRow}
-					class="paper-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-ink text-xs font-extrabold inline-flex items-center gap-1"
-				>
-					<Plus class="w-3 h-3" /> Add Slot
-				</button>
-			</div>
-
-			{#if schedules.length === 0}
-				<p class="text-xs text-ink-subtle italic">
-					No weekly repeating slots
-				</p>
-			{:else}
-				<div
-					bind:this={slotsListEl}
-					class="course-slots-list space-y-2 max-h-48 overflow-y-auto pr-1"
-				>
-					{#each schedules as slot, idx (slot)}
-						<div
-							class="flex flex-wrap min-[460px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-edge-subtle bg-surface-muted"
-						>
-							<select
-								bind:value={slot.day}
-								class="order-1 px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-bold"
-							>
-								{#each DAYS_ORDER as d}
-									<option value={d}
-										>{DAY_LABELS[d]}</option
-									>
-								{/each}
-							</select>
-							<div
-								class="order-3 min-[460px]:order-2 max-[459px]:w-full flex items-center gap-2"
-							>
-								<input
-									type="time"
-									bind:value={slot.startTime}
-									title="Start time (optional)"
-									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
-								/>
-								<span class="text-[13px] text-ink-subtle">to</span>
-								<input
-									type="time"
-									bind:value={slot.endTime}
-									title="End time (optional)"
-									class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
-								/>
-							</div>
-							<div
-								class="order-2 min-[460px]:order-3 ml-auto flex items-center gap-1"
-							>
-								<button
-									type="button"
-									onclick={() => cloneScheduleRow(idx)}
-									class="p-1.5 rounded-lg hover:bg-surface-hover text-ink-secondary"
-									title="Clone slot"
-									aria-label="Clone slot"
-								>
-									<Copy class="w-3.5 h-3.5" />
-								</button>
-								<button
-									type="button"
-									onclick={() => removeScheduleRow(idx)}
-									class="p-1.5 rounded-lg hover:bg-surface-hover text-ink-secondary"
-									title="Remove slot"
-									aria-label="Remove slot"
-								>
-									<Trash2 class="w-3.5 h-3.5" />
-								</button>
-							</div>
-						</div>
-					{/each}
+		{#if !personalMode}
+			<div class="space-y-2">
+				<div class="flex items-center justify-between">
+					<span class="text-[13px] font-extrabold text-ink-strong"
+						>Weekly Repeating Classes</span
+					>
+					<button
+						type="button"
+						onclick={addScheduleRow}
+						class="paper-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-ink text-xs font-extrabold inline-flex items-center gap-1"
+					>
+						<Plus class="w-3 h-3" /> Add Slot
+					</button>
 				</div>
-			{/if}
-		</div>
+
+				{#if schedules.length === 0}
+					<p class="text-xs text-ink-subtle italic">
+						No weekly repeating slots
+					</p>
+				{:else}
+					<div
+						bind:this={slotsListEl}
+						class="course-slots-list space-y-2 max-h-48 overflow-y-auto pr-1"
+					>
+						{#each schedules as slot, idx (slot)}
+							<div
+								class="flex flex-wrap min-[460px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-edge-subtle bg-surface-muted"
+							>
+								<select
+									bind:value={slot.day}
+									class="order-1 px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-bold"
+								>
+									{#each DAYS_ORDER as d}
+										<option value={d}
+											>{DAY_LABELS[d]}</option
+										>
+									{/each}
+								</select>
+								<div
+									class="order-3 min-[460px]:order-2 max-[459px]:w-full flex items-center gap-2"
+								>
+									<input
+										type="time"
+										bind:value={slot.startTime}
+										title="Start time (optional)"
+										class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
+									/>
+									<span class="text-[13px] text-ink-subtle">to</span>
+									<input
+										type="time"
+										bind:value={slot.endTime}
+										title="End time (optional)"
+										class="px-2 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-mono-num"
+									/>
+								</div>
+								<div
+									class="order-2 min-[460px]:order-3 ml-auto flex items-center gap-1"
+								>
+									<button
+										type="button"
+										onclick={() => cloneScheduleRow(idx)}
+										class="p-1.5 rounded-lg hover:bg-surface-hover text-ink-secondary"
+										title="Clone slot"
+										aria-label="Clone slot"
+									>
+										<Copy class="w-3.5 h-3.5" />
+									</button>
+									<button
+										type="button"
+										onclick={() => removeScheduleRow(idx)}
+										class="p-1.5 rounded-lg hover:bg-surface-hover text-ink-secondary"
+										title="Remove slot"
+										aria-label="Remove slot"
+									>
+										<Trash2 class="w-3.5 h-3.5" />
+									</button>
+								</div>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
 
 		<div
 			class="pt-3 border-t border-dashed border-edge-subtle flex flex-wrap items-center justify-between gap-2"
 		>
-			{#if course && onDelete}
+			{#if personalMode}
+				{#if course?.isCustomized && onResetPersonal}
+					<button
+						type="button"
+						onclick={handleResetPersonal}
+						class="paper-btn px-3 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-bold text-ink-secondary"
+					>
+						Reset
+					</button>
+				{:else}
+					<span></span>
+				{/if}
+			{:else if course && canDelete && onDelete}
 				{#if !confirmDelete}
 					<button
 						type="button"

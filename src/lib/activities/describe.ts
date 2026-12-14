@@ -78,6 +78,17 @@ export function describeActivity(activity: UndoableActivity, state: ActivitiesSt
 				date ? `on ${date}` : null
 			);
 		}
+		case 'HOLIDAYS': {
+			const start = shortDate(activity.startDate);
+			const end = shortDate(activity.endDate);
+			if (start && end) {
+				if (activity.startDate === activity.endDate) {
+					return `holiday added on ${start}`;
+				}
+				return `holidays added (${start} to ${end})`;
+			}
+			return 'holidays added';
+		}
 		case 'CLASS_NOTE': {
 			const course = courseName(activity.courseId, state);
 			const date = shortDate(activity.date);

@@ -89,7 +89,7 @@ describe('Schedule writes', () => {
 			code: 'forbidden'
 		});
 		expect(db.executions).toHaveLength(1);
-		expect(db.executions[0].sql).toContain('WHERE owner_id =');
+		expect(db.executions[0].sql).toContain('WHERE (owner_id =');
 	});
 
 	it('soft-deletes an AD_HOC slot with a timestamp in one CTE', async () => {

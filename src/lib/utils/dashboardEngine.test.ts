@@ -227,6 +227,76 @@ describe('computeDashboardView', () => {
 		expect(upToWed.globalStats).toEqual({ totalPresent: 1, totalConducted: 2, percentage: 50 });
 		expect(upToWed.courses[0].timeline.map((p) => p.date)).toEqual(['2026-11-23', '2026-11-25']);
 	});
+
+	it('excludes hidden courses from stats, todayClasses, and timetableSlots and enforces sharedCancellations for non-editors', () => {
+		const hiddenCourse = {
+			...rawCourses[0],
+			id: 'c-hidden',
+			hidden: true,
+			schedules: [
+				{
+					...rawCourses[0].schedules[0],
+					id: 's-hidden-mon',
+					courseId: 'c-hidden'
+				}
+			]
+		};
+
+		const view = computeDashboardView({
+			activeSemester: { ...semester, isShared: true, isOwner: false, isAdmin: false },
+			rawCourses: [...rawCourses, hiddenCourse],
+			records: [
+				{
+					courseId: 'c-1',
+					scheduleId: 's-mon',
+					date: '2026-11-23',
+					status: 'ATTENDED',
+					updatedAt: '2026-11-23T09:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-wed',
+					date: '2026-11-25',
+					status: 'CANCELLED',
+					clearedOverride: true,
+					updatedAt: '2026-11-25T10:00:00Z'
+				}
+			],
+			sharedCancellations: [
+				// Non-editor cannot override shared cancellation with ATTENDED
+				{
+					courseId: 'c-1',
+					scheduleId: 's-mon',
+					date: '2026-11-23',
+					updatedAt: '2026-11-23T08:00:00Z'
+				},
+				// Legacy clearedOverride marker cannot suppress shared cancellation
+				{
+					courseId: 'c-1',
+					scheduleId: 's-wed',
+					date: '2026-11-25',
+					updatedAt: '2026-11-25T08:00:00Z'
+				},
+				// Unoverridden -> shows CANCELLED
+				{
+					courseId: 'c-1',
+					scheduleId: 's-sat-comp',
+					date: '2026-11-28',
+					updatedAt: '2026-11-28T08:00:00Z'
+				}
+			],
+			todayIso: '2026-11-25',
+			weekAnchorIso: '2026-11-25',
+			excludeWeekends: true
+		});
+
+		expect(view.courses.map((c) => c.id)).toEqual(['c-1']);
+		expect(view.timetableSlots['c-hidden:2026-11-23']).toBeUndefined();
+		expect(view.timetableSlots['c-1:2026-11-23'][0].status).toBe('CANCELLED');
+		expect(view.timetableSlots['c-1:2026-11-25'][0].status).toBe('CANCELLED');
+		expect(view.timetableSlots['c-1:2026-11-28'][0].status).toBe('CANCELLED');
+		expect(view.globalStats).toEqual({ totalPresent: 0, totalConducted: 0, percentage: 0 });
+	});
 });
 
 describe('resolveDefaultWeekAnchorIso', () => {

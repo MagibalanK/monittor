@@ -64,7 +64,7 @@ describe('Attendance writes', () => {
 			)
 		).rejects.toMatchObject({ code: 'forbidden' });
 		expect(db.executions).toHaveLength(1);
-		expect(db.executions[0].sql).toContain('WHERE owner_id =');
+		expect(db.executions[0].sql).toContain('WHERE (owner_id =');
 		expect(db.executions[0].sql).toContain('FROM authorized');
 	});
 

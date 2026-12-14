@@ -7,29 +7,27 @@
 
 	const ERROR_MESSAGES: Record<string, string> = {
 		db_not_configured:
-			"PostgreSQL DATABASE_URL is not configured yet in .env.",
-		google_not_configured:
-			"Google OAuth credentials (GOOGLE_CLIENT_ID / SECRET) are missing in .env.",
-		dauth_not_configured:
-			"DAuth credentials (DAUTH_CLIENT_ID / SECRET) are missing in .env.",
-		invalid_oauth_state:
-			"Sign-in session expired or state mismatch. Please try again.",
+			"Sign-in is temporarily unavailable. Please try again later.",
+		google_not_configured: "Google sign-in is currently unavailable.",
+		dauth_not_configured: "DAuth sign-in is currently unavailable.",
+		invalid_oauth_state: "Sign-in session expired. Please try again.",
 		google_token_failed:
-			"Google token exchange failed. Check client secret & redirect URI.",
-		google_userinfo_failed: "Could not retrieve your Google profile.",
+			"Could not complete Google sign-in. Please try again.",
+		google_userinfo_failed:
+			"Could not retrieve your Google profile. Please try again.",
 		google_unverified_email:
 			"Please use a Google account with a verified email address.",
 		dauth_token_failed:
-			"DAuth token exchange failed. Check DAuth credentials & redirect URI.",
+			"Could not complete DAuth sign-in. Please try again.",
 		dauth_userinfo_failed:
-			"Could not retrieve NIT Trichy profile from DAuth.",
+			"Could not retrieve your DAuth profile. Please try again.",
 		access_denied: "Sign-in was cancelled.",
 	};
 
 	const errorMessage = $derived(
 		data.errorCode
 			? (ERROR_MESSAGES[data.errorCode] ??
-					`Authentication error: ${data.errorCode}`)
+					"Sign-in failed. Please try again.")
 			: null,
 	);
 </script>
@@ -58,22 +56,10 @@
 					<AlertTriangle
 						class="w-4 h-4 shrink-0 mt-0.5 text-od-text"
 					/>
-					<div>
-						<p class="font-bold">
-							Setup needed: Database not connected
-						</p>
-						<p class="mt-0.5 leading-relaxed">
-							Add your PostgreSQL <code
-								class="font-mono-num bg-warning-chip px-1 rounded"
-								>DATABASE_URL</code
-							>
-							and OAuth keys to
-							<code
-								class="font-mono-num bg-warning-chip px-1 rounded"
-								>.env</code
-							> to sign in.
-						</p>
-					</div>
+					<p class="font-medium leading-relaxed">
+						Sign-in is temporarily unavailable. Please try again
+						later.
+					</p>
 				</div>
 			{/if}
 
@@ -168,27 +154,5 @@
 				</a>
 			</div>
 		</div>
-
-		{#if !data.googleConfigured || !data.dauthConfigured}
-			<div
-				class="paper-card-sm bg-surface-raised p-4 text-[12.5px] text-ink-muted space-y-1.5"
-			>
-				<p class="font-bold text-ink-strong">
-					OAuth Callback URLs for Setup:
-				</p>
-				<p>
-					DAuth: <code
-						class="font-mono-num bg-surface-subtle-hover px-1.5 py-0.5 rounded select-all"
-						>{data.dauthRedirectUri}</code
-					>
-				</p>
-				<p>
-					Google: <code
-						class="font-mono-num bg-surface-subtle-hover px-1.5 py-0.5 rounded select-all"
-						>{data.googleRedirectUri}</code
-					>
-				</p>
-			</div>
-		{/if}
 	</div>
 </div>

@@ -1,16 +1,26 @@
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { clampThreshold, DEFAULT_PREFERENCES } from '$lib/preferences';
-import { courses, semesters, type CourseRow } from '$lib/server/db/schema';
+import { getDb } from '$lib/server/db';
+import {
+	classSchedules,
+	courses,
+	semesters,
+	userCoursePreferences,
+	type CourseRow
+} from '$lib/server/db/schema';
 import { DEFAULT_COURSE_COLOR } from '$lib/theme';
 import type { RawCourseDTO } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import type { DayOfWeek } from '$lib/utils/calculations';
 import { isValidUuid } from '$lib/utils/ids';
+import { projectCourseOverrides } from '$lib/utils/sharedSemester';
 import { logActivityCte, validateActivityId } from './activity';
 import { forbidden, invalid, notFound } from './errors';
+import { canEditCourseSql, requireAccessibleCourse } from './ownership';
 import { repeatingScheduleRows, type RepeatingInput } from './schedule';
 import { SemesterWrites } from './semester';
 import {
+	assertFoundAccess,
 	assertFoundOwner,
 	executeCte,
 	executorFor,
@@ -377,12 +387,14 @@ export const CourseWrites = {
 
 		const [row] = await executeCte<{
 			owner_id: string | null;
+			can_edit?: boolean | null;
 			foreign_sched_id: string | null;
 		}>(
 			executor,
 			sql`
 				WITH target AS (
-					SELECT c.id AS course_id, s.id AS semester_id, s.user_id AS owner_id
+					SELECT c.id AS course_id, s.id AS semester_id, s.user_id AS owner_id,
+						${canEditCourseSql(sql`s.user_id`, sql`s.is_shared`, sql`s.id`, sql`c.id`, ctx.userId)} AS can_edit
 					FROM courses c
 					INNER JOIN semesters s ON c.semester_id = s.id
 					WHERE c.id = ${id}::uuid
@@ -398,7 +410,7 @@ export const CourseWrites = {
 							INNER JOIN courses c ON cs.course_id = c.id
 							INNER JOIN semesters s ON c.semester_id = s.id
 							WHERE cs.id = ANY(${uuidArraySql(providedSchedIds)})
-								AND s.user_id <> ${ctx.userId}::uuid
+								AND NOT ${canEditCourseSql(sql`s.user_id`, sql`s.is_shared`, sql`s.id`, sql`c.id`, ctx.userId)}
 							LIMIT 1
 						`
 						: sql`SELECT NULL::uuid AS id WHERE false`}
@@ -406,7 +418,7 @@ export const CourseWrites = {
 				authorized AS (
 					SELECT course_id, semester_id
 					FROM target
-					WHERE owner_id = ${ctx.userId}::uuid
+					WHERE (owner_id = ${ctx.userId}::uuid OR can_edit)
 						AND NOT EXISTS (SELECT 1 FROM foreign_sched)
 				),
 				upd_course AS (
@@ -420,6 +432,18 @@ export const CourseWrites = {
 					WHERE courses.id = authorized.course_id
 						AND courses.semester_id = authorized.semester_id
 					RETURNING courses.id
+				),
+				clear_personal_overrides AS (
+					UPDATE user_course_preferences
+					SET custom_name = NULL,
+						custom_color = NULL,
+						custom_icon_svg = NULL,
+						custom_threshold = NULL,
+						custom_od_is_present = NULL,
+						updated_at = ${nowIso}::timestamptz
+					FROM authorized
+					WHERE user_course_preferences.user_id = ${ctx.userId}::uuid
+						AND user_course_preferences.course_id = authorized.course_id
 				),
 				upsert_sched AS (
 					${hasSchedules && normalizedSchedules.length > 0
@@ -463,11 +487,12 @@ export const CourseWrites = {
 				logged AS (${logActivityCte(ctx, 'authorized')})
 				SELECT
 					(SELECT owner_id FROM target) AS owner_id,
+					(SELECT can_edit FROM target) AS can_edit,
 					(SELECT id FROM foreign_sched) AS foreign_sched_id
 			`
 		);
 
-		assertFoundOwner(row?.owner_id, ctx.userId, 'Course');
+		assertFoundAccess(row?.owner_id, Boolean(row?.can_edit), 'Course');
 		if (row?.foreign_sched_id) {
 			throw forbidden(`Cannot write foreign Schedule: ${row.foreign_sched_id}`);
 		}
@@ -575,8 +600,155 @@ export const CourseWrites = {
 				.select({ id: courses.id })
 				.from(courses)
 				.innerJoin(semesters, eq(courses.semesterId, semesters.id))
-				.where(and(inArray(courses.id, ids), ne(semesters.userId, userId)))
+				.where(
+					and(
+						inArray(courses.id, ids),
+						sql`NOT ${canEditCourseSql(semesters.userId, semesters.isShared, semesters.id, courses.id, userId)}`
+					)
+				)
 		)[0];
 		if (foreign) throw forbidden(`Cannot write foreign Course: ${foreign.id}`);
+	},
+
+	async updateUserPreferences(
+		courseId: string,
+		userId: string,
+		input: {
+			hidden?: unknown;
+			name?: unknown;
+			color?: unknown;
+			iconSvg?: unknown;
+			threshold?: unknown;
+			odIsPresent?: unknown;
+			resetCustomizations?: unknown;
+		},
+		executor: Executor = getDb()
+	): Promise<{ course: RawCourseDTO }> {
+		if (!isValidUuid(courseId)) throw notFound('Course not found');
+
+		const { course, isOwner, isAdmin } = await requireAccessibleCourse(userId, courseId, executor);
+		const row = { course };
+
+		const [existingPref] = await executor
+			.select()
+			.from(userCoursePreferences)
+			.where(
+				and(
+					eq(userCoursePreferences.userId, userId),
+					eq(userCoursePreferences.courseId, courseId)
+				)
+			)
+			.limit(1);
+
+		const hidden =
+			typeof input.hidden === 'boolean' ? input.hidden : (existingPref?.hidden ?? false);
+		const reset = input.resetCustomizations === true;
+
+		let customName = reset ? null : (existingPref?.customName ?? null);
+		if (!reset && input.name !== undefined) {
+			if (input.name === null || input.name === '') {
+				customName = null;
+			} else if (typeof input.name === 'string' && input.name.trim()) {
+				customName = input.name.trim().slice(0, 60);
+			} else {
+				throw invalid('Course name must be a non-empty string.');
+			}
+		}
+
+		let customColor = reset ? null : (existingPref?.customColor ?? null);
+		if (!reset && input.color !== undefined) {
+			customColor =
+				typeof input.color === 'string' && input.color.trim() ? input.color.trim() : null;
+		}
+
+		let customIconSvg = reset ? null : (existingPref?.customIconSvg ?? null);
+		if (!reset && input.iconSvg !== undefined) {
+			customIconSvg =
+				typeof input.iconSvg === 'string' && input.iconSvg.trim()
+					? input.iconSvg.trim()
+					: null;
+		}
+
+		let customThreshold = reset ? null : (existingPref?.customThreshold ?? null);
+		if (!reset && input.threshold !== undefined) {
+			if (input.threshold === null) {
+				customThreshold = null;
+			} else if (typeof input.threshold === 'number' && Number.isFinite(input.threshold)) {
+				customThreshold = clampThreshold(input.threshold).toFixed(2);
+			} else {
+				throw invalid('Threshold must be a valid number.');
+			}
+		}
+
+		let customOdIsPresent = reset ? null : (existingPref?.customOdIsPresent ?? null);
+		if (!reset && input.odIsPresent !== undefined) {
+			if (input.odIsPresent === null) {
+				customOdIsPresent = null;
+			} else if (typeof input.odIsPresent === 'boolean') {
+				customOdIsPresent = input.odIsPresent;
+			} else {
+				throw invalid('odIsPresent must be a boolean.');
+			}
+		}
+
+		const now = new Date();
+		await executor
+			.insert(userCoursePreferences)
+			.values({
+				userId,
+				courseId,
+				hidden,
+				customName,
+				customColor,
+				customIconSvg,
+				customThreshold,
+				customOdIsPresent,
+				updatedAt: now
+			})
+			.onConflictDoUpdate({
+				target: [userCoursePreferences.userId, userCoursePreferences.courseId],
+				set: {
+					hidden,
+					customName,
+					customColor,
+					customIconSvg,
+					customThreshold,
+					customOdIsPresent,
+					updatedAt: now
+				}
+			});
+
+		const schedRows = await executor
+			.select()
+			.from(classSchedules)
+			.where(and(eq(classSchedules.courseId, courseId), isNull(classSchedules.deletedAt)))
+			.orderBy(asc(classSchedules.startTime), asc(classSchedules.id));
+
+		const projected = projectCourseOverrides(row.course, {
+			hidden,
+			customName,
+			customColor,
+			customIconSvg,
+			customThreshold,
+			customOdIsPresent
+		});
+
+		return {
+			course: {
+				id: row.course.id,
+				semesterId: row.course.semesterId,
+				...projected,
+				canEditShared: isOwner || isAdmin,
+				schedules: schedRows.map((s) => ({
+					id: s.id,
+					courseId: s.courseId,
+					scheduleType: s.scheduleType,
+					day: s.day,
+					specificDate: s.specificDate,
+					startTime: s.startTime,
+					endTime: s.endTime
+				}))
+			}
+		};
 	}
 };

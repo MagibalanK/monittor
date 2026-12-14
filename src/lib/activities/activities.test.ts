@@ -259,6 +259,36 @@ const variants: VariantCase[] = [
 			semesters: [semester(SEM_2, 'Spring')],
 			activeSemesterId: SEM_2
 		})
+	},
+	{
+		variant: 'HOLIDAYS',
+		activity: {
+			id: 'a0000000-0000-4000-8000-000000000012',
+			type: 'HOLIDAYS',
+			semesterId: SEM_1,
+			startDate: DATE,
+			endDate: DATE_2,
+			changes: [
+				{
+					courseId: COURSE_1,
+					scheduleId: SCHED_1,
+					date: DATE,
+					before: recordAt(SCHED_1, DATE, 'ATTENDED'),
+					after: recordAt(SCHED_1, DATE, 'CANCELLED')
+				},
+				{
+					courseId: COURSE_1,
+					scheduleId: SCHED_2,
+					date: DATE_2,
+					before: null,
+					after: recordAt(SCHED_2, DATE_2, 'CANCELLED')
+				}
+			]
+		},
+		before: state({ records: [recordAt(SCHED_1, DATE, 'ATTENDED')] }),
+		after: state({
+			records: [recordAt(SCHED_1, DATE, 'CANCELLED'), recordAt(SCHED_2, DATE_2, 'CANCELLED')]
+		})
 	}
 ];
 

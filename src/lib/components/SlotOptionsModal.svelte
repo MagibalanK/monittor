@@ -38,9 +38,12 @@
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
+	import DateInput from "./DateInput.svelte";
 
 	let {
 		slot,
+		allowCancel = true,
+		attendanceLocked = false,
 		onClose,
 		onMark,
 		onUnmark,
@@ -50,6 +53,8 @@
 		onUndoActivity,
 	}: {
 		slot: CalendarSlotItem;
+		allowCancel?: boolean;
+		attendanceLocked?: boolean;
 		onClose: () => void;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
 		onUnmark: (slot: CalendarSlotItem) => void;
@@ -76,7 +81,7 @@
 	const trimmedNote = $derived(noteDraft.trim());
 	const isNoteDirty = $derived(trimmedNote !== savedNote);
 	const isNoteTooLong = $derived(trimmedNote.length > MAX_CLASS_NOTE_LENGTH);
-	const hasUnmark = $derived(slot.status !== "NO_DATA");
+	const hasUnmark = $derived(slot.status !== "NO_DATA" && !attendanceLocked);
 	const hasReschedule = $derived(
 		Boolean(onReschedule && slot.scheduleType === "REPEATING"),
 	);
@@ -90,13 +95,15 @@
 	const badge = $derived(slotStatusBadge(slot.status));
 
 	function triggerMark(status: AttendanceStatus) {
-		if (slot.status === status) return;
+		if (attendanceLocked || slot.status === status) return;
+		if (status === "CANCELLED" && !allowCancel) return;
 		trackedUndoIds = recordScopedPush(trackedUndoIds, () =>
 			onMark(slot, status),
 		);
 	}
 
 	function triggerUnmark() {
+		if (attendanceLocked) return;
 		trackedUndoIds = recordScopedPush(trackedUndoIds, () => onUnmark(slot));
 	}
 
@@ -251,8 +258,9 @@
 			<div class="grid grid-cols-2 gap-2">
 				<button
 					type="button"
+					disabled={attendanceLocked}
 					onclick={() => triggerMark("ATTENDED")}
-					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
+					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {slot.status ===
 					'ATTENDED'
 						? 'bg-present hover:bg-present-hover text-present-ink'
 						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
@@ -263,8 +271,9 @@
 
 				<button
 					type="button"
+					disabled={attendanceLocked}
 					onclick={() => triggerMark("ABSENT")}
-					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
+					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {slot.status ===
 					'ABSENT'
 						? 'bg-absent hover:bg-absent-hover text-absent-ink'
 						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
@@ -275,8 +284,9 @@
 
 				<button
 					type="button"
+					disabled={attendanceLocked}
 					onclick={() => triggerMark("OD")}
-					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
+					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {slot.status ===
 					'OD'
 						? 'bg-od hover:bg-od-hover text-od-ink'
 						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
@@ -287,8 +297,9 @@
 
 				<button
 					type="button"
+					disabled={!allowCancel || attendanceLocked}
 					onclick={() => triggerMark("CANCELLED")}
-					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl {slot.status ===
+					class="paper-btn flex items-center justify-center gap-2 px-3 py-2 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed {slot.status ===
 					'CANCELLED'
 						? 'striped-cancelled text-ink'
 						: 'bg-surface hover:bg-surface-subtle-hover text-ink'} text-[13px] font-extrabold"
@@ -349,16 +360,17 @@
 					>
 						Move this class to another date
 					</label>
-					<div class="flex items-center gap-2">
-						<input
-							id="slot-reschedule-date"
-							type="date"
-							bind:value={rescheduleDate}
-							min="1970-01-01"
-							max="2100-12-31"
-							required
-							class="flex-1 px-2.5 py-1.5 text-[13px] rounded-xl border border-edge bg-surface font-mono-num text-ink"
-						/>
+					<div class="flex flex-col min-[380px]:flex-row items-stretch min-[380px]:items-center gap-2">
+						<div class="flex-1 min-w-0">
+							<DateInput
+								id="slot-reschedule-date"
+								bind:value={rescheduleDate}
+								min="1970-01-01"
+								max="2100-12-31"
+								required
+								inputClass="px-2.5 py-1.5 text-[13px] rounded-xl border border-edge bg-surface text-ink"
+							/>
+						</div>
 						<button
 							type="submit"
 							disabled={!isValidIsoDate(rescheduleDate) ||

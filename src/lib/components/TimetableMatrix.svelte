@@ -11,6 +11,7 @@
 		Plus,
 		Sprout,
 		StickyNote,
+		TreePalm,
 		Undo2,
 		X,
 	} from "lucide-svelte";
@@ -25,10 +26,17 @@
 	import type {
 		CalendarSlotItem,
 		CourseDTO,
+		RawCourseDTO,
 		SemesterDTO,
+		SharedCancellationDTO,
 		SlotDisplayStatus,
 		WeekColumnDTO,
 	} from "$lib/types";
+	import {
+		canEditCourseShared,
+		canManageAnyCourseShared,
+		isSharedCancellationLocked,
+	} from "$lib/utils/sharedSemester";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import {
@@ -39,7 +47,7 @@
 	} from "$lib/utils/dates";
 	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import {
-		computeAnchoredPosition,
+		createAnchoredPopup,
 		dismissOnOutside,
 		portal,
 	} from "$lib/utils/portal";
@@ -58,6 +66,7 @@
 	let {
 		courses,
 		activeSemester,
+		sharedCancellations = [],
 		weekMondayIso,
 		todayIso,
 		weekColumns,
@@ -68,6 +77,7 @@
 		cutoffDate = null,
 		onToggleDateSelector,
 		onSelectCutoffDate,
+		onOpenAddHolidays,
 		onNavigateWeek,
 		onMark,
 		onUnmark,
@@ -83,6 +93,7 @@
 	}: {
 		courses: CourseDTO[];
 		activeSemester: SemesterDTO | null;
+		sharedCancellations?: SharedCancellationDTO[];
 		weekMondayIso: string;
 		todayIso: string;
 		weekColumns: WeekColumnDTO[];
@@ -93,6 +104,7 @@
 		cutoffDate?: string | null;
 		onToggleDateSelector?: () => void;
 		onSelectCutoffDate?: (date: string | null) => void;
+		onOpenAddHolidays?: () => void;
 		onNavigateWeek: (offsetWeeks: number | "today") => void;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
 		onUnmark: (slot: CalendarSlotItem) => void;
@@ -123,7 +135,12 @@
 	);
 	let multiPopupPos = $state({ left: 12, top: 12, placedAbove: false });
 	let multiCellWidth = $state(96);
-	let multiLeftOffset = 0;
+	const multiPopup = createAnchoredPopup(
+		{ anchorEl: null, popupWidth: 108, height: 128 },
+		(next) => {
+			multiPopupPos = next;
+		},
+	);
 	let multiPopupEl = $state<HTMLDivElement | null>(null);
 	const popupClickGuard = createPopupClickGuard();
 	let gridScrollEl = $state<HTMLDivElement | null>(null);
@@ -285,46 +302,25 @@
 		}
 	});
 
-	function refreshMultiPos() {
+	function syncMultiPopupSpec() {
 		if (!multiCellState || !multiCellSlots) return;
 		const cellRect = multiCellState.anchorEl.getBoundingClientRect();
 		const cellW = Math.max(48, Math.round(cellRect.width));
-		const estHeight = Math.min(320, multiCellSlots.length * 56 + 16);
-		const nextPos = computeAnchoredPosition(
-			multiCellState.anchorEl,
-			cellW + 12,
-			estHeight,
-		);
-		// Compute offset from the local nextPos before assigning state so the $effect never reads multiPopupPos after writing it.
-		multiLeftOffset = nextPos.left - cellRect.left;
-		multiCellWidth = cellW;
-		multiPopupPos = nextPos;
-	}
-
-	function followMultiAnchor() {
-		if (
-			!multiCellState ||
-			!multiCellSlots ||
-			typeof window === "undefined"
-		) {
-			return;
-		}
-		const rect = multiCellState.anchorEl.getBoundingClientRect();
 		const height =
 			multiPopupEl?.offsetHeight ||
 			Math.min(320, multiCellSlots.length * 56 + 16);
-		multiPopupPos = {
-			left: rect.left + multiLeftOffset,
-			top: multiPopupPos.placedAbove
-				? rect.top - 6 - height
-				: rect.bottom + 6,
-			placedAbove: multiPopupPos.placedAbove,
-		};
+		multiCellWidth = cellW;
+		multiPopup.setSpec({
+			anchorEl: multiCellState.anchorEl,
+			popupWidth: cellW + 12,
+			height,
+		});
 	}
 
 	$effect(() => {
 		if (!multiCellState || !multiCellSlots) return;
-		refreshMultiPos();
+		syncMultiPopupSpec();
+		multiPopup.refresh(false);
 	});
 
 	function blockColorClass(status: SlotDisplayStatus): string {
@@ -424,6 +420,26 @@
 		emptyCellPopup = { key, anchorEl };
 	}
 
+	function canEditCourseForGrid(
+		course: Pick<RawCourseDTO, "id" | "canEditShared"> | undefined,
+	): boolean {
+		return (
+			!activeSemester?.isShared ||
+			canEditCourseShared(activeSemester, course)
+		);
+	}
+
+	function isSlotAttendanceLocked(slot: CalendarSlotItem): boolean {
+		const course = courses.find((c) => c.id === slot.courseId);
+		return isSharedCancellationLocked({
+			semester: activeSemester,
+			course,
+			scheduleId: slot.scheduleId,
+			date: slot.date,
+			sharedCancellations,
+		});
+	}
+
 	function handleReclickOrOpenCell(
 		cellKey: string,
 		course: CourseDTO,
@@ -444,10 +460,13 @@
 			emptyCellPopup = null;
 			multiCellState = null;
 			dayPopup = null;
-			openCompPrompt(course, date);
+			if (canEditCourseForGrid(course)) {
+				openCompPrompt(course, date);
+			}
 			return;
 		}
 		if (slots.length === 0) {
+			if (!canEditCourseForGrid(course)) return;
 			openEmptyCellInteraction(cellKey, anchorEl);
 			return;
 		}
@@ -549,7 +568,6 @@
 </script>
 
 <svelte:window
-	onresize={refreshMultiPos}
 	onpointerdown={(e) => {
 		if (
 			emptyCellPopup &&
@@ -632,21 +650,23 @@
 	courseName: string,
 	isCompact: boolean,
 )}
+	{@const isLocked = isSlotAttendanceLocked(targetSlot)}
 	<!-- Non-touch hover 3-way split: P | A | Other -->
 	<div
 		class="absolute inset-0 grid grid-cols-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-150"
 	>
 		<button
 			type="button"
+			disabled={isLocked}
 			onpointerdown={() =>
 				handleCellPointerDown(targetKey.startsWith("multi:"))}
 			onclick={() => {
-				if (popupClickGuard.consumeSuppressedClick()) return;
+				if (isLocked || popupClickGuard.consumeSuppressedClick()) return;
 				trackedMark(targetSlot, "ATTENDED");
 			}}
 			class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold leading-none {isCompact
 				? 'text-sm'
-				: 'text-base'} cursor-pointer"
+				: 'text-base'} cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
 			title="Mark Present"
 			aria-label="Mark {courseName} Present"
 		>
@@ -654,15 +674,16 @@
 		</button>
 		<button
 			type="button"
+			disabled={isLocked}
 			onpointerdown={() =>
 				handleCellPointerDown(targetKey.startsWith("multi:"))}
 			onclick={() => {
-				if (popupClickGuard.consumeSuppressedClick()) return;
+				if (isLocked || popupClickGuard.consumeSuppressedClick()) return;
 				trackedMark(targetSlot, "ABSENT");
 			}}
 			class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold leading-none {isCompact
 				? 'text-sm'
-				: 'text-base'} cursor-pointer"
+				: 'text-base'} cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
 			title="Mark Absent"
 			aria-label="Mark {courseName} Absent"
 		>
@@ -750,7 +771,7 @@
 					</button>
 				</div>
 
-				{#if courses.length > 0 && onToggleDateSelector}
+				{#if courses.length > 0 && (onToggleDateSelector || onOpenAddHolidays)}
 					<div
 						bind:this={kebabMenuContainerEl}
 						class="relative inline-flex items-stretch"
@@ -781,31 +802,48 @@
 								class="paper-card-sm origin-top-right absolute right-0 top-full mt-2 bg-surface-raised p-1.5 whitespace-nowrap z-50 min-w-48 flex flex-col gap-1"
 								role="menu"
 							>
-								<button
-									type="button"
-									role="menuitemcheckbox"
-									aria-checked={showDateSelector}
-									onclick={() => {
-										kebabMenuOpen = false;
-										onToggleDateSelector?.();
-									}}
-									class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center justify-between gap-3 transition-colors text-left"
-								>
-									<span class="inline-flex items-center gap-2">
-										<History class="w-3.5 h-3.5 shrink-0" />
-										<span>Simulate past date</span>
-									</span>
-									<span
-										class="w-4 h-4 rounded-md border border-edge flex items-center justify-center shrink-0 {showDateSelector
-											? 'bg-surface text-ink'
-											: 'bg-surface-muted'}"
-										aria-hidden="true"
+								{#if onToggleDateSelector}
+									<button
+										type="button"
+										role="menuitemcheckbox"
+										aria-checked={showDateSelector}
+										onclick={() => {
+											kebabMenuOpen = false;
+											onToggleDateSelector?.();
+										}}
+										class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center justify-between gap-3 transition-colors text-left"
 									>
-										{#if showDateSelector}
-											<Check class="w-3 h-3" strokeWidth={2.5} />
-										{/if}
-									</span>
-								</button>
+										<span class="inline-flex items-center gap-2">
+											<History class="w-3.5 h-3.5 shrink-0" />
+											<span>Simulate past date</span>
+										</span>
+										<span
+											class="w-4 h-4 rounded-md border border-edge flex items-center justify-center shrink-0 {showDateSelector
+												? 'bg-surface text-ink'
+												: 'bg-surface-muted'}"
+											aria-hidden="true"
+										>
+											{#if showDateSelector}
+												<Check class="w-3 h-3" strokeWidth={2.5} />
+											{/if}
+										</span>
+									</button>
+								{/if}
+								{#if onOpenAddHolidays && (!activeSemester?.isShared || canManageAnyCourseShared(activeSemester, courses))}
+									<button
+										type="button"
+										role="menuitem"
+										disabled={!activeSemester}
+										onclick={() => {
+											kebabMenuOpen = false;
+											onOpenAddHolidays?.();
+										}}
+										class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left disabled:opacity-45 disabled:cursor-not-allowed"
+									>
+										<TreePalm class="w-3.5 h-3.5 shrink-0" />
+										<span>Add holidays</span>
+									</button>
+								{/if}
 							</div>
 						{/if}
 					</div>
@@ -1089,11 +1127,13 @@
 										(s) => s.scheduleType === "AD_HOC",
 									)}
 									{@const hasNote = slots.some((s) => hasSlotNote(s))}
-									{@const isCellCompReady =
+									{@const isCellEditable = canEditCourseForGrid(course)}
+									{@const isCellHighlighted =
 										singleSlotPopup?.key === cellKey ||
 										emptyCellPopup?.key === cellKey ||
 										multiCellState?.key === cellKey}
-									{@const isCellHighlighted = isCellCompReady}
+									{@const isCellCompReady =
+										isCellHighlighted && isCellEditable}
 									{@const isAfterCutoff = Boolean(
 										cutoffDate && col.date > cutoffDate,
 									)}
@@ -1112,7 +1152,7 @@
 								{#if slots.length === 0}
 									<button
 										type="button"
-										disabled={!activeSemester}
+										disabled={!activeSemester || !isCellEditable}
 										onpointerdown={() =>
 											handleCellPointerDown(false, cellKey)}
 										onclick={(e) =>
@@ -1123,17 +1163,19 @@
 												slots,
 												e.currentTarget,
 											)}
-										class="flex-1 w-full h-full flex items-center justify-center text-xs text-ink-faint focus:outline-none {activeSemester
+										class="flex-1 w-full h-full flex items-center justify-center text-xs text-ink-faint focus:outline-none {activeSemester && isCellEditable
 											? 'cursor-pointer hover:bg-surface-muted-hover transition-colors'
 											: ''}"
-										title={activeSemester
+										title={activeSemester && isCellEditable
 											? isCellCompReady
 												? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
 												: `Select ${course.name} on ${formatShortDate(col.date)}`
 											: undefined}
 										aria-label={isCellCompReady
 											? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
-											: `Select ${course.name} on ${formatShortDate(col.date)}`}
+											: isCellEditable
+												? `Select ${course.name} on ${formatShortDate(col.date)}`
+												: `No class for ${course.name} on ${formatShortDate(col.date)}`}
 									>
 										{#if isCellCompReady}
 											{@render cellCompPrompt(
@@ -1190,7 +1232,7 @@
 											</span>
 										{/if}
 
-										{#if isCellCompReady}
+										{#if isCellHighlighted}
 											<button
 												type="button"
 												onpointerdown={() =>
@@ -1207,8 +1249,12 @@
 														e.currentTarget,
 													)}
 												class="absolute inset-0 cursor-pointer focus:outline-none"
-												title="Add compensation class for {course.name} on {formatShortDate(col.date)}"
-												aria-label="Add compensation class for {course.name} on {formatShortDate(col.date)}"
+												title={isCellCompReady
+													? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
+													: `Close options for ${course.name} on ${formatShortDate(col.date)}`}
+												aria-label={isCellCompReady
+													? `Add compensation class for ${course.name} on ${formatShortDate(col.date)}`
+													: `Close options for ${course.name} on ${formatShortDate(col.date)}`}
 											></button>
 										{:else}
 											{@render cellHoverActions(
@@ -1356,8 +1402,15 @@
 
 <!-- Single-session cell: opens attendance options popup directly -->
 {#if singleSlotPopup && activeSingleSlot}
+	{@const activeSlotCourse = courses.find(
+		(c) => c.id === activeSingleSlot.courseId,
+	)}
+	{@const allowEditActiveSlot = canEditCourseForGrid(activeSlotCourse)}
+	{@const lockActiveSlot = isSlotAttendanceLocked(activeSingleSlot)}
 	<SlotActionMenu
 		slot={activeSingleSlot}
+		allowCancel={allowEditActiveSlot}
+		attendanceLocked={lockActiveSlot}
 		anchorEl={singleSlotPopup.anchorEl}
 		ignoreOutsideEl={singleSlotPopup.key.startsWith("multi:")
 			? (multiCellState?.anchorEl ?? null)
@@ -1365,8 +1418,8 @@
 		onClose={() => (singleSlotPopup = null)}
 		onMark={trackedMark}
 		onUnmark={trackedUnmark}
-		onReschedule={trackedReschedule}
-		onDeleteComp={trackedDeleteComp}
+		onReschedule={allowEditActiveSlot ? trackedReschedule : undefined}
+		onDeleteComp={allowEditActiveSlot ? trackedDeleteComp : undefined}
 		onSaveNote={trackedSaveNote}
 		onUndoActivity={handleNestedModalUndo}
 	/>
@@ -1374,10 +1427,17 @@
 
 <!-- Weekday column header: opens bulk attendance & day note popup -->
 {#if dayPopup}
+	{@const daySlotsList = slotsForDate(dayPopup.date)}
+	{@const allowCancelDay =
+		!activeSemester?.isShared ||
+		daySlotsList.some((s) =>
+			canEditCourseForGrid(courses.find((c) => c.id === s.courseId)),
+		)}
 	<DayActionMenu
 		date={dayPopup.date}
-		slots={slotsForDate(dayPopup.date)}
+		slots={daySlotsList}
 		dayNote={dayNotesByDate[dayPopup.date] ?? null}
+		allowCancel={allowCancelDay}
 		anchorEl={dayPopup.anchorEl}
 		onClose={() => (dayPopup = null)}
 		onBulkMark={trackedBulkMarkDay}
@@ -1405,7 +1465,14 @@
 					multiCellState.anchorEl.contains(target)
 				),
 			onDismiss: () => (multiCellState = null),
-			onScroll: followMultiAnchor,
+			onScroll: () => {
+				syncMultiPopupSpec();
+				multiPopup.follow();
+			},
+			onResize: () => {
+				syncMultiPopupSpec();
+				multiPopup.refresh(false);
+			},
 		}}
 		class="paper-card fixed z-9980 p-1.5 bg-surface-raised space-y-1.5 max-h-[60vh] overflow-y-auto"
 		style="left: {multiPopupPos.left}px; top: {multiPopupPos.top}px; width: {multiCellWidth +

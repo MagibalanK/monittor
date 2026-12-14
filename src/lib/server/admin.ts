@@ -303,7 +303,7 @@ export async function getAdminDashboardData(
 			.where(and(isNull(courses.deletedAt), isNull(semesters.deletedAt))),
 		db
 			.select({
-				userId: semesters.userId,
+				userId: attendanceRecords.userId,
 				totalCount: sql<number>`count(*)::int`,
 				attendedCount: sql<number>`count(*) filter (where ${attendanceRecords.status} = 'ATTENDED')::int`,
 				absentCount: sql<number>`count(*) filter (where ${attendanceRecords.status} = 'ABSENT')::int`,
@@ -317,11 +317,12 @@ export async function getAdminDashboardData(
 			.where(
 				and(
 					isNull(attendanceRecords.deletedAt),
+					eq(attendanceRecords.clearedOverride, false),
 					isNull(courses.deletedAt),
 					isNull(semesters.deletedAt)
 				)
 			)
-			.groupBy(semesters.userId),
+			.groupBy(attendanceRecords.userId),
 		db
 			.select({
 				userId: activityLogs.userId,

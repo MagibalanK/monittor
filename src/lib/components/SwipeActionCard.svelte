@@ -15,6 +15,8 @@
 		slot,
 		compact = false,
 		swipeEnabled = false,
+		allowCancel = true,
+		attendanceLocked = false,
 		onMark,
 		onUnmark,
 		onReschedule,
@@ -25,6 +27,8 @@
 		slot: CalendarSlotItem;
 		compact?: boolean;
 		swipeEnabled?: boolean;
+		allowCancel?: boolean;
+		attendanceLocked?: boolean;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
 		onUnmark: (slot: CalendarSlotItem) => void;
 		onReschedule?: (slot: CalendarSlotItem, targetDate: string) => void;
@@ -123,7 +127,7 @@
 	function handlePointerDown(e: PointerEvent) {
 		const hadMenu = hasAnyOpenActionMenu();
 		popupClickGuard.onPointerDown(hadMenu);
-		if (!swipeEnabled || $isDesktopHover || e.pointerType !== 'touch' || hadMenu) {
+		if (!swipeEnabled || $isDesktopHover || e.pointerType !== 'touch' || hadMenu || attendanceLocked) {
 			touchHandledThisInteraction = false;
 			return;
 		}
@@ -289,8 +293,9 @@
 			>
 				<button
 					type="button"
+					disabled={attendanceLocked}
 					onclick={() => onMark(slot, 'ATTENDED')}
-					class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold text-base leading-none cursor-pointer"
+					class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold text-base leading-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
 					title="Mark Present"
 					aria-label="Mark {slot.courseName} Present"
 				>
@@ -298,8 +303,9 @@
 				</button>
 				<button
 					type="button"
+					disabled={attendanceLocked}
 					onclick={() => onMark(slot, 'ABSENT')}
-					class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold text-base leading-none cursor-pointer"
+					class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold text-base leading-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
 					title="Mark Absent"
 					aria-label="Mark {slot.courseName} Absent"
 				>
@@ -346,6 +352,8 @@
 	{#if menuOpen}
 		<SlotActionMenu
 			{slot}
+			{allowCancel}
+			{attendanceLocked}
 			anchorEl={cardEl}
 			onClose={() => (menuOpen = false)}
 			{onMark}

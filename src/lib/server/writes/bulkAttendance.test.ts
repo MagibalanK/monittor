@@ -90,7 +90,7 @@ describe('Bulk day attendance writes', () => {
 		expect(db.transactions).toBe(0);
 		expect(db.executions).toHaveLength(1);
 		expect(db.executions[0].sql).toContain('INSERT INTO attendance_records');
-		expect(db.executions[0].sql).toContain('ON CONFLICT (schedule_id, date) DO UPDATE');
+		expect(db.executions[0].sql).toContain('ON CONFLICT (user_id, schedule_id, date) DO UPDATE');
 	});
 
 	it('rejects foreign schedule targets and missing schedules atomically', async () => {
@@ -134,5 +134,51 @@ describe('Bulk day attendance writes', () => {
 		expect(db.executions).toHaveLength(1);
 		expect(db.executions[0].sql).toContain('UPDATE attendance_records');
 		expect(db.executions[0].sql).toContain('deleted_at =');
+	});
+
+	it('upserts multi-date holiday cancellations in one CTE and rejects invalid inputs', async () => {
+		const db = createFakeExecutor({
+			rows: { semesters: [semesterRow()] },
+			joinedRows: { classSchedules: joinedSchedules() }
+		});
+
+		await expect(
+			AttendanceWrites.bulkSetHolidays(
+				{ semesterId: SEM, entries: [] },
+				{ userId: USER, executor: db.executor }
+			)
+		).rejects.toMatchObject({ code: 'invalid' });
+
+		await expect(
+			AttendanceWrites.bulkSetHolidays(
+				{ semesterId: SEM, entries: [{ scheduleId: SCHED_1, date: '2026-02-30' }] },
+				{ userId: USER, executor: db.executor }
+			)
+		).rejects.toMatchObject({ code: 'invalid' });
+
+		expect(db.executions).toHaveLength(0);
+
+		const { entries } = await AttendanceWrites.bulkSetHolidays(
+			{
+				semesterId: SEM,
+				entries: [
+					{ scheduleId: SCHED_1, date: '2026-11-26' },
+					{ scheduleId: SCHED_2, date: '2026-11-27' },
+					{ scheduleId: SCHED_1, date: '2026-11-26' }
+				]
+			},
+			{ userId: USER, executor: db.executor }
+		);
+
+		expect(entries).toHaveLength(2);
+		expect(entries.map((e) => `${e.scheduleId}:${e.date}:${e.status}`)).toEqual([
+			`${SCHED_1}:2026-11-26:CANCELLED`,
+			`${SCHED_2}:2026-11-27:CANCELLED`
+		]);
+		expect(db.transactions).toBe(0);
+		expect(db.executions).toHaveLength(1);
+		expect(db.executions[0].sql).toContain('INSERT INTO attendance_records');
+		expect(db.executions[0].sql).toContain('jsonb_to_recordset');
+		expect(db.executions[0].sql).toContain('ON CONFLICT (user_id, schedule_id, date) DO UPDATE');
 	});
 });

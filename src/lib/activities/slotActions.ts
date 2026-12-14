@@ -12,35 +12,102 @@ import type {
 	CalendarSlotItem,
 	ClassNoteDTO,
 	RawCourseDTO,
-	ScheduleSlotDTO
+	ScheduleSlotDTO,
+	SemesterDTO,
+	SharedCancellationDTO
 } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import type { AttendanceStatus } from '$lib/utils/calculations';
-import type { ClientActivitiesAdapter } from './client';
+import { resolveSlotCancellation, type ActionSink } from './actionShared';
 import { attendanceSaveKey, noteSaveKey, scheduleSaveKey } from './key';
 
 export interface SlotActionState {
 	semesterId: string | null;
+	activeSemester?: SemesterDTO | null;
 	rawCourses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	sharedCancellations?: SharedCancellationDTO[];
 	notes: ClassNoteDTO[];
 }
 
 export function createSlotActions(
-	activities: ClientActivitiesAdapter,
+	activities: ActionSink,
 	getState: () => SlotActionState
 ) {
+	const includeActivity = activities.includeActivity !== false;
+	const withActivity = <T extends object>(payload: T, activity: UndoableActivity) =>
+		includeActivity ? { ...payload, activity } : payload;
+
+	function resolve(slot: Pick<CalendarSlotItem, 'courseId' | 'scheduleId' | 'date'>) {
+		const { activeSemester = null, rawCourses, records, sharedCancellations = [] } = getState();
+		return resolveSlotCancellation({
+			semester: activeSemester,
+			rawCourses,
+			records,
+			sharedCancellations,
+			courseId: slot.courseId,
+			scheduleId: slot.scheduleId,
+			date: slot.date
+		});
+	}
+
 	function mark(slot: CalendarSlotItem, status: AttendanceStatus) {
-		const { semesterId, records } = getState();
+		const { semesterId } = getState();
 		if (!semesterId) return;
-		const prev =
-			records.find((r) => r.scheduleId === slot.scheduleId && r.date === slot.date) ?? null;
+		const resolved = resolve(slot);
+		const nowIso = new Date().toISOString();
+
+		if (resolved.isSharedSem && status === 'CANCELLED') {
+			if (!resolved.canEditShared) return;
+			if (resolved.prevShared && !resolved.prevPersonal) return;
+
+			const nextShared: SharedCancellationDTO = {
+				courseId: slot.courseId,
+				scheduleId: slot.scheduleId,
+				date: slot.date,
+				updatedAt: nowIso
+			};
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'ATTENDANCE',
+				semesterId,
+				courseId: slot.courseId,
+				scheduleId: slot.scheduleId,
+				date: slot.date,
+				before: resolved.prevPersonal,
+				after: null,
+				isSharedCancellation: true,
+				sharedBefore: resolved.prevShared,
+				sharedAfter: nextShared
+			};
+			activities.applyForward(
+				activity,
+				() =>
+					markAttendanceApi(
+						withActivity(
+							{
+								scheduleId: slot.scheduleId,
+								date: slot.date,
+								status: 'CANCELLED',
+								isSharedCancellation: true
+							},
+							activity
+						)
+					),
+				{ recordedByPersist: includeActivity }
+			);
+			return;
+		}
+
+		if (resolved.isLocked) return;
+
+		const prevShared = resolved.isSharedSem && resolved.canEditShared ? resolved.prevShared : null;
 		const nextRecord: AttendanceRecordDTO = {
 			courseId: slot.courseId,
 			scheduleId: slot.scheduleId,
 			date: slot.date,
 			status,
-			updatedAt: new Date().toISOString()
+			updatedAt: nowIso
 		};
 
 		const activity: UndoableActivity = {
@@ -50,29 +117,109 @@ export function createSlotActions(
 			courseId: slot.courseId,
 			scheduleId: slot.scheduleId,
 			date: slot.date,
-			before: prev,
-			after: nextRecord
+			before: resolved.prevPersonal,
+			after: nextRecord,
+			...(prevShared
+				? {
+						isSharedCancellation: true,
+						sharedBefore: prevShared,
+						sharedAfter: null
+					}
+				: {})
 		};
 
 		activities.applyForward(
 			activity,
 			() =>
-				markAttendanceApi({
-					scheduleId: slot.scheduleId,
-					date: slot.date,
-					status,
-					activity
-				}),
-			{ recordedByPersist: true }
+				markAttendanceApi(
+					withActivity(
+						{
+							scheduleId: slot.scheduleId,
+							date: slot.date,
+							status
+						},
+						activity
+					)
+				),
+			{ recordedByPersist: includeActivity }
 		);
 	}
 
 	function unmark(slot: CalendarSlotItem) {
-		const { semesterId, records } = getState();
+		const { semesterId } = getState();
 		if (!semesterId) return;
-		const prev =
-			records.find((r) => r.scheduleId === slot.scheduleId && r.date === slot.date) ?? null;
-		if (!prev) return;
+		const resolved = resolve(slot);
+
+		if (!resolved.isSharedSem) {
+			if (!resolved.prevPersonal) return;
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'ATTENDANCE',
+				semesterId,
+				courseId: slot.courseId,
+				scheduleId: slot.scheduleId,
+				date: slot.date,
+				before: resolved.prevPersonal,
+				after: null
+			};
+
+			activities.applyForward(
+				activity,
+				() =>
+					unmarkAttendanceApi(
+						withActivity(
+							{
+								scheduleId: slot.scheduleId,
+								date: slot.date
+							},
+							activity
+						)
+					),
+				{ recordedByPersist: includeActivity }
+			);
+			return;
+		}
+
+		if (resolved.isLocked) return;
+
+		if (resolved.prevPersonal && !resolved.prevPersonal.clearedOverride) {
+			const shouldUncancelShared = Boolean(resolved.prevShared && resolved.canEditShared);
+			const activity: UndoableActivity = {
+				id: crypto.randomUUID(),
+				type: 'ATTENDANCE',
+				semesterId,
+				courseId: slot.courseId,
+				scheduleId: slot.scheduleId,
+				date: slot.date,
+				before: resolved.prevPersonal,
+				after: null,
+				...(shouldUncancelShared
+					? {
+							isSharedCancellation: true,
+							sharedBefore: resolved.prevShared,
+							sharedAfter: null
+						}
+					: {})
+			};
+			activities.applyForward(
+				activity,
+				() =>
+					unmarkAttendanceApi(
+						withActivity(
+							{
+								scheduleId: slot.scheduleId,
+								date: slot.date,
+								...(shouldUncancelShared ? { uncancelShared: true } : {})
+							},
+							activity
+						)
+					),
+				{ recordedByPersist: includeActivity }
+			);
+			return;
+		}
+
+		if (!resolved.prevShared || !resolved.canEditShared) return;
 
 		const activity: UndoableActivity = {
 			id: crypto.randomUUID(),
@@ -81,19 +228,26 @@ export function createSlotActions(
 			courseId: slot.courseId,
 			scheduleId: slot.scheduleId,
 			date: slot.date,
-			before: prev,
-			after: null
+			before: resolved.prevPersonal,
+			after: null,
+			isSharedCancellation: true,
+			sharedBefore: resolved.prevShared,
+			sharedAfter: null
 		};
-
 		activities.applyForward(
 			activity,
 			() =>
-				unmarkAttendanceApi({
-					scheduleId: slot.scheduleId,
-					date: slot.date,
-					activity
-				}),
-			{ recordedByPersist: true }
+				unmarkAttendanceApi(
+					withActivity(
+						{
+							scheduleId: slot.scheduleId,
+							date: slot.date,
+							uncancelShared: true
+						},
+						activity
+					)
+				),
+			{ recordedByPersist: includeActivity }
 		);
 	}
 
@@ -131,33 +285,43 @@ export function createSlotActions(
 			activity,
 			() =>
 				nextNote
-					? saveClassNoteApi({
-							scheduleId: slot.scheduleId,
-							date: slot.date,
-							note: nextNote.note,
-							activity
-						})
-					: deleteClassNoteApi({
-							scheduleId: slot.scheduleId,
-							date: slot.date,
-							activity
-						}),
-			{ recordedByPersist: true }
+					? saveClassNoteApi(
+							withActivity(
+								{
+									scheduleId: slot.scheduleId,
+									date: slot.date,
+									note: nextNote.note
+								},
+								activity
+							)
+						)
+					: deleteClassNoteApi(
+							withActivity(
+								{
+									scheduleId: slot.scheduleId,
+									date: slot.date
+								},
+								activity
+							)
+						),
+			{ recordedByPersist: includeActivity }
 		);
 	}
 
 	function reschedule(slot: CalendarSlotItem, targetDate: string) {
-		const { semesterId, records } = getState();
+		const { semesterId } = getState();
 		if (!semesterId) return;
+		const resolved = resolve(slot);
+		if (resolved.isSharedSem && !resolved.canEditShared) return;
+
 		const compScheduleId = crypto.randomUUID();
-		const prev =
-			records.find((r) => r.scheduleId === slot.scheduleId && r.date === slot.date) ?? null;
+		const nowIso = new Date().toISOString();
 		const cancelledAfter: AttendanceRecordDTO = {
 			courseId: slot.courseId,
 			scheduleId: slot.scheduleId,
 			date: slot.date,
 			status: 'CANCELLED',
-			updatedAt: new Date().toISOString()
+			updatedAt: nowIso
 		};
 		const compSchedule: ScheduleSlotDTO = {
 			id: compScheduleId,
@@ -173,24 +337,41 @@ export function createSlotActions(
 			id: crypto.randomUUID(),
 			type: 'RESCHEDULE',
 			semesterId,
-			cancelledBefore: prev,
+			cancelledBefore: resolved.prevPersonal,
 			cancelledAfter,
+			...(resolved.isSharedSem
+				? {
+						isSharedCancellation: true,
+						sharedBefore: resolved.prevShared,
+						sharedAfter: {
+							courseId: slot.courseId,
+							scheduleId: slot.scheduleId,
+							date: slot.date,
+							updatedAt: nowIso
+						}
+					}
+				: {}),
 			compSchedule
 		};
 
 		activities.applyForward(
 			activity,
 			() =>
-				rescheduleClassApi({
-					compScheduleId,
-					scheduleId: slot.scheduleId,
-					sourceDate: slot.date,
-					targetDate,
-					startTime: slot.startTime,
-					endTime: slot.endTime,
-					activity
-				}),
-			{ recordedByPersist: true }
+				rescheduleClassApi(
+					withActivity(
+						{
+							compScheduleId,
+							scheduleId: slot.scheduleId,
+							sourceDate: slot.date,
+							targetDate,
+							startTime: slot.startTime,
+							endTime: slot.endTime,
+							...(resolved.isSharedSem ? { isSharedCancellation: true } : {})
+						},
+						activity
+					)
+				),
+			{ recordedByPersist: includeActivity }
 		);
 	}
 
@@ -199,6 +380,14 @@ export function createSlotActions(
 		if (!semesterId) return;
 		const foundSchedule =
 			rawCourses.flatMap((c) => c.schedules).find((s) => s.id === scheduleId) ?? null;
+		if (foundSchedule) {
+			const resolved = resolve({
+				courseId: foundSchedule.courseId,
+				scheduleId: foundSchedule.id,
+				date: foundSchedule.specificDate ?? ''
+			});
+			if (resolved.isSharedSem && !resolved.canEditShared) return;
+		}
 		const droppedRecords = records.filter((r) => r.scheduleId === scheduleId);
 		const droppedNotes = notes.filter((n) => n.scheduleId === scheduleId);
 
@@ -213,8 +402,8 @@ export function createSlotActions(
 			};
 			activities.applyForward(
 				activity,
-				() => deleteCompScheduleApi(scheduleId, activity),
-				{ recordedByPersist: true }
+				() => deleteCompScheduleApi(scheduleId, includeActivity ? activity : undefined),
+				{ recordedByPersist: includeActivity }
 			);
 		} else {
 			enqueueDbSave(

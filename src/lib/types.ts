@@ -30,11 +30,59 @@ export interface AuthUser {
 
 export type SlotDisplayStatus = AttendanceStatus | 'NO_DATA';
 
+export interface SemesterOwnerDTO {
+	userId: string;
+	email: string;
+	name: string | null;
+}
+
+export interface SemesterAdminDTO {
+	userId: string;
+	email: string;
+	name: string | null;
+	allowedCourseIds: string[];
+	isSelf?: boolean;
+}
+
+export interface SemesterMemberDTO {
+	userId: string;
+	email: string;
+	name: string | null;
+	role: 'OWNER' | 'ADMIN' | 'MEMBER';
+	isSelf?: boolean;
+}
+
+export interface SemesterSharingDetailsDTO {
+	semesterId: string;
+	isShared: boolean;
+	isOwner: boolean;
+	isAdmin: boolean;
+	shareCode: string | null;
+	memberCount: number;
+	owner?: SemesterOwnerDTO | null;
+	admins: SemesterAdminDTO[];
+	members?: SemesterMemberDTO[];
+	courses: Array<{
+		id: string;
+		name: string;
+		color: string;
+		iconSvg: string;
+		hidden: boolean;
+	}>;
+}
+
 export interface SemesterDTO {
 	id: string;
 	name: string;
 	startDate: string;
 	endDate: string;
+	isShared?: boolean;
+	isOwner?: boolean;
+	isAdmin?: boolean;
+	shareCode?: string | null;
+	memberCount?: number;
+	allowedCourseIds?: string[];
+	syncVersion?: number;
 }
 
 export interface ScheduleSlotDTO {
@@ -56,6 +104,14 @@ export interface RawCourseDTO {
 	threshold: number;
 	odIsPresent: boolean;
 	schedules: ScheduleSlotDTO[];
+	hidden?: boolean;
+	canEditShared?: boolean;
+	isCustomized?: boolean;
+	sharedName?: string;
+	sharedColor?: string;
+	sharedIconSvg?: string;
+	sharedThreshold?: number;
+	sharedOdIsPresent?: boolean;
 }
 
 export interface AttendanceRecordDTO {
@@ -63,6 +119,14 @@ export interface AttendanceRecordDTO {
 	scheduleId: string;
 	date: string;
 	status: AttendanceStatus;
+	clearedOverride?: boolean;
+	updatedAt: string;
+}
+
+export interface SharedCancellationDTO {
+	courseId: string;
+	scheduleId: string;
+	date: string;
 	updatedAt: string;
 }
 
@@ -116,6 +180,7 @@ export interface DashboardPayload {
 	activeSemesterId: string | null;
 	rawCourses: RawCourseDTO[];
 	records: AttendanceRecordDTO[];
+	sharedCancellations?: SharedCancellationDTO[];
 	notes: ClassNoteDTO[];
 	dayNotes?: DayNoteDTO[];
 }

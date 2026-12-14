@@ -20,6 +20,7 @@ import {
 	DELETE as attendanceBulkDelete,
 	PUT as attendanceBulkPut
 } from './attendance/bulk/+server';
+import { PUT as attendanceHolidaysPut } from './attendance/holidays/+server';
 import { POST as coursesPost } from './courses/+server';
 import { DELETE as courseDelete, PATCH as coursePatch } from './courses/[id]/+server';
 import { DELETE as dayNoteDelete, PUT as dayNotePut } from './day-notes/+server';
@@ -187,6 +188,22 @@ const routes: RouteCase[] = [
 				joinedRows: { classSchedules: [joinedSchedule()] }
 			}),
 		type: 'DAY_BULK_ATTENDANCE',
+		status: 200
+	},
+	{
+		name: 'attendance holidays PUT',
+		handler: attendanceHolidaysPut as Handler,
+		body: (a) => ({
+			semesterId: SEM,
+			entries: [{ scheduleId: SCHED, date: DATE }],
+			activity: a
+		}),
+		fixture: () =>
+			fakeDb({
+				rows: { semesters: [semesterRow()] },
+				joinedRows: { classSchedules: [joinedSchedule()] }
+			}),
+		type: 'HOLIDAYS',
 		status: 200
 	},
 	{

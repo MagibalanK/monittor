@@ -8,7 +8,12 @@
 		PlusCircle,
 		Pointer,
 	} from "lucide-svelte";
-	import type { CalendarSlotItem, SemesterDTO } from "$lib/types";
+	import type {
+		CalendarSlotItem,
+		RawCourseDTO,
+		SemesterDTO,
+		SharedCancellationDTO,
+	} from "$lib/types";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
 	import {
 		observeGuideTarget,
@@ -16,12 +21,19 @@
 	} from "$lib/stores/gestureGuide";
 	import { isDesktopHover, isTouchScreen } from "$lib/stores/inputMode";
 	import { formatFullOrdinalDate } from "$lib/utils/dates";
+	import {
+		canEditCourseShared,
+		isSemesterOwner,
+		isSharedCancellationLocked,
+	} from "$lib/utils/sharedSemester";
 	import SwipeActionCard from "./SwipeActionCard.svelte";
 
 	let {
 		todayIso,
 		todayClasses,
 		activeSemester,
+		rawCourses = [],
+		sharedCancellations = [],
 		hasCourses,
 		swipeEnabled = false,
 		onMark,
@@ -38,6 +50,8 @@
 		todayIso: string;
 		todayClasses: CalendarSlotItem[];
 		activeSemester: SemesterDTO | null;
+		rawCourses?: RawCourseDTO[];
+		sharedCancellations?: SharedCancellationDTO[];
 		hasCourses: boolean;
 		swipeEnabled?: boolean;
 		onMark: (slot: CalendarSlotItem, status: AttendanceStatus) => void;
@@ -55,6 +69,7 @@
 	let sectionEl = $state<HTMLElement | null>(null);
 
 	const todayLabel = $derived(formatFullOrdinalDate(todayIso));
+	const canManageCourses = $derived(isSemesterOwner(activeSemester));
 	const isOutsideSemester = $derived(
 		activeSemester
 			? todayIso < activeSemester.startDate ||
@@ -163,27 +178,31 @@
 				<p class="text-sm font-bold text-ink">
 					No courses in {activeSemester.name} yet
 				</p>
-				<p class="text-[13px] text-ink-muted mt-0.5">
-					Add courses one by one, or import them from your timetable
-					photo.
-				</p>
+				{#if canManageCourses}
+					<p class="text-[13px] text-ink-muted mt-0.5">
+						Add courses one by one, or import them from your timetable
+						photo.
+					</p>
+				{/if}
 			</div>
-			<div class="flex flex-wrap items-center gap-2 shrink-0">
-				<button
-					type="button"
-					onclick={onImportCourses}
-					class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-				>
-					<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
-				</button>
-				<button
-					type="button"
-					onclick={onOpenCreateCourse}
-					class="paper-btn dark-neutral-btn px-4 py-2 rounded-xl bg-od text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-				>
-					<PlusCircle class="w-4 h-4" /> Add Course Manually
-				</button>
-			</div>
+			{#if canManageCourses}
+				<div class="flex flex-wrap items-center gap-2 shrink-0">
+					<button
+						type="button"
+						onclick={onImportCourses}
+						class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+					>
+						<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
+					</button>
+					<button
+						type="button"
+						onclick={onOpenCreateCourse}
+						class="paper-btn dark-neutral-btn px-4 py-2 rounded-xl bg-od text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+					>
+						<PlusCircle class="w-4 h-4" /> Add Course Manually
+					</button>
+				</div>
+			{/if}
 		</div>
 	{:else if todayClasses.length === 0}
 		<p class="text-[13.5px] text-ink-muted px-0.5 py-1">
@@ -192,9 +211,18 @@
 	{:else if todayClasses.length > 0}
 		<div class="flex flex-wrap items-stretch gap-2">
 			{#each todayClasses as slot, index (`${slot.scheduleId}:${slot.date}`)}
+				{@const courseMeta = rawCourses.find((c) => c.id === slot.courseId) ?? { id: slot.courseId }}
+				{@const canEditSlot = !activeSemester?.isShared || canEditCourseShared(activeSemester, courseMeta)}
+				{@const isLocked = isSharedCancellationLocked({
+					semester: activeSemester,
+					course: courseMeta,
+					scheduleId: slot.scheduleId,
+					date: slot.date,
+					sharedCancellations,
+				})}
 				<div
 					data-guide-today-first={index === 0 ? "true" : undefined}
-					use:observeGuideTarget={swipeEnabled && index === 0
+					use:observeGuideTarget={swipeEnabled && !isLocked && index === 0
 						? { kind: "today", slot }
 						: null}
 					class="w-fit max-w-full"
@@ -203,10 +231,12 @@
 						{slot}
 						compact={true}
 						{swipeEnabled}
+						allowCancel={canEditSlot}
+						attendanceLocked={isLocked}
 						{onMark}
 						{onUnmark}
-						{onReschedule}
-						{onDeleteComp}
+						onReschedule={canEditSlot ? onReschedule : undefined}
+						onDeleteComp={canEditSlot ? onDeleteComp : undefined}
 						{onSaveNote}
 						{onUndoActivity}
 					/>

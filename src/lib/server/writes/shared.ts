@@ -48,14 +48,23 @@ export async function executeCte<T extends Record<string, unknown>>(
 	return [];
 }
 
+/** Maps a CTE target ownership probe + authorization flag to typed 404/403 write errors. */
+export function assertFoundAccess(
+	ownerId: string | null | undefined,
+	allowed: boolean | null | undefined,
+	label: string
+): void {
+	if (!ownerId) throw notFound(`${label} not found`);
+	if (!allowed) throw forbidden(`${label} not found`);
+}
+
 /** Maps a CTE target ownership probe to typed 404/403 write errors. */
 export function assertFoundOwner(
 	ownerId: string | null | undefined,
 	userId: string,
 	label: string
 ): void {
-	if (!ownerId) throw notFound(`${label} not found`);
-	if (ownerId !== userId) throw forbidden(`${label} not found`);
+	assertFoundAccess(ownerId, ownerId === userId, label);
 }
 
 /** Validates a scheduleId UUID before running any domain CTE. */

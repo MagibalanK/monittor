@@ -27,6 +27,7 @@
 		canRedo = false,
 		undoingToday = false,
 		isAdmin = false,
+		canManageCourses = true,
 		cutoffDate = null,
 		onResetCutoff,
 		onJumpToCutoff,
@@ -46,6 +47,7 @@
 		canRedo?: boolean;
 		undoingToday?: boolean;
 		isAdmin?: boolean;
+		canManageCourses?: boolean;
 		cutoffDate?: string | null;
 		onResetCutoff?: () => void;
 		onJumpToCutoff?: (dateIso: string) => void;
@@ -195,7 +197,7 @@
 					class="paper-card origin-top-right absolute right-0 top-[calc(100%+8px)] w-64 p-2 z-50 bg-surface-raised"
 				>
 					<div class="py-1.5 space-y-1">
-						{#if activeSemester}
+						{#if activeSemester && canManageCourses}
 							<button
 								type="button"
 								onclick={() => {
@@ -209,7 +211,7 @@
 							</button>
 						{/if}
 
-						{#if activeSemester}
+						{#if activeSemester && canManageCourses}
 							<button
 								type="button"
 								onclick={() => {

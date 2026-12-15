@@ -1,4 +1,4 @@
-export const APP_UPDATE_INTERVAL_MS = 10 * 1000;
+export const APP_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
 export const APP_UPDATE_FOCUS_COOLDOWN_MS = 30 * 1000;
 const SW_UPDATE_TIMEOUT_MS = 1_500;
 

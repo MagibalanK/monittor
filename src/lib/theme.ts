@@ -217,6 +217,12 @@ export interface ThemeDefinition {
 		slotFill: string;
 		slotStroke: string;
 	};
+	/** App update prompt rocket illustration. */
+	updatePrompt: {
+		skyBg: string;
+		rocketTip: string;
+		rocketFin: string;
+	};
 	/** Touch gesture spotlight guide overlay. */
 	guide: {
 		spotlightMask: string;
@@ -714,6 +720,11 @@ export function buildLightTheme(b: LightBasePalette): ThemeDefinition {
 			slotFill: hslToHex(adjustHsl(b.neutral, { dh: -5, ms: 1.43, l: 98 })),
 			slotStroke: hslToHex(coolBorder)
 		},
+		updatePrompt: {
+			skyBg: hslToHex(adjustHsl(b.present, { dh: 10.1, ds: 4.4, l: 95.9 })),
+			rocketTip: hslToHex(b.absent),
+			rocketFin: hslToHex(b.present)
+		},
 		guide: {
 			spotlightMask: hslToRgba(adjustHsl(inkDark, { dh: 1.3, ms: 1.2 }), 0.56),
 			spotlightBorder: hslToHex(b.od),
@@ -952,6 +963,11 @@ export function buildDarkTheme(
 			binderFill: hslToHex(track),
 			slotFill: hslToHex(subtle),
 			slotStroke: hslToHex(border(19.5))
+		},
+		updatePrompt: {
+			skyBg: '#1d3128',
+			rocketTip: '#6b2737',
+			rocketFin: '#294311'
 		},
 		guide: {
 			spotlightMask: hslToRgba(backdropColor, spec.backdropAlpha),
@@ -1231,6 +1247,11 @@ export const THEME_CSS_BINDINGS: readonly CssVarBinding[] = [
 	['--t-empty-binder', (t) => t.emptyIllustration.binderFill],
 	['--t-empty-slot-fill', (t) => t.emptyIllustration.slotFill],
 	['--t-empty-slot-stroke', (t) => t.emptyIllustration.slotStroke],
+
+	// App update prompt illustration
+	['--t-update-sky-bg', (t) => t.updatePrompt.skyBg],
+	['--t-update-rocket-tip', (t) => t.updatePrompt.rocketTip],
+	['--t-update-rocket-fin', (t) => t.updatePrompt.rocketFin],
 
 	// Gesture guide overlay
 	['--t-guide-spotlight-mask', (t) => t.guide.spotlightMask],

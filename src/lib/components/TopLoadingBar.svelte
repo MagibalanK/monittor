@@ -101,7 +101,7 @@
 
 <style>
 	.top-loading-track {
-		top: env(safe-area-inset-top, 0px);
+		top: var(--app-update-bar-h, env(safe-area-inset-top, 0px));
 		height: 3px;
 		background-color: var(--t-loading-track);
 	}

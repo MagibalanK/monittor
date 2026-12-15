@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import AppUpdatePrompt from '$lib/components/AppUpdatePrompt.svelte';
 	import TopLoadingBar from '$lib/components/TopLoadingBar.svelte';
 	import { fromUserRow } from '$lib/preferences';
 	import { clientPreferences } from '$lib/preferences/client';
@@ -43,6 +44,7 @@
 	{/if}
 </svelte:head>
 
+<AppUpdatePrompt />
 <TopLoadingBar />
 
 {@render children()}

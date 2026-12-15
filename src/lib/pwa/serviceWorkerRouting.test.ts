@@ -26,12 +26,13 @@ describe('serviceWorkerRouting', () => {
 		).toBe(true);
 	});
 
-	it('never intercepts /auth/* or /api/* endpoints', () => {
+	it('never intercepts /auth/*, /api/*, or /_app/version.json', () => {
 		expect(shouldBypassRequest({ method: 'GET', url: `${ORIGIN}/auth/google` }, ORIGIN)).toBe(true);
 		expect(shouldBypassRequest({ method: 'GET', url: `${ORIGIN}/auth/dauth` }, ORIGIN)).toBe(true);
 		expect(shouldBypassRequest({ method: 'GET', url: `${ORIGIN}/auth` }, ORIGIN)).toBe(true);
 		expect(shouldBypassRequest({ method: 'GET', url: `${ORIGIN}/api/dashboard` }, ORIGIN)).toBe(true);
 		expect(shouldBypassRequest({ method: 'GET', url: `${ORIGIN}/api` }, ORIGIN)).toBe(true);
+		expect(shouldBypassRequest({ method: 'GET', url: `${ORIGIN}/_app/version.json` }, ORIGIN)).toBe(true);
 	});
 
 	it('allows same-origin GET requests for pages and static assets', () => {

@@ -2,6 +2,7 @@ import { MASCOT_VIEWBOX, buildMascotSvgMarkup } from '$lib/branding/monittorBran
 import { DARK_THEME, LIGHT_THEME } from '$lib/theme';
 
 const BYPASSED_PATH_PREFIXES = ['/auth', '/api'] as const;
+const BYPASSED_EXACT_PATHS = new Set(['/_app/version.json']);
 
 export const OFFLINE_HTML_HEADERS = {
 	'Content-Type': 'text/html; charset=utf-8',
@@ -26,6 +27,8 @@ export function shouldBypassRequest(
 	}
 
 	if (parsed.origin !== origin) return true;
+
+	if (BYPASSED_EXACT_PATHS.has(parsed.pathname)) return true;
 
 	return BYPASSED_PATH_PREFIXES.some(
 		(prefix) => parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`)

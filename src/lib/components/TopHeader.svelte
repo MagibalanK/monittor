@@ -111,7 +111,7 @@
 ></div>
 
 <header
-	class="top-header fixed top-0 inset-x-0 z-40"
+	class="top-header fixed inset-x-0 z-40"
 	class:compact
 	class:has-notch={hasNotch}
 >
@@ -309,6 +309,10 @@
 </header>
 
 <style>
+	.top-header {
+		top: var(--app-update-bar-h, 0px);
+	}
+
 	/* ── Base (expanded) ───────────────────────────────────────────────── */
 	.top-header::before {
 		content: "";
@@ -421,6 +425,26 @@
 	.compact .header-inner {
 		padding-top: calc(6px + env(safe-area-inset-top, 0px));
 		padding-bottom: 6px;
+	}
+
+	/* When the undismissable update bar occupies env(safe-area-inset-top),
+	   avoid reserving the safe-area inset a second time inside the header. */
+	:global(:root[data-update-bar="1"]) .header-spacer {
+		height: 75px;
+	}
+
+	@media (max-width: 767px) {
+		:global(:root[data-update-bar="1"]) .header-spacer.has-notch {
+			height: 113px;
+		}
+	}
+
+	:global(:root[data-update-bar="1"]) .header-inner {
+		padding-top: 24px;
+	}
+
+	:global(:root[data-update-bar="1"]) .compact .header-inner {
+		padding-top: 6px;
 	}
 
 	.compact .brand-link {

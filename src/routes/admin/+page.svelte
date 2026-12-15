@@ -139,7 +139,10 @@
 </svelte:head>
 
 <div class="min-h-screen bg-canvas text-ink flex flex-col">
-	<header class="border-b border-edge-subtle bg-surface-raised sticky top-0 z-30">
+	<header
+		class="border-b border-edge-subtle bg-surface-raised sticky z-30"
+		style="top: var(--app-update-bar-h, 0px);"
+	>
 		<div class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
 			<div class="flex items-center gap-3 min-w-0">
 				<a

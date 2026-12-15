@@ -266,17 +266,23 @@
 		);
 	}
 
-	const activeSingleSlot = $derived.by(() => {
+	const singleSlotMenuState = $derived.by(() => {
 		if (!singleSlotPopup) return null;
 		const target = singleSlotPopup.slot;
 		const slots = timetableSlots[`${target.courseId}:${target.date}`] ?? [];
-		return (
+		const slot =
 			slots.find(
 				(s) =>
 					s.scheduleId === target.scheduleId &&
 					s.date === target.date,
-			) ?? target
-		);
+			) ?? target;
+		const course = courses.find((c) => c.id === slot.courseId);
+		return {
+			popup: singleSlotPopup,
+			slot,
+			allowEdit: canEditCourseForGrid(course),
+			locked: isSlotAttendanceLocked(slot),
+		};
 	});
 
 	let compTarget = $state<{ course: CourseDTO; date: string } | null>(null);
@@ -1401,29 +1407,24 @@
 </section>
 
 <!-- Single-session cell: opens attendance options popup directly -->
-{#if singleSlotPopup && activeSingleSlot}
-	{@const activeSlotCourse = courses.find(
-		(c) => c.id === activeSingleSlot.courseId,
-	)}
-	{@const allowEditActiveSlot = canEditCourseForGrid(activeSlotCourse)}
-	{@const lockActiveSlot = isSlotAttendanceLocked(activeSingleSlot)}
+{#each singleSlotMenuState ? [singleSlotMenuState] : [] as menu (menu.popup.key)}
 	<SlotActionMenu
-		slot={activeSingleSlot}
-		allowCancel={allowEditActiveSlot}
-		attendanceLocked={lockActiveSlot}
-		anchorEl={singleSlotPopup.anchorEl}
-		ignoreOutsideEl={singleSlotPopup.key.startsWith("multi:")
+		slot={menu.slot}
+		allowCancel={menu.allowEdit}
+		attendanceLocked={menu.locked}
+		anchorEl={menu.popup.anchorEl}
+		ignoreOutsideEl={menu.popup.key.startsWith("multi:")
 			? (multiCellState?.anchorEl ?? null)
-			: singleSlotPopup.anchorEl}
+			: menu.popup.anchorEl}
 		onClose={() => (singleSlotPopup = null)}
 		onMark={trackedMark}
 		onUnmark={trackedUnmark}
-		onReschedule={allowEditActiveSlot ? trackedReschedule : undefined}
-		onDeleteComp={allowEditActiveSlot ? trackedDeleteComp : undefined}
+		onReschedule={menu.allowEdit ? trackedReschedule : undefined}
+		onDeleteComp={menu.allowEdit ? trackedDeleteComp : undefined}
 		onSaveNote={trackedSaveNote}
 		onUndoActivity={handleNestedModalUndo}
 	/>
-{/if}
+{/each}
 
 <!-- Weekday column header: opens bulk attendance & day note popup -->
 {#if dayPopup}

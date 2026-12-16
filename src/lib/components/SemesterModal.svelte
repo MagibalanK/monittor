@@ -3,6 +3,7 @@
 	import { fade, scale, slide } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import {
+		BarChart3,
 		Check,
 		ChevronDown,
 		Copy,
@@ -551,51 +552,36 @@
 						<div
 							role="button"
 							tabindex="0"
-							onclick={() => {
-								if (isActive) {
-									toggleExpand(sem.id);
-								} else {
-									confirmDeleteId = null;
-									controller.activate(sem.id);
-								}
-							}}
+							onclick={() => toggleExpand(sem.id)}
 							onkeydown={(e) => {
 								if (e.key === "Enter" || e.key === " ") {
 									e.preventDefault();
-									if (isActive) {
-										toggleExpand(sem.id);
-									} else {
-										confirmDeleteId = null;
-										controller.activate(sem.id);
-									}
+									toggleExpand(sem.id);
 								}
 							}}
 							class="p-3 flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-surface-subtle-hover"
-							title={isActive
-								? isExpanded
-									? "Collapse details"
-									: "Expand details"
-								: `Set ${sem.name} active`}
+							title={isExpanded ? "Collapse details" : "Expand details"}
 						>
-							<div class="flex items-center gap-2 min-w-0">
-								{#if sem.isShared}
-									<Globe
-										class="w-3.5 h-3.5 text-ink-secondary shrink-0"
-										aria-label="Shared semester"
-									/>
-								{/if}
-								<p
-									class="text-sm font-extrabold truncate {isActive
-										? 'text-present-text'
-										: 'text-ink'}"
-								>
-									{sem.name}
-								</p>
-								{#if isActive}
-									<span
-										class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge shrink-0"
+							<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+								<div class="flex items-center gap-2 min-w-0">
+									{#if sem.isShared}
+										<Globe
+											class="w-3.5 h-3.5 text-ink-secondary shrink-0"
+											aria-label="Shared semester"
+										/>
+									{/if}
+									<p
+										class="text-sm font-extrabold truncate {isActive
+											? 'text-present-text'
+											: 'text-ink'}"
 									>
-										Active
+										{sem.name}
+									</p>
+								</div>
+
+								{#if isExpanded && editingId !== sem.id}
+									<span class="text-[12px] font-mono-num text-ink-muted shrink-0">
+										{formatDateDDMMYYYY(sem.startDate)} → {formatDateDDMMYYYY(sem.endDate)}
 									</span>
 								{/if}
 							</div>
@@ -619,159 +605,6 @@
 								/>
 							</button>
 						</div>
-
-						{#if isExpanded && editingId !== sem.id}
-							<div
-								transition:slide|local={{ duration: 160 }}
-								class="px-3 pb-3 space-y-2"
-							>
-								<!-- Dates + primary actions -->
-								<div
-									class="flex flex-wrap items-center justify-between gap-2"
-								>
-									<p
-										class="text-[12.5px] font-mono-num text-ink-muted"
-									>
-										{formatDateDDMMYYYY(sem.startDate)} →
-										{formatDateDDMMYYYY(sem.endDate)}
-									</p>
-
-									<div
-										class="flex flex-wrap items-center gap-1"
-									>
-										{#if semOwner}
-											<button
-												type="button"
-												onclick={() => startEdit(sem)}
-												class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary"
-												title="Edit semester"
-												aria-label="Edit semester"
-											>
-												<Pencil class="w-3.5 h-3.5" />
-											</button>
-
-											{#if !sem.isShared}
-												<button
-													type="button"
-													disabled={sharingBusyId ===
-														sem.id}
-													onclick={() => {
-														confirmDeleteId = null;
-														errorMessage = null;
-														confirmShareId = sem.id;
-													}}
-													class="px-2 py-1 rounded-lg hover:bg-surface-subtle-hover text-[12px] font-bold text-ink-secondary inline-flex items-center gap-1 disabled:opacity-50"
-													title="Share semester"
-												>
-													<Share2
-														class="w-3.5 h-3.5"
-													/>
-													<span>Share</span>
-												</button>
-											{/if}
-										{/if}
-
-										<button
-											type="button"
-											disabled={duplicatingId === sem.id}
-											onclick={() =>
-												handleDuplicate(sem.id)}
-											class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary disabled:opacity-50"
-											title="Duplicate semester"
-											aria-label="Duplicate semester"
-										>
-											<Copy class="w-3.5 h-3.5" />
-										</button>
-
-										{#if confirmDeleteId !== sem.id}
-											<button
-												type="button"
-												onclick={() =>
-													requestDelete(sem)}
-												class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary"
-												title={semOwner
-													? "Delete semester"
-													: "Leave semester"}
-												aria-label={semOwner
-													? "Delete semester"
-													: "Leave semester"}
-											>
-												{#if semOwner}
-													<Trash2
-														class="w-3.5 h-3.5"
-													/>
-												{:else}
-													<LogOut
-														class="w-3.5 h-3.5"
-													/>
-												{/if}
-											</button>
-										{/if}
-									</div>
-								</div>
-
-								{#if confirmDeleteId === sem.id}
-									{@const needsTransfer =
-										semOwner &&
-										Boolean(sem.isShared) &&
-										effectiveMemberCount > 1}
-									<div
-										class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border space-y-2"
-									>
-										{#if needsTransfer}
-											<div
-												class="flex flex-wrap items-center gap-2"
-											>
-												<select
-													bind:value={
-														transferTargetUserId
-													}
-													aria-label="Transfer ownership to admin"
-													class="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-edge bg-surface text-[12.5px] font-bold text-ink"
-												>
-													{#each details?.admins ?? [] as admin (admin.userId)}
-														<option
-															value={admin.userId}
-														>
-															{admin.name
-																? `${admin.name} (${admin.email})`
-																: admin.email}
-														</option>
-													{/each}
-												</select>
-											</div>
-										{/if}
-										<div
-											class="flex items-center justify-end gap-2"
-										>
-											<button
-												type="button"
-												onclick={() =>
-													(confirmDeleteId = null)}
-												class="px-2.5 py-1 rounded-lg text-[12.5px] font-bold text-ink-muted"
-											>
-												Cancel
-											</button>
-											<button
-												type="button"
-												disabled={deletingId === sem.id}
-												onclick={() =>
-													handleDeleteConfirmed(sem)}
-												class="paper-btn px-2.5 py-1 rounded-lg bg-absent hover:bg-absent-hover text-[12.5px] font-extrabold text-absent-ink disabled:opacity-50"
-											>
-												{#if needsTransfer}
-													Transfer &amp; Delete
-												{:else if semOwner}
-													Confirm delete
-												{:else}
-													Confirm leave
-												{/if}
-											</button>
-										</div>
-									</div>
-								{/if}
-							</div>
-						{/if}
 
 						{#if isExpanded}
 							<div
@@ -905,17 +738,28 @@
 												{/if}
 											</div>
 
-											<button
-												type="button"
-												onclick={() =>
-													openMembersModal(sem.id)}
-												class="inline-flex items-center gap-1 px-1.5 py-0.5 -mx-1.5 rounded-lg text-[12.5px] font-bold font-mono-num text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
-												title="View members"
-												aria-label="View {effectiveMemberCount} members"
-											>
-												<Users class="w-3.5 h-3.5" />
-												<span>{effectiveMemberCount}</span>
-											</button>
+											<div class="flex items-center gap-1.5">
+												<a
+													href="/stats?semester={encodeURIComponent(sem.id)}"
+													onclick={() => onClose()}
+													class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[12px] font-bold text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
+													title="View shared semester stats"
+												>
+													<BarChart3 class="w-3.5 h-3.5" />
+													<span>Stats</span>
+												</a>
+												<button
+													type="button"
+													onclick={() =>
+														openMembersModal(sem.id)}
+													class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[12.5px] font-bold font-mono-num text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
+													title="View members"
+													aria-label="View {effectiveMemberCount} members"
+												>
+													<Users class="w-3.5 h-3.5" />
+													<span>{effectiveMemberCount}</span>
+												</button>
+											</div>
 										</div>
 									{/if}
 
@@ -1339,6 +1183,141 @@
 											{/if}
 										</div>
 									{/if}
+
+									{#if confirmDeleteId === sem.id}
+										{@const needsTransfer =
+											semOwner &&
+											Boolean(sem.isShared) &&
+											effectiveMemberCount > 1}
+										<div
+											class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border space-y-2"
+										>
+											{#if needsTransfer}
+												<div
+													class="flex flex-wrap items-center gap-2"
+												>
+													<select
+														bind:value={
+															transferTargetUserId
+														}
+														aria-label="Transfer ownership to admin"
+														class="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-edge bg-surface text-[12.5px] font-bold text-ink"
+													>
+														{#each details?.admins ?? [] as admin (admin.userId)}
+															<option
+																value={admin.userId}
+															>
+																{admin.name
+																	? `${admin.name} (${admin.email})`
+																	: admin.email}
+															</option>
+														{/each}
+													</select>
+												</div>
+											{/if}
+											<div
+												class="flex items-center justify-end gap-2"
+											>
+												<button
+													type="button"
+													onclick={() =>
+														(confirmDeleteId = null)}
+													class="px-2.5 py-1 rounded-lg text-[12.5px] font-bold text-ink-muted"
+												>
+													Cancel
+												</button>
+												<button
+													type="button"
+													disabled={deletingId === sem.id}
+													onclick={() =>
+														handleDeleteConfirmed(sem)}
+													class="paper-btn px-2.5 py-1 rounded-lg bg-absent hover:bg-absent-hover text-[12.5px] font-extrabold text-absent-ink disabled:opacity-50"
+												>
+													{#if needsTransfer}
+														Transfer &amp; Delete
+													{:else if semOwner}
+														Confirm delete
+													{:else}
+														Confirm leave
+													{/if}
+												</button>
+											</div>
+										</div>
+									{/if}
+
+									<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-dashed border-edge-subtle">
+										<div class="flex flex-wrap items-center gap-1">
+											{#if semOwner}
+												<button
+													type="button"
+													onclick={() => startEdit(sem)}
+													class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary"
+													title="Edit semester"
+													aria-label="Edit semester"
+												>
+													<Pencil class="w-3.5 h-3.5" />
+												</button>
+
+												{#if !sem.isShared}
+													<button
+														type="button"
+														disabled={sharingBusyId === sem.id}
+														onclick={() => {
+															confirmDeleteId = null;
+															errorMessage = null;
+															confirmShareId = sem.id;
+														}}
+														class="px-2 py-1 rounded-lg hover:bg-surface-subtle-hover text-[12px] font-bold text-ink-secondary inline-flex items-center gap-1 disabled:opacity-50"
+														title="Share semester"
+													>
+														<Share2 class="w-3.5 h-3.5" />
+														<span>Share</span>
+													</button>
+												{/if}
+											{/if}
+
+											<button
+												type="button"
+												disabled={duplicatingId === sem.id}
+												onclick={() => handleDuplicate(sem.id)}
+												class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary disabled:opacity-50"
+												title="Duplicate semester"
+												aria-label="Duplicate semester"
+											>
+												<Copy class="w-3.5 h-3.5" />
+											</button>
+
+											{#if confirmDeleteId !== sem.id}
+												<button
+													type="button"
+													onclick={() => requestDelete(sem)}
+													class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary"
+													title={semOwner ? "Delete semester" : "Leave semester"}
+													aria-label={semOwner ? "Delete semester" : "Leave semester"}
+												>
+													{#if semOwner}
+														<Trash2 class="w-3.5 h-3.5" />
+													{:else}
+														<LogOut class="w-3.5 h-3.5" />
+													{/if}
+												</button>
+											{/if}
+										</div>
+
+										<button
+											type="button"
+											disabled={isActive}
+											onclick={() => {
+												confirmDeleteId = null;
+												controller.activate(sem.id);
+											}}
+											class="paper-btn px-3 py-1.5 rounded-xl text-[12.5px] font-extrabold transition-colors shrink-0 {isActive
+												? 'bg-surface-track text-ink-subtle opacity-55 cursor-not-allowed'
+												: 'bg-present hover:bg-present-hover text-present-ink'}"
+										>
+											{isActive ? "Selected" : "Select"}
+										</button>
+									</div>
 								{/if}
 							</div>
 						{/if}

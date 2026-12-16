@@ -56,6 +56,7 @@ export async function getOwnedSemesterRawState(
 			id: string;
 			semester_id: string;
 			name: string;
+			description?: string | null;
 			color: string;
 			icon_svg: string | null;
 			threshold: string | number | null;
@@ -132,6 +133,7 @@ export async function getOwnedSemesterRawState(
 					courses.id,
 					courses.semester_id,
 					courses.name,
+					courses.description,
 					courses.color,
 					courses.icon_svg,
 					courses.threshold,
@@ -252,6 +254,7 @@ export async function getOwnedSemesterRawState(
 			id: c.id,
 			semesterId: c.semester_id,
 			name: projected.name,
+			description: c.description ?? null,
 			color: projected.color,
 			iconSvg: projected.iconSvg,
 			threshold: projected.threshold,

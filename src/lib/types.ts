@@ -99,6 +99,7 @@ export interface RawCourseDTO {
 	id: string;
 	semesterId: string;
 	name: string;
+	description?: string | null;
 	color: string;
 	iconSvg: string;
 	threshold: number;

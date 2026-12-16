@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from "svelte";
 	import { cubicOut } from "svelte/easing";
 	import { fade, scale } from "svelte/transition";
 	import {
@@ -10,10 +9,6 @@
 		Trash2,
 		X,
 	} from "lucide-svelte";
-	import { fetchSemesterDataApi } from "$lib/api/client";
-	import { createSnapshotActionSink } from "$lib/activities/actionShared";
-	import { createDayActions } from "$lib/activities/dayActions";
-	import { createSlotActions } from "$lib/activities/slotActions";
 	import { showActivityToast } from "$lib/stores/activityToast";
 	import { resolvedTheme } from "$lib/stores/preferences";
 	import type {
@@ -57,17 +52,8 @@
 	import DayOptionsModal from "./DayOptionsModal.svelte";
 	import SlotOptionsModal from "./SlotOptionsModal.svelte";
 
-	interface SemesterSnapshot {
-		rawCourses: RawCourseDTO[];
-		records: AttendanceRecordDTO[];
-		sharedCancellations?: SharedCancellationDTO[];
-		notes: ClassNoteDTO[];
-		dayNotes: DayNoteDTO[];
-	}
-
 	let {
-		semesters,
-		activeSemesterId,
+		activeSemester,
 		rawCourses,
 		records,
 		sharedCancellations = [],
@@ -83,10 +69,8 @@
 		onBulkUnmarkDay,
 		onSaveDayNote,
 		onUndoActivity,
-		onInvalidateSemester,
 	}: {
-		semesters: SemesterDTO[];
-		activeSemesterId: string | null;
+		activeSemester: SemesterDTO | null;
 		rawCourses: RawCourseDTO[];
 		records: AttendanceRecordDTO[];
 		sharedCancellations?: SharedCancellationDTO[];
@@ -106,15 +90,7 @@
 		onBulkUnmarkDay: (date: string, slots: CalendarSlotItem[]) => void;
 		onSaveDayNote: (date: string, note: string) => void;
 		onUndoActivity?: (activityId: string) => boolean | void;
-		onInvalidateSemester?: (semesterId: string) => void;
 	} = $props();
-
-	let manualSemesterId = $state<string | null>(
-		untrack(() => activeSemesterId),
-	);
-	let otherSemesterCache = $state<Record<string, SemesterSnapshot>>({});
-	let loadingSemesterId = $state<string | null>(null);
-	let loadError = $state<string | null>(null);
 
 	let searchQuery = $state("");
 	let selectedFilter = $state("ALL");
@@ -124,60 +100,24 @@
 	let pendingDeleteKey = $state<string | null>(null);
 
 	const isDark = $derived($resolvedTheme === "dark");
-	const selectedSemesterId = $derived(
-		manualSemesterId && semesters.some((s) => s.id === manualSemesterId)
-			? manualSemesterId
-			: activeSemesterId,
-	);
-	const selectedSemester = $derived(
-		semesters.find((s) => s.id === selectedSemesterId) ?? null,
-	);
-	const isViewingActiveSemester = $derived(
-		selectedSemesterId !== null && selectedSemesterId === activeSemesterId,
-	);
 
-	const viewSnapshot = $derived.by((): SemesterSnapshot => {
-		if (isViewingActiveSemester) {
-			return { rawCourses, records, sharedCancellations, notes, dayNotes };
-		}
-		if (selectedSemesterId && otherSemesterCache[selectedSemesterId]) {
-			return otherSemesterCache[selectedSemesterId];
-		}
-		return {
-			rawCourses: [],
-			records: [],
-			sharedCancellations: [],
-			notes: [],
-			dayNotes: [],
-		};
-	});
-
-	const visibleSnapshotCourses = $derived(
-		visibleCourses(viewSnapshot.rawCourses),
-	);
+	const visibleSnapshotCourses = $derived(visibleCourses(rawCourses));
 	const effectiveSnapshotRecords = $derived(
 		resolveEffectiveRecords({
 			rawCourses: visibleSnapshotCourses,
-			records: viewSnapshot.records,
-			sharedCancellations: viewSnapshot.sharedCancellations,
-			semester: selectedSemester,
+			records,
+			sharedCancellations,
+			semester: activeSemester,
 		}),
-	);
-
-	const isLoadingSelected = $derived(
-		!isViewingActiveSemester &&
-			selectedSemesterId !== null &&
-			loadingSemesterId === selectedSemesterId &&
-			!otherSemesterCache[selectedSemesterId],
 	);
 
 	const allEntries = $derived(
 		buildAllNoteEntries({
-			semesterId: selectedSemesterId,
+			semesterId: activeSemester?.id ?? null,
 			rawCourses: visibleSnapshotCourses,
 			records: effectiveSnapshotRecords,
-			notes: viewSnapshot.notes,
-			dayNotes: viewSnapshot.dayNotes,
+			notes,
+			dayNotes,
 		}),
 	);
 	const allDayEntries = $derived(
@@ -240,158 +180,14 @@
 		),
 	);
 
-	async function loadSemesterIntoModal(semesterId: string) {
-		loadingSemesterId = semesterId;
-		loadError = null;
-		try {
-			const fetched = await fetchSemesterDataApi(semesterId);
-			otherSemesterCache = {
-				...otherSemesterCache,
-				[semesterId]: {
-					rawCourses: fetched.rawCourses,
-					records: fetched.records,
-					sharedCancellations: fetched.sharedCancellations ?? [],
-					notes: fetched.notes ?? [],
-					dayNotes: fetched.dayNotes ?? [],
-				},
-			};
-		} catch (err) {
-			if (selectedSemesterId === semesterId) {
-				loadError =
-					err instanceof Error
-						? err.message
-						: "Failed to load semester notes.";
-			}
-		} finally {
-			if (loadingSemesterId === semesterId) {
-				loadingSemesterId = null;
-			}
-		}
-	}
-
-	function handleSemesterChange(e: Event) {
-		const nextId = (e.currentTarget as HTMLSelectElement).value || null;
-		if (!nextId || nextId === selectedSemesterId) return;
-
-		searchQuery = "";
-		selectedFilter = "ALL";
-		activeModal = null;
-		pendingDeleteKey = null;
-		loadError = null;
-		manualSemesterId = nextId;
-
-		if (nextId !== activeSemesterId && !otherSemesterCache[nextId]) {
-			void loadSemesterIntoModal(nextId);
-		}
-	}
-
-	const inactiveSink = createSnapshotActionSink({
-		getSemesterId: () => selectedSemesterId,
-		getSemester: () => selectedSemester,
-		getSnapshot: (semesterId) => otherSemesterCache[semesterId],
-		onUpdateSnapshot: (semesterId, next) => {
-			otherSemesterCache = {
-				...otherSemesterCache,
-				[semesterId]: next,
-			};
-			onInvalidateSemester?.(semesterId);
-		},
-	});
-
-	const inactiveSlotActions = createSlotActions(inactiveSink, () => ({
-		semesterId: selectedSemesterId,
-		activeSemester: selectedSemester,
-		rawCourses: viewSnapshot.rawCourses,
-		records: viewSnapshot.records,
-		sharedCancellations: viewSnapshot.sharedCancellations ?? [],
-		notes: viewSnapshot.notes,
-	}));
-
-	const inactiveDayActions = createDayActions(inactiveSink, () => ({
-		semesterId: selectedSemesterId,
-		activeSemester: selectedSemester,
-		rawCourses: viewSnapshot.rawCourses,
-		records: viewSnapshot.records,
-		sharedCancellations: viewSnapshot.sharedCancellations ?? [],
-		dayNotes: viewSnapshot.dayNotes,
-	}));
-
-	function isSnapshotSlotLocked(slot: CalendarSlotItem): boolean {
+	function isSlotLocked(slot: CalendarSlotItem): boolean {
 		return isSharedCancellationLocked({
-			semester: selectedSemester,
-			course: viewSnapshot.rawCourses.find((c) => c.id === slot.courseId),
+			semester: activeSemester,
+			course: rawCourses.find((c) => c.id === slot.courseId),
 			scheduleId: slot.scheduleId,
 			date: slot.date,
-			sharedCancellations: viewSnapshot.sharedCancellations,
+			sharedCancellations,
 		});
-	}
-
-	function handleSlotMark(slot: CalendarSlotItem, status: AttendanceStatus) {
-		if (isViewingActiveSemester) {
-			onMark(slot, status);
-			return;
-		}
-		inactiveSlotActions.mark(slot, status);
-	}
-
-	function handleSlotUnmark(slot: CalendarSlotItem) {
-		if (isViewingActiveSemester) {
-			onUnmark(slot);
-			return;
-		}
-		inactiveSlotActions.unmark(slot);
-	}
-
-	function handleSlotReschedule(slot: CalendarSlotItem, targetDate: string) {
-		if (isViewingActiveSemester) {
-			onReschedule(slot, targetDate);
-			return;
-		}
-		inactiveSlotActions.reschedule(slot, targetDate);
-	}
-
-	function handleSlotDeleteComp(scheduleId: string) {
-		if (isViewingActiveSemester) {
-			onDeleteComp(scheduleId);
-			return;
-		}
-		inactiveSlotActions.deleteComp(scheduleId);
-	}
-
-	function handleSlotSaveNote(slot: CalendarSlotItem, rawNote: string) {
-		if (isViewingActiveSemester) {
-			onSaveNote(slot, rawNote);
-			return;
-		}
-		inactiveSlotActions.saveNote(slot, rawNote);
-	}
-
-	function handleDayBulkMark(
-		date: string,
-		slots: CalendarSlotItem[],
-		status: AttendanceStatus,
-	) {
-		if (isViewingActiveSemester) {
-			onBulkMarkDay(date, slots, status);
-			return;
-		}
-		inactiveDayActions.bulkMark(date, slots, status);
-	}
-
-	function handleDayBulkUnmark(date: string, slots: CalendarSlotItem[]) {
-		if (isViewingActiveSemester) {
-			onBulkUnmarkDay(date, slots);
-			return;
-		}
-		inactiveDayActions.bulkUnmark(date, slots);
-	}
-
-	function handleDaySaveNote(date: string, rawNote: string) {
-		if (isViewingActiveSemester) {
-			onSaveDayNote(date, rawNote);
-			return;
-		}
-		inactiveDayActions.saveNote(date, rawNote);
 	}
 
 	function openModalForEntry(entry: NoteListItem) {
@@ -405,11 +201,11 @@
 	function confirmDeleteNote(entry: NoteListItem) {
 		pendingDeleteKey = null;
 		if (entry.kind === "day") {
-			handleDaySaveNote(entry.date, "");
+			onSaveDayNote(entry.date, "");
 			showActivityToast("Day note deleted");
 			return;
 		}
-		handleSlotSaveNote(entry.slot, "");
+		onSaveNote(entry.slot, "");
 		showActivityToast("Note deleted");
 	}
 
@@ -466,36 +262,21 @@
 					Notes
 				</h2>
 				<p class="text-xs text-ink-muted truncate">
-					{selectedSemester?.name ?? "No active semester"}
+					{activeSemester?.name ?? "No active semester"}
 				</p>
 			</div>
 
-			<div class="flex items-center gap-2 shrink-0">
-				{#if semesters.length > 1}
-					<select
-						value={selectedSemesterId ?? ""}
-						onchange={handleSemesterChange}
-						aria-label="Filter by semester"
-						class="px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-bold text-ink max-w-36 sm:max-w-44"
-					>
-						{#each semesters as sem (sem.id)}
-							<option value={sem.id}>{sem.name}</option>
-						{/each}
-					</select>
-				{/if}
-
-				<button
-					type="button"
-					onclick={onClose}
-					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover shrink-0"
-					aria-label="Close notes"
-				>
-					<X class="w-4 h-4" />
-				</button>
-			</div>
+			<button
+				type="button"
+				onclick={onClose}
+				class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover shrink-0"
+				aria-label="Close notes"
+			>
+				<X class="w-4 h-4" />
+			</button>
 		</div>
 
-		{#if !isLoadingSelected && !loadError && allEntries.length > 0}
+		{#if allEntries.length > 0}
 			<!-- Search & Horizontal Scrollable Filter Pills -->
 			<div class="shrink-0 pt-3 pb-2 space-y-2.5">
 				<div class="relative">
@@ -616,29 +397,7 @@
 		<div
 			class="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-2 pb-1 px-0.5"
 		>
-			{#if isLoadingSelected}
-				<div class="py-12 text-center">
-					<p class="text-[13px] font-bold text-ink-subtle">
-						Loading notes...
-					</p>
-				</div>
-			{:else if loadError}
-				<div class="py-10 text-center space-y-2.5">
-					<p class="text-[13px] font-extrabold text-absent-text">
-						{loadError}
-					</p>
-					{#if selectedSemesterId}
-						<button
-							type="button"
-							onclick={() =>
-								loadSemesterIntoModal(selectedSemesterId)}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink cursor-pointer"
-						>
-							Retry
-						</button>
-					{/if}
-				</div>
-			{:else if allEntries.length === 0}
+			{#if allEntries.length === 0}
 				<div class="py-8 sm:py-10 text-center space-y-3">
 					<div
 						class="w-12 h-12 mx-auto rounded-2xl border-[1.5px] border-edge flex items-center justify-center"
@@ -647,7 +406,7 @@
 					</div>
 					<div class="space-y-1 max-w-sm mx-auto">
 						<h3 class="text-sm font-extrabold text-ink">
-							No notes in {selectedSemester?.name ??
+							No notes in {activeSemester?.name ??
 								"this semester"} yet
 						</h3>
 						<p class="text-[13px] text-ink-muted leading-relaxed">
@@ -839,40 +598,40 @@
 {/snippet}
 
 {#if activeClassModalEntry}
-	{@const canEditSlot = !selectedSemester?.isShared || canEditCourseShared(selectedSemester, viewSnapshot.rawCourses.find((c) => c.id === activeClassModalEntry.slot.courseId))}
-	{@const lockSlot = isSnapshotSlotLocked(activeClassModalEntry.slot)}
+	{@const canEditSlot = !activeSemester?.isShared || canEditCourseShared(activeSemester, rawCourses.find((c) => c.id === activeClassModalEntry.slot.courseId))}
+	{@const lockSlot = isSlotLocked(activeClassModalEntry.slot)}
 	<SlotOptionsModal
 		slot={activeClassModalEntry.slot}
 		allowCancel={canEditSlot}
 		attendanceLocked={lockSlot}
 		onClose={() => (activeModal = null)}
-		onMark={handleSlotMark}
-		onUnmark={handleSlotUnmark}
-		onReschedule={canEditSlot ? handleSlotReschedule : undefined}
-		onDeleteComp={canEditSlot ? handleSlotDeleteComp : undefined}
-		onUndoActivity={isViewingActiveSemester ? onUndoActivity : undefined}
+		{onMark}
+		{onUnmark}
+		onReschedule={canEditSlot ? onReschedule : undefined}
+		onDeleteComp={canEditSlot ? onDeleteComp : undefined}
+		{onUndoActivity}
 		onSaveNote={(slot, nextNote) => {
 			const trimmed = nextNote.trim();
-			handleSlotSaveNote(slot, nextNote);
+			onSaveNote(slot, nextNote);
 			if (!trimmed) {
 				showActivityToast("Note deleted");
 			}
 		}}
 	/>
 {:else if activeDayModalEntry}
-	{@const allowDayCancel = !selectedSemester?.isShared || activeDayModalEntry.slots.some((s) => canEditCourseShared(selectedSemester, viewSnapshot.rawCourses.find((c) => c.id === s.courseId)))}
+	{@const allowDayCancel = !activeSemester?.isShared || activeDayModalEntry.slots.some((s) => canEditCourseShared(activeSemester, rawCourses.find((c) => c.id === s.courseId)))}
 	<DayOptionsModal
 		date={activeDayModalEntry.date}
 		slots={activeDayModalEntry.slots}
 		dayNote={activeDayModalEntry.note}
 		allowCancel={allowDayCancel}
 		onClose={() => (activeModal = null)}
-		onBulkMark={handleDayBulkMark}
-		onBulkUnmark={handleDayBulkUnmark}
-		onUndoActivity={isViewingActiveSemester ? onUndoActivity : undefined}
+		onBulkMark={onBulkMarkDay}
+		onBulkUnmark={onBulkUnmarkDay}
+		{onUndoActivity}
 		onSaveNote={(date, nextNote) => {
 			const trimmed = nextNote.trim();
-			handleDaySaveNote(date, nextNote);
+			onSaveDayNote(date, nextNote);
 			if (!trimmed) {
 				showActivityToast("Day note deleted");
 			}

@@ -37,11 +37,20 @@ export interface CourseInput {
 	id?: unknown;
 	semesterId?: unknown;
 	name?: unknown;
+	description?: unknown;
 	color?: unknown;
 	iconSvg?: unknown;
 	threshold?: unknown;
 	odIsPresent?: unknown;
 	schedules?: unknown;
+}
+
+const MAX_DESCRIPTION_LENGTH = 160;
+
+export function normalizeCourseDescription(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	const cleaned = value.trim().slice(0, MAX_DESCRIPTION_LENGTH).trim();
+	return cleaned || null;
 }
 
 export interface CourseScope {
@@ -85,6 +94,7 @@ function courseValues(
 	return {
 		semesterId,
 		name,
+		description: normalizeCourseDescription(input.description),
 		color: trimmed(input.color, DEFAULT_COURSE_COLOR),
 		iconSvg: trimmed(input.iconSvg, 'book-open'),
 		threshold: threshold(input.threshold, defaults.defaultThreshold),
@@ -144,6 +154,7 @@ interface RawCourseJson {
 	id: string;
 	semester_id: string;
 	name: string;
+	description: string | null;
 	color: string;
 	icon_svg: string | null;
 	threshold: string;
@@ -157,6 +168,7 @@ function toCourseRow(raw: RawCourseJson): CourseRow {
 		id: raw.id,
 		semesterId: raw.semester_id,
 		name: raw.name,
+		description: raw.description ?? null,
 		color: raw.color,
 		iconSvg: raw.icon_svg,
 		threshold: raw.threshold,
@@ -207,17 +219,18 @@ export const CourseWrites = {
 					SELECT id AS semester_id FROM sem WHERE owner_id = ${ctx.userId}::uuid
 				),
 				ins_course AS (
-					INSERT INTO courses (id, semester_id, name, color, icon_svg, threshold, od_is_present)
+					INSERT INTO courses (id, semester_id, name, description, color, icon_svg, threshold, od_is_present)
 					SELECT
 						COALESCE(${courseId}::uuid, gen_random_uuid()),
 						semester_id,
 						${values.name},
+						${values.description},
 						${values.color},
 						${values.iconSvg},
 						${values.threshold}::numeric(5,2),
 						${values.odIsPresent}
 					FROM auth
-					RETURNING id, semester_id, name, color, icon_svg, threshold, od_is_present, deleted_at, created_at
+					RETURNING id, semester_id, name, description, color, icon_svg, threshold, od_is_present, deleted_at, created_at
 				),
 				ins_schedules AS (
 					${schedules.length > 0
@@ -296,6 +309,7 @@ export const CourseWrites = {
 			courseRows.map((row) => ({
 				id: row.id,
 				name: row.name,
+				description: row.description ?? null,
 				color: row.color,
 				icon_svg: row.iconSvg,
 				threshold: row.threshold,
@@ -325,10 +339,10 @@ export const CourseWrites = {
 					SELECT id AS semester_id FROM sem WHERE owner_id = ${ctx.userId}::uuid
 				),
 				ins_courses AS (
-					INSERT INTO courses (id, semester_id, name, color, icon_svg, threshold, od_is_present)
-					SELECT r.id, auth.semester_id, r.name, r.color, r.icon_svg, r.threshold, r.od_is_present
+					INSERT INTO courses (id, semester_id, name, description, color, icon_svg, threshold, od_is_present)
+					SELECT r.id, auth.semester_id, r.name, r.description, r.color, r.icon_svg, r.threshold, r.od_is_present
 					FROM jsonb_to_recordset(${coursesJson}::jsonb) AS r(
-						id uuid, name text, color text, icon_svg text, threshold numeric(5,2), od_is_present boolean
+						id uuid, name text, description text, color text, icon_svg text, threshold numeric(5,2), od_is_present boolean
 					)
 					CROSS JOIN auth
 					RETURNING id
@@ -374,6 +388,8 @@ export const CourseWrites = {
 		const schedJson = JSON.stringify(normalizedSchedules);
 
 		const namePatch = typeof input.name === 'string' && input.name.trim() ? input.name.trim() : null;
+		const hasDescriptionPatch = input.description !== undefined;
+		const descriptionPatch = normalizeCourseDescription(input.description);
 		const colorPatch =
 			typeof input.color === 'string' && input.color.trim() ? input.color.trim() : null;
 		const iconPatch =
@@ -424,6 +440,7 @@ export const CourseWrites = {
 				upd_course AS (
 					UPDATE courses
 					SET name = COALESCE(${namePatch}, courses.name),
+						description = CASE WHEN ${hasDescriptionPatch} THEN ${descriptionPatch} ELSE courses.description END,
 						color = COALESCE(${colorPatch}, courses.color),
 						icon_svg = COALESCE(${iconPatch}, courses.icon_svg),
 						threshold = COALESCE(${thresholdPatch}::numeric(5,2), courses.threshold),
@@ -556,6 +573,7 @@ export const CourseWrites = {
 	): Promise<void> {
 		const values = {
 			name: target.name,
+			description: normalizeCourseDescription(target.description),
 			color: target.color,
 			iconSvg: target.iconSvg ?? 'book-open',
 			threshold: Number(target.threshold ?? 75).toFixed(2),
@@ -737,6 +755,7 @@ export const CourseWrites = {
 			course: {
 				id: row.course.id,
 				semesterId: row.course.semesterId,
+				description: row.course.description ?? null,
 				...projected,
 				canEditShared: isOwner || isAdmin,
 				schedules: schedRows.map((s) => ({

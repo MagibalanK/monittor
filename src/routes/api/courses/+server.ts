@@ -19,6 +19,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		id?: string;
 		semesterId?: string;
 		name?: string;
+		description?: string | null;
 		color?: string;
 		iconSvg?: string;
 		threshold?: number;

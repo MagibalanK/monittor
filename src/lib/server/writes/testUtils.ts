@@ -561,7 +561,7 @@ export function createFakeExecutor(options: {
 						| string
 						| null) ?? `generated-${++sequence}`;
 				const insertMatch = querySql.match(
-					/INSERT INTO courses[\s\S]*?semester_id,\s*\$(\d+),\s*\$(\d+),\s*\$(\d+),\s*\$(\d+)::numeric\(5,2\),\s*\$(\d+)/
+					/INSERT INTO courses[\s\S]*?semester_id,\s*\$(\d+),\s*\$(\d+),\s*\$(\d+),\s*\$(\d+),\s*\$(\d+)::numeric\(5,2\),\s*\$(\d+)/
 				);
 				return [
 					{
@@ -570,10 +570,11 @@ export function createFakeExecutor(options: {
 							id,
 							semester_id: sem?.id ?? null,
 							name: insertMatch ? params[Number(insertMatch[1]) - 1] : null,
-							color: insertMatch ? params[Number(insertMatch[2]) - 1] : null,
-							icon_svg: insertMatch ? params[Number(insertMatch[3]) - 1] : null,
-							threshold: insertMatch ? params[Number(insertMatch[4]) - 1] : '75.00',
-							od_is_present: insertMatch ? params[Number(insertMatch[5]) - 1] : false,
+							description: insertMatch ? params[Number(insertMatch[2]) - 1] : null,
+							color: insertMatch ? params[Number(insertMatch[3]) - 1] : null,
+							icon_svg: insertMatch ? params[Number(insertMatch[4]) - 1] : null,
+							threshold: insertMatch ? params[Number(insertMatch[5]) - 1] : '75.00',
+							od_is_present: insertMatch ? params[Number(insertMatch[6]) - 1] : false,
 							deleted_at: null,
 							created_at: new Date().toISOString()
 						}
@@ -677,6 +678,7 @@ export function createFakeExecutor(options: {
 								id: c.id,
 								semester_id: c.semesterId,
 								name: c.name,
+								description: c.description ?? null,
 								color: c.color,
 								icon_svg: c.iconSvg ?? null,
 								threshold: c.threshold ?? 75,

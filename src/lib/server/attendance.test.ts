@@ -192,6 +192,7 @@ describe('getOwnedSemesterRawState', () => {
 					id: courseId,
 					semesterId: semId,
 					name: 'Math',
+					description: null,
 					color: '#86EFAC',
 					iconSvg: 'book-open',
 					threshold: 75,

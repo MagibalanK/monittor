@@ -270,7 +270,7 @@
 				dashboardError =
 					err instanceof Error
 						? err.message
-						: "Failed to load your dashboard.";
+						: "An error has occurred. Please try again";
 				finish();
 			},
 		);
@@ -563,6 +563,7 @@
 	function handleSaveCourse(payload: {
 		id?: string;
 		name: string;
+		description?: string | null;
 		color: string;
 		iconSvg: string;
 		threshold: number;
@@ -637,6 +638,10 @@
 				id: courseId,
 				semesterId: beforeCourse?.semesterId ?? activeSemesterId,
 				name: payload.name,
+				description:
+					payload.description !== undefined
+						? payload.description
+						: (beforeCourse?.description ?? null),
 				color: payload.color,
 				iconSvg: payload.iconSvg,
 				threshold: payload.threshold,
@@ -673,6 +678,9 @@
 				() =>
 					updateCourseApi(courseId, {
 						name: payload.name,
+						...(payload.description !== undefined
+							? { description: payload.description }
+							: {}),
 						color: payload.color,
 						iconSvg: payload.iconSvg,
 						threshold: payload.threshold,
@@ -703,6 +711,7 @@
 				id: courseId,
 				semesterId: activeSemester.id,
 				name: payload.name,
+				description: payload.description ?? null,
 				color: payload.color,
 				iconSvg: payload.iconSvg,
 				threshold: payload.threshold,
@@ -726,6 +735,7 @@
 						id: courseId,
 						semesterId: activeSemester.id,
 						name: payload.name,
+						description: payload.description ?? null,
 						color: payload.color,
 						iconSvg: payload.iconSvg,
 						threshold: payload.threshold,
@@ -761,6 +771,7 @@
 					courses: courses.map((course) => ({
 						id: course.id,
 						name: course.name,
+						description: course.description ?? null,
 						color: course.color,
 						iconSvg: course.iconSvg,
 						threshold: course.threshold,
@@ -1064,6 +1075,7 @@
 		canRedo={dashboardReady && $activityHistory.redoStack.length > 0}
 		{undoingToday}
 		isAdmin={data.isAdmin}
+		hasSharedSemester={semesters.some((s) => Boolean(s.isShared))}
 		canManageCourses={isSemesterOwner(activeSemester)}
 		{cutoffDate}
 		onResetCutoff={clearCutoff}
@@ -1452,6 +1464,9 @@
 			<AttendanceDonut
 				courses={view.courses}
 				globalStats={view.globalStats}
+				sharedStatsHref={activeSemester?.isShared
+					? `/stats?semester=${encodeURIComponent(activeSemester.id)}`
+					: null}
 				onSelectCourse={(course) =>
 					(selectedDetailCourseId = course.id)}
 			/>
@@ -1601,8 +1616,7 @@
 
 {#if showNotesModal}
 	<NotesModal
-		{semesters}
-		{activeSemesterId}
+		{activeSemester}
 		{rawCourses}
 		{records}
 		{sharedCancellations}
@@ -1618,7 +1632,6 @@
 		onBulkUnmarkDay={handleBulkUnmarkDay}
 		onSaveDayNote={handleSaveDayNote}
 		onUndoActivity={handleUndoActivity}
-		onInvalidateSemester={(semId) => activities.invalidateSemester(semId)}
 	/>
 {/if}
 

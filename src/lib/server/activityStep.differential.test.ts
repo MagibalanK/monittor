@@ -644,6 +644,7 @@ function planToWrites(plan: StepPlan): NormalizedOp[] {
 				id: c.id,
 				semesterId: c.semesterId,
 				name: c.name,
+				description: c.description ?? null,
 				color: c.color,
 				iconSvg: c.iconSvg ?? 'book-open',
 				threshold: Number(c.threshold ?? 75).toFixed(2),

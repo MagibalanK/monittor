@@ -17,6 +17,7 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 
 	const body = (await request.json()) as {
 		name?: string;
+		description?: string | null;
 		color?: string;
 		iconSvg?: string;
 		threshold?: number;

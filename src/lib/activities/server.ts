@@ -166,6 +166,7 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 			id: c.id,
 			semesterId: c.semesterId,
 			name: c.name,
+			description: c.description ?? null,
 			color: c.color,
 			iconSvg: c.iconSvg ?? 'book-open',
 			threshold: Number(c.threshold ?? 75),

@@ -142,6 +142,7 @@ export const courses = pgTable(
 			.notNull()
 			.references(() => semesters.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
+		description: text('description'),
 		color: text('color').notNull().default(DEFAULT_COURSE_COLOR),
 		iconSvg: text('icon_svg').default('book-open'),
 		threshold: numeric('threshold', { precision: 5, scale: 2 }).notNull().default('75.00'),

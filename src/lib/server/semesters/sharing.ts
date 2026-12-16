@@ -712,6 +712,7 @@ export async function duplicateSemester(
 				id: newCourseId,
 				semesterId: newSemId,
 				name: projected.name,
+				description: c.description ?? null,
 				color: projected.color,
 				iconSvg: projected.iconSvg,
 				threshold: projected.threshold.toFixed(2),

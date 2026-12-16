@@ -233,6 +233,7 @@ export async function createCourseApi(payload: {
 	id?: string;
 	semesterId: string;
 	name: string;
+	description?: string | null;
 	color: string;
 	iconSvg: string;
 	threshold: number;
@@ -249,6 +250,7 @@ export async function createCourseApi(payload: {
 export interface ImportCoursePayload {
 	id?: string;
 	name: string;
+	description?: string | null;
 	color: string;
 	iconSvg: string;
 	threshold: number;
@@ -271,6 +273,7 @@ export async function updateCourseApi(
 	id: string,
 	payload: {
 		name: string;
+		description?: string | null;
 		color: string;
 		iconSvg: string;
 		threshold: number;

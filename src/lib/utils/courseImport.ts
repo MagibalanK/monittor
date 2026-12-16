@@ -9,6 +9,8 @@ const LEGEND_RULES = `The sheet has two parts: a weekly grid (often single lette
 
 const NAME_RULES = `The short name must be an acronym of the Course TITLE, never the Course Code. Examples: MAIR12 / "Linear Algebra and Calculus" -> LAC; PHIR11 / "Physics" -> PHY; CSIR11 / "Introduction to Computer Programming" -> ICP; CEIR11 / "Basics of Civil Engineering" -> BCE. Codes like MAIR12, PHIR11 and CSIR11 must NEVER be used as the name. Use UPPERCASE, at most 8 characters, no spaces. If one code appears with separate Theory and Lab titles, create one course per title with distinct short names (e.g. ICP and ICPL).`;
 
+const DESCRIPTION_RULE = `Full official Course Title with its Course Code in parentheses if available. Examples: "Probability and Operations Research (MAIR31)", "Linear Algebra and Calculus (MAIR12)", or "Operating Systems" when no code is shown. Omit or use null if no full title is visible.`;
+
 const COLOR_RULE = `Use exactly one of these colours: ${PASTEL_SWATCHES.map((s) => s.hex).join(', ')}. Pick a different one per course; omit the field if unsure.`;
 
 const ICON_RULE = `Use exactly one of these icon keys: ${COURSE_ICON_KEYS.join(', ')}. Choose by subject (calculator for Maths, atom or flask-conical for Physics, code-2 for Programming, circuit-board for Electronics, pen-tool for Engineering Practice). Omit if unsure.`;
@@ -20,15 +22,17 @@ Rules:
 2. Write raw JSON punctuation and REAL SPACE characters. Never output HTML entities such as &#x20;, &#32;, &nbsp; or &#160;. Never escape brackets or braces — write [ and ], not \\[ and \\]. Do not put backslashes at the ends of lines, and do not escape whitespace in any way.
 3. ${LEGEND_RULES}
 4. ${NAME_RULES}
-5. Exact shape: { "courses": [ { "name": "...", "color": "#......", "icon": "...", "threshold": 75, "odIsPresent": false, "schedules": [ { "day": "MON", "startTime": "09:00", "endTime": "09:50" } ] } ] }
-6. "color": ${COLOR_RULE}
-7. "icon": ${ICON_RULE}
-8. "schedules" holds the recurring weekly slots visible in the grid. "day" must be one of MON, TUE, WED, THU, FRI, SAT, SUN. "startTime" and "endTime" use 24-hour HH:mm (e.g. "14:30"). Use an empty array when the photo has no time labels. Never invent a course or a time you cannot read.
-9. "threshold" defaults to 75 and "odIsPresent" defaults to false. Omit them unless the photo says otherwise.
-10. Return at most 50 courses.`;
+5. Exact shape: { "courses": [ { "name": "...", "description": "Full Course Name (CODE)", "color": "#......", "icon": "...", "threshold": 75, "odIsPresent": false, "schedules": [ { "day": "MON", "startTime": "09:00", "endTime": "09:50" } ] } ] }
+6. "description": ${DESCRIPTION_RULE}
+7. "color": ${COLOR_RULE}
+8. "icon": ${ICON_RULE}
+9. "schedules" holds the recurring weekly slots visible in the grid. "day" must be one of MON, TUE, WED, THU, FRI, SAT, SUN. "startTime" and "endTime" use 24-hour HH:mm (e.g. "14:30"). Use an empty array when the photo has no time labels. Never invent a course or a time you cannot read.
+10. "threshold" defaults to 75 and "odIsPresent" defaults to false. Omit them unless the photo says otherwise.
+11. Return at most 50 courses.`;
 
 const MAX_COURSES = 50;
 const MAX_SLOTS_PER_COURSE = 20;
+const MAX_DESCRIPTION_LENGTH = 160;
 
 const VALID_DAYS = new Set<DayOfWeek>(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
 
@@ -452,11 +456,24 @@ export function parseCourseImport(raw: string, options: CourseImportOptions): Co
 		}
 
 		const name = normalizeName(rawName);
+		const rawDescription = firstString(item, [
+			'description',
+			'desc',
+			'fullName',
+			'full_name',
+			'title'
+		]);
+		const descriptionSource = rawDescription ?? (rawName.includes(' ') ? rawName : null);
+		const description = descriptionSource
+			? descriptionSource.trim().slice(0, MAX_DESCRIPTION_LENGTH).trim() || null
+			: null;
 		const color = normalizeColor(item.color) ?? autoColor(name, index, usedColors);
 		usedColors.add(color);
-		// Use the unshortened title for keyword matching: "DSD" alone carries no
-		// subject hint, while "Digital System Design" resolves to circuit-board.
-		const iconSvg = normalizeIcon(item.icon ?? item.iconSvg ?? item.icon_key) ?? autoIcon(rawName);
+		// Use the unshortened title/description for keyword matching: "DSD" alone
+		// carries no subject hint, while "Digital System Design" resolves to circuit-board.
+		const iconSvg =
+			normalizeIcon(item.icon ?? item.iconSvg ?? item.icon_key) ??
+			autoIcon(description ?? rawName);
 		const threshold = parseThreshold(item.threshold, options.defaultThreshold);
 		const odIsPresent = parseBoolean(item.odIsPresent, options.defaultOdIsPresent);
 
@@ -468,6 +485,7 @@ export function parseCourseImport(raw: string, options: CourseImportOptions): Co
 			id,
 			semesterId: options.semesterId,
 			name,
+			description,
 			color,
 			iconSvg,
 			threshold,

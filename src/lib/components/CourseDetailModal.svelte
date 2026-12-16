@@ -302,6 +302,13 @@
 							{course.name}
 						</h2>
 					</div>
+					{#if course.description}
+						<p
+							class="text-[13px] font-semibold text-ink-secondary mt-0.5 leading-snug"
+						>
+							{course.description}
+						</p>
+					{/if}
 					<div
 						class="flex flex-wrap items-center gap-2 mt-1 text-[13px] text-ink-muted"
 					>

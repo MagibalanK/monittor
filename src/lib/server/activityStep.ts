@@ -229,6 +229,7 @@ export function buildActivityStepSql(
 				id: c.id,
 				semester_id: c.semesterId,
 				name: c.name,
+				description: c.description ?? null,
 				color: c.color,
 				icon_svg: c.iconSvg ?? 'book-open',
 				threshold: Number(c.threshold ?? 75).toFixed(2),
@@ -237,15 +238,16 @@ export function buildActivityStepSql(
 		);
 		ctes.push(sql`
 			course_upserts AS (
-				INSERT INTO courses (id, semester_id, name, color, icon_svg, threshold, od_is_present, deleted_at)
-				SELECT r.id, r.semester_id, r.name, r.color, r.icon_svg, r.threshold, r.od_is_present, NULL
+				INSERT INTO courses (id, semester_id, name, description, color, icon_svg, threshold, od_is_present, deleted_at)
+				SELECT r.id, r.semester_id, r.name, r.description, r.color, r.icon_svg, r.threshold, r.od_is_present, NULL
 				FROM jsonb_to_recordset(${courseJson}::jsonb) AS r(
-					id uuid, semester_id uuid, name text, color text, icon_svg text, threshold numeric(5,2), od_is_present boolean
+					id uuid, semester_id uuid, name text, description text, color text, icon_svg text, threshold numeric(5,2), od_is_present boolean
 				)
 				CROSS JOIN ok
 				WHERE r.semester_id = ANY(${semScopeSql})
 				ON CONFLICT (id) DO UPDATE
 					SET name = EXCLUDED.name,
+						description = EXCLUDED.description,
 						color = EXCLUDED.color,
 						icon_svg = EXCLUDED.icon_svg,
 						threshold = EXCLUDED.threshold,

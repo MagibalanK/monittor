@@ -201,7 +201,7 @@
 					editedNames = {};
 				}}
 				rows="8"
-				placeholder={'{ "courses": [ { "name": "LAC", "schedules": [ { "day": "MON", "startTime": "09:20", "endTime": "10:10" } ] } ] }'}
+				placeholder={'{ "courses": [ { "name": "POR", "description": "Probability and Operations Research (MAIR31)", "schedules": [ { "day": "MON", "startTime": "09:20", "endTime": "10:10" } ] } ] }'}
 				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-focus-halo resize-y"
 			></textarea>
 		</div>
@@ -267,36 +267,46 @@
 									class="w-4 h-4 text-ink"
 								/>
 							</span>
-							<div class="relative flex-1 min-w-0">
-								<input
-									type="text"
-									value={draftName}
-									maxlength={60}
-									oninput={(e) => {
-										const next = stripLeadingWhitespace(
-											e.currentTarget.value,
-										);
-										if (next !== e.currentTarget.value) {
-											e.currentTarget.value = next;
-										}
-										editedNames[course.id] = next;
-									}}
-									onkeydown={(e) => {
-										if (e.key === "Enter") {
-											e.currentTarget.blur();
-										}
-									}}
-									placeholder="Course name"
-									aria-label="Course {idx + 1} name"
-									aria-invalid={isBlank}
-									class="w-full pl-2 pr-7 py-1 rounded-lg border text-[13px] font-extrabold text-ink focus:outline-none focus:ring-2 transition-colors {isBlank
-										? 'border-absent-border bg-surface focus:ring-absent-halo'
-										: 'border-edge-subtle bg-surface-muted hover:border-edge-hover focus:ring-focus-halo'}"
-								/>
-								<Pencil
-									class="w-3 h-3 text-ink-faint pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
-									aria-hidden="true"
-								/>
+							<div class="flex-1 min-w-0 space-y-1">
+								<div class="relative">
+									<input
+										type="text"
+										value={draftName}
+										maxlength={60}
+										oninput={(e) => {
+											const next = stripLeadingWhitespace(
+												e.currentTarget.value,
+											);
+											if (next !== e.currentTarget.value) {
+												e.currentTarget.value = next;
+											}
+											editedNames[course.id] = next;
+										}}
+										onkeydown={(e) => {
+											if (e.key === "Enter") {
+												e.currentTarget.blur();
+											}
+										}}
+										placeholder="Course name"
+										aria-label="Course {idx + 1} name"
+										aria-invalid={isBlank}
+										class="w-full pl-2 pr-7 py-1 rounded-lg border text-[13px] font-extrabold text-ink focus:outline-none focus:ring-2 transition-colors {isBlank
+											? 'border-absent-border bg-surface focus:ring-absent-halo'
+											: 'border-edge-subtle bg-surface-muted hover:border-edge-hover focus:ring-focus-halo'}"
+									/>
+									<Pencil
+										class="w-3 h-3 text-ink-faint pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+										aria-hidden="true"
+									/>
+								</div>
+								{#if course.description}
+									<p
+										class="text-[11.5px] font-medium text-ink-muted truncate px-1"
+										title={course.description}
+									>
+										{course.description}
+									</p>
+								{/if}
 							</div>
 							<span
 								class="text-[11.5px] font-bold text-ink-subtle shrink-0"

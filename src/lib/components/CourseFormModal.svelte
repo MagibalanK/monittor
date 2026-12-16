@@ -47,6 +47,7 @@
 		onSave: (payload: {
 			id?: string;
 			name: string;
+			description?: string | null;
 			color: string;
 			iconSvg: string;
 			threshold: number;
@@ -63,6 +64,7 @@
 	} = $props();
 
 	let name = $state("");
+	let description = $state("");
 	let color = $state(PASTEL_SWATCHES[0].hex);
 	let iconSvg = $state<string>("book-open");
 	let threshold = $state(75);
@@ -86,6 +88,7 @@
 	$effect(() => {
 		if (course) {
 			name = course.name;
+			description = course.description ?? "";
 			color = course.color;
 			iconSvg = course.iconSvg || "book-open";
 			threshold = course.threshold;
@@ -101,6 +104,7 @@
 				}));
 		} else {
 			name = "";
+			description = "";
 			color = PASTEL_SWATCHES[0].hex;
 			iconSvg = "book-open";
 			threshold = defaultThreshold;
@@ -183,6 +187,9 @@
 		onSave({
 			id: course?.id,
 			name: trimmedName,
+			...(!personalMode
+				? { description: description.trim() || null }
+				: {}),
 			color,
 			iconSvg,
 			threshold: committedThreshold,
@@ -294,6 +301,38 @@
 				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-focus-halo"
 			/>
 		</div>
+
+		{#if !personalMode}
+			<div>
+				<label
+					for="course-description"
+					class="block text-[13px] font-extrabold text-ink-strong mb-1"
+				>
+					Description
+					<span class="font-semibold text-ink-subtle">(optional)</span>
+				</label>
+				<input
+					id="course-description"
+					type="text"
+					value={description}
+					oninput={(e) => {
+						const next = stripLeadingWhitespace(
+							e.currentTarget.value,
+						);
+						if (next !== e.currentTarget.value) {
+							e.currentTarget.value = next;
+						}
+						description = next;
+					}}
+					onblur={() => {
+						description = description.trim();
+					}}
+					maxlength={160}
+					placeholder="e.g. Probability and Operations Research (MAIR31)"
+					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-sm font-medium focus:outline-none focus:ring-2 focus:ring-focus-halo"
+				/>
+			</div>
+		{/if}
 
 		<div>
 			<span class="block text-[13px] font-extrabold text-ink-strong mb-1.5"

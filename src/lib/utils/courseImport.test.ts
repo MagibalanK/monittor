@@ -45,6 +45,7 @@ describe('course import parsing', () => {
 		expect(warnings).toEqual([]);
 		const course = courses[0]!;
 		expect(course.name).toBe('DSD');
+		expect(course.description).toBe('Digital System Design');
 		expect(PASTEL_SWATCHES.map((s) => s.hex)).toContain(course.color);
 		expect(COURSE_ICON_KEYS).toContain(course.iconSvg as (typeof COURSE_ICON_KEYS)[number]);
 		expect(course.iconSvg).toBe('circuit-board');
@@ -218,5 +219,36 @@ describe('course import parsing', () => {
 		expect(resolved.blankCourseIds).toEqual([first!.id]);
 		expect(resolved.courses[0]!.name).toBe('');
 		expect(resolved.courses[1]!.name).toBe('PHY');
+	});
+
+	it('parses course descriptions and includes the format example in the import prompt', () => {
+		expect(TIMETABLE_IMPORT_PROMPT).toContain('"description"');
+		expect(TIMETABLE_IMPORT_PROMPT).toContain('Probability and Operations Research (MAIR31)');
+
+		const { courses } = parseCourseImport(
+			JSON.stringify({
+				courses: [
+					{
+						name: 'POR',
+						description: '  Probability and Operations Research (MAIR31)  '
+					},
+					{
+						name: 'LAC',
+						description: 'Linear Algebra and Calculus (MAIR12)'
+					},
+					{
+						name: 'OS'
+					}
+				]
+			}),
+			options()
+		);
+
+		expect(courses[0]!.name).toBe('POR');
+		expect(courses[0]!.description).toBe('Probability and Operations Research (MAIR31)');
+		expect(courses[1]!.name).toBe('LAC');
+		expect(courses[1]!.description).toBe('Linear Algebra and Calculus (MAIR12)');
+		expect(courses[1]!.iconSvg).toBe('calculator');
+		expect(courses[2]!.description).toBeNull();
 	});
 });

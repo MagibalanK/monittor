@@ -3,6 +3,7 @@
 	import { cubicOut } from "svelte/easing";
 	import { scale } from "svelte/transition";
 	import {
+		BarChart3,
 		BookPlus,
 		CalendarRange,
 		ChevronDown,
@@ -27,6 +28,7 @@
 		canRedo = false,
 		undoingToday = false,
 		isAdmin = false,
+		hasSharedSemester = false,
 		canManageCourses = true,
 		cutoffDate = null,
 		onResetCutoff,
@@ -47,6 +49,7 @@
 		canRedo?: boolean;
 		undoingToday?: boolean;
 		isAdmin?: boolean;
+		hasSharedSemester?: boolean;
 		canManageCourses?: boolean;
 		cutoffDate?: string | null;
 		onResetCutoff?: () => void;
@@ -99,6 +102,14 @@
 		}
 	}
 	const hasNotch = $derived(Boolean(cutoffDate && onResetCutoff));
+	const statsHref = $derived(
+		activeSemester?.isShared
+			? `/stats?semester=${encodeURIComponent(activeSemester.id)}`
+			: "/stats",
+	);
+	const showSharedStats = $derived(
+		Boolean(activeSemester?.isShared || hasSharedSemester),
+	);
 </script>
 
 <svelte:window onpointerdown={handleWindowPointerDown} />
@@ -260,6 +271,17 @@
 							<CalendarRange class="w-4 h-4" />
 							Semesters
 						</button>
+
+						{#if showSharedStats}
+							<a
+								href={statsHref}
+								onclick={() => (menuOpen = false)}
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+							>
+								<BarChart3 class="w-4 h-4" />
+								Shared Stats
+							</a>
+						{/if}
 
 						{#if isAdmin}
 							<a

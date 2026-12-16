@@ -95,6 +95,7 @@ const sameSemester = (a: SemesterDTO, b: SemesterDTO) =>
 const sameCourse = (a: RawCourseDTO, b: RawCourseDTO) =>
 	a.semesterId === b.semesterId &&
 	a.name === b.name &&
+	(a.description ?? null) === (b.description ?? null) &&
 	a.color === b.color &&
 	a.iconSvg === b.iconSvg &&
 	Number(a.threshold) === Number(b.threshold) &&

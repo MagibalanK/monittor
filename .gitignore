@@ -1,13 +1,28 @@
 node_modules
 
-# Output
+# Web Output
 .output
 .vercel
 .netlify
 .wrangler
 .cloudflare
-/.svelte-kit
+.svelte-kit
 /build
+/web-monittor/build
+/web-monittor/build-mobile
+/web-monittor/src/.mobile-routes
+
+# Android / Capacitor Output
+/app-monittor/www
+/app-monittor/android/.gradle
+/app-monittor/android/build
+/app-monittor/android/app/build
+/app-monittor/android/capacitor-cordova-android-plugins/build
+/app-monittor/android/local.properties
+*.jks
+*.keystore
+*.aab
+*.apk
 
 # OS
 .DS_Store

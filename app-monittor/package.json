@@ -1,0 +1,25 @@
+{
+  "name": "app-monittor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync:web": "node scripts/sync-web.mjs",
+    "cap:sync": "npx cap sync android",
+    "android:open": "npx cap open android",
+    "android:debug": "node scripts/build-android.mjs debug",
+    "android:test": "node scripts/build-android.mjs test",
+    "android:bundle": "node scripts/build-android.mjs bundle"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "typescript": "^7.0.2"
+  }
+}

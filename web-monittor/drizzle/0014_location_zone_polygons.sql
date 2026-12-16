@@ -1,0 +1,1 @@
+ALTER TABLE "user_location_zones" ADD COLUMN "polygon" jsonb;

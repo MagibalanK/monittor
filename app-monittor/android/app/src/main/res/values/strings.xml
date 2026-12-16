@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Monittor</string>
+    <string name="title_activity_main">Monittor</string>
+    <string name="package_name">com.monittor.app</string>
+    <string name="custom_url_scheme">com.monittor.app</string>
+</resources>

@@ -1,32 +1,123 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import {
+		AlertCircle,
 		ArrowLeft,
 		BarChart3,
 		BookOpen,
 		Eye,
 		EyeOff,
 		Globe,
+		RotateCcw,
 		Users,
 	} from "lucide-svelte";
+	import { ApiError, fetchMobileStatsApi } from "$lib/api/client";
 	import CourseIcon from "$lib/components/CourseIcon.svelte";
 	import SharedDistributionChart from "$lib/components/SharedDistributionChart.svelte";
+	import { clearMobileSessionToken } from "$lib/mobile/platform";
 	import { resolvedTheme } from "$lib/stores/preferences";
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import { formatDateDDMMYYYY } from "$lib/utils/dates";
-	import type { SubjectStatsDTO } from "$lib/utils/sharedStats";
+	import type {
+		SharedSemesterStatsDTO,
+		SharedSemesterSummaryOption,
+		SubjectStatsDTO,
+	} from "$lib/utils/sharedStats";
 	import type { PageData } from "./$types";
 
-	let { data }: { data: PageData } = $props();
+	type StatsStreamPayload = {
+		sharedSemesters: SharedSemesterSummaryOption[];
+		selectedSemesterId: string | null;
+		stats: SharedSemesterStatsDTO | null;
+	};
+	type StatsPageData = PageData & {
+		statsPromise?: Promise<StatsStreamPayload>;
+	};
+
+	let { data }: { data: StatsPageData } = $props();
 
 	type ChartStyleOption = "bars5" | "bars10" | "curve5";
 
 	let chartStyle = $state<ChartStyleOption>("bars5");
 	let selectedSubjectId = $state<string | null>(null);
 	let showHiddenSubjects = $state(false);
+	let resolvedPayload = $state<StatsStreamPayload | null>(null);
+	let cachedSharedSemesters = $state<SharedSemesterSummaryOption[]>([]);
+	let loading = $state(false);
+	let loadError = $state<string | null>(null);
+	let requestSeq = 0;
+
+	async function consumeStatsPromise(
+		promise: Promise<StatsStreamPayload>,
+		seq: number,
+	) {
+		try {
+			const payload = await promise;
+			if (seq !== requestSeq) return;
+			resolvedPayload = payload;
+			cachedSharedSemesters = payload.sharedSemesters;
+			loadError = null;
+			loading = false;
+		} catch (err) {
+			if (seq !== requestSeq) return;
+			if (err instanceof ApiError && err.status === 401) {
+				clearMobileSessionToken();
+				await goto("/login", { replaceState: true });
+				return;
+			}
+			loadError =
+				err instanceof Error && err.message
+					? err.message
+					: "Unable to load shared semester stats. Please try again.";
+			loading = false;
+		}
+	}
+
+	$effect(() => {
+		const promise = data.statsPromise;
+		if (!promise) {
+			requestSeq += 1;
+			loading = false;
+			loadError = null;
+			resolvedPayload = null;
+			return;
+		}
+		const seq = ++requestSeq;
+		loading = true;
+		loadError = null;
+		resolvedPayload = null;
+		void consumeStatsPromise(promise, seq);
+		return () => {
+			if (seq === requestSeq) {
+				requestSeq += 1;
+			}
+		};
+	});
+
+	function retryLoad() {
+		const targetSemesterId = selectedSemesterId;
+		const seq = ++requestSeq;
+		loading = true;
+		loadError = null;
+		resolvedPayload = null;
+		void consumeStatsPromise(fetchMobileStatsApi(targetSemesterId), seq);
+	}
 
 	const isDark = $derived($resolvedTheme === "dark");
-	const stats = $derived(data.stats);
+	const isLoading = $derived(
+		Boolean(data.statsPromise) && (loading || (!resolvedPayload && !loadError)),
+	);
+	const activePayload = $derived(data.statsPromise ? resolvedPayload : data);
+	const stats = $derived(activePayload?.stats ?? null);
+	const sharedSemesters = $derived(
+		activePayload?.sharedSemesters ??
+			(cachedSharedSemesters.length > 0
+				? cachedSharedSemesters
+				: data.sharedSemesters),
+	);
+	const selectedSemesterId = $derived(
+		activePayload?.selectedSemesterId ?? data.selectedSemesterId,
+	);
 
 	const chartMode = $derived<"bars" | "curve">(
 		chartStyle === "curve5" ? "curve" : "bars",
@@ -115,10 +206,7 @@
 </svelte:head>
 
 <div class="min-h-screen bg-canvas text-ink flex flex-col">
-	<header
-		class="border-b border-edge-subtle bg-surface-raised sticky z-30"
-		style="top: var(--app-update-bar-h, 0px);"
-	>
+	<header class="page-header border-b border-edge-subtle bg-surface-raised sticky z-30">
 		<div
 			class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3"
 		>
@@ -139,19 +227,21 @@
 						<p class="text-xs text-ink-muted font-mono-num truncate">
 							{formatDateDDMMYYYY(stats.semester.startDate)} → {formatDateDDMMYYYY(stats.semester.endDate)}
 						</p>
+					{:else if isLoading}
+						<div class="h-3 w-36 mt-1 rounded-full bg-surface-muted animate-pulse"></div>
 					{/if}
 				</div>
 			</div>
 
-			{#if data.sharedSemesters.length > 1 && data.selectedSemesterId}
+			{#if sharedSemesters.length > 1 && selectedSemesterId}
 				<div class="flex items-center gap-2 shrink-0 ml-auto">
 					<select
-						value={data.selectedSemesterId}
+						value={selectedSemesterId}
 						onchange={handleSelectSemester}
 						aria-label="Select shared semester"
 						class="px-2.5 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface text-[12.5px] font-bold text-ink max-w-44"
 					>
-						{#each data.sharedSemesters as sem (sem.id)}
+						{#each sharedSemesters as sem (sem.id)}
 							<option value={sem.id}>
 								{sem.name} ({sem.memberCount})
 							</option>
@@ -163,7 +253,90 @@
 	</header>
 
 	<main class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5 flex-1">
-		{#if !stats}
+		{#if isLoading}
+			<div class="space-y-5" aria-busy="true" aria-live="polite">
+				<span class="sr-only">Loading shared semester stats…</span>
+
+				<section class="space-y-2.5">
+					<div class="h-6 w-28 rounded-lg bg-surface-muted animate-pulse mx-0.5"></div>
+					<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+						<div class="paper-card-sm p-3.5 bg-surface-raised space-y-2.5">
+							<div class="h-3.5 w-20 rounded bg-surface-muted animate-pulse"></div>
+							<div class="h-7 w-14 rounded-lg bg-surface-muted animate-pulse"></div>
+							<div class="h-3 w-28 rounded bg-surface-muted animate-pulse"></div>
+						</div>
+						<div class="paper-card-sm p-3.5 bg-surface-raised space-y-2.5">
+							<div class="h-3.5 w-20 rounded bg-surface-muted animate-pulse"></div>
+							<div class="h-7 w-20 rounded-lg bg-surface-muted animate-pulse"></div>
+							<div class="h-3 w-32 rounded bg-surface-muted animate-pulse"></div>
+						</div>
+						<div class="paper-card-sm p-3.5 bg-surface-raised col-span-2 sm:col-span-1 space-y-2.5">
+							<div class="h-3.5 w-28 rounded bg-surface-muted animate-pulse"></div>
+							<div class="h-7 w-16 rounded-lg bg-surface-muted animate-pulse"></div>
+							<div class="h-3 w-36 rounded bg-surface-muted animate-pulse"></div>
+						</div>
+					</div>
+				</section>
+
+				<section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+					<div class="lg:col-span-7 paper-card bg-surface-raised p-4 sm:p-5 space-y-4">
+						<div class="h-4 w-44 rounded bg-surface-muted animate-pulse"></div>
+						<div class="h-44 rounded-xl bg-surface-muted animate-pulse"></div>
+						<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+							{#each [0, 1, 2, 3] as idx (idx)}
+								<div class="h-14 rounded-xl bg-surface-muted animate-pulse"></div>
+							{/each}
+						</div>
+					</div>
+					<div class="lg:col-span-5 paper-card bg-surface-raised p-4 sm:p-5 space-y-3">
+						<div class="h-4 w-36 rounded bg-surface-muted animate-pulse"></div>
+						{#each [0, 1, 2, 3, 4] as idx (idx)}
+							<div class="h-5 rounded-full bg-surface-muted animate-pulse"></div>
+						{/each}
+						<div class="h-10 rounded-xl bg-surface-muted animate-pulse mt-2"></div>
+					</div>
+				</section>
+
+				<section class="paper-card bg-surface-raised p-4 sm:p-5 space-y-3">
+					<div class="h-5 w-40 rounded-lg bg-surface-muted animate-pulse"></div>
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+						<div class="h-24 rounded-xl bg-surface-muted animate-pulse"></div>
+						<div class="h-24 rounded-xl bg-surface-muted animate-pulse"></div>
+					</div>
+				</section>
+			</div>
+		{:else if loadError}
+			<section class="paper-card bg-surface-raised p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto mt-6">
+				<div
+					class="w-12 h-12 mx-auto rounded-2xl border-[1.5px] border-edge bg-absent-subtle/60 flex items-center justify-center"
+				>
+					<AlertCircle class="w-6 h-6 text-absent-text" />
+				</div>
+				<div class="space-y-1">
+					<h2 class="text-base font-extrabold text-ink">Couldn't Load Stats</h2>
+					<p class="text-[13px] text-ink-muted leading-relaxed">
+						{loadError}
+					</p>
+				</div>
+				<div class="pt-1 flex flex-wrap items-center justify-center gap-2">
+					<button
+						type="button"
+						onclick={retryLoad}
+						class="paper-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-present-ink"
+					>
+						<RotateCcw class="w-3.5 h-3.5" />
+						<span>Try Again</span>
+					</button>
+					<a
+						href="/"
+						class="paper-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
+					>
+						<ArrowLeft class="w-3.5 h-3.5" />
+						<span>Dashboard</span>
+					</a>
+				</div>
+			</section>
+		{:else if !stats}
 			<section class="paper-card bg-surface-raised p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto mt-6">
 				<div
 					class="w-12 h-12 mx-auto rounded-2xl border-[1.5px] border-edge bg-surface-muted flex items-center justify-center"
@@ -821,3 +994,14 @@
 		{/if}
 	</main>
 </div>
+
+<style>
+	.page-header {
+		top: var(--app-update-bar-h, 0px);
+		padding-top: env(safe-area-inset-top, 0px);
+	}
+
+	:global(:root[data-update-bar="1"]) .page-header {
+		padding-top: 0px;
+	}
+</style>

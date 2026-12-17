@@ -215,6 +215,22 @@ class AutoAttendancePlugin : Plugin() {
         call.resolve()
     }
 
+    @PluginMethod
+    fun setThemePreference(call: PluginCall) {
+        val themeMode = call.getString("themeMode")
+        val darkPalette = call.getString("darkPalette")
+        ThemeSplashPrefs.saveThemePreference(context, themeMode, darkPalette)
+        ThemeSplashPrefs.applySystemNightMode(context, themeMode)
+        (activity as? MainActivity)?.applyCurrentTheme()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun notifyAppReady(call: PluginCall) {
+        (activity as? MainActivity)?.markWebAppReady()
+        call.resolve()
+    }
+
     private fun hasForegroundLocation(): Boolean {
         val fine = ContextCompat.checkSelfPermission(
             context,

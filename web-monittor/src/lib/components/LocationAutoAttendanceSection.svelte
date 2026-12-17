@@ -17,6 +17,7 @@
 		X,
 	} from "lucide-svelte";
 	import LocationZoneMapEditor from "./LocationZoneMapEditor.svelte";
+	import ToggleSwitch from "./ToggleSwitch.svelte";
 	import type { LocationZoneInput } from "$lib/activities/locationActions";
 	import {
 		DEFAULT_ZONE_RADIUS_METERS,
@@ -497,34 +498,12 @@
 				<p class="text-[13.5px] font-extrabold text-ink">
 					Auto-mark by location
 				</p>
-				<p class="text-xs text-ink-muted mt-0.5 leading-snug">
-					Polls on-device during class windows and marks Present if seen inside a linked zone.
-				</p>
 			</div>
-			<span class="relative inline-flex items-center shrink-0">
-				<input
-					type="checkbox"
-					role="switch"
-					aria-checked={$userPreferences.autoAttendanceEnabled}
-					aria-label="Auto-mark attendance by location"
-					checked={$userPreferences.autoAttendanceEnabled}
-					onchange={(e) =>
-						void handleToggleAutoAttendance(e.currentTarget.checked)}
-					class="sr-only peer"
-				/>
-				<span
-					aria-hidden="true"
-					class="w-11 h-6 rounded-full border-[1.5px] border-edge transition-colors duration-150 flex items-center px-0.5 {$userPreferences.autoAttendanceEnabled
-						? 'bg-present'
-						: 'bg-surface-track'}"
-				>
-					<span
-						class="switch-thumb size-[17px] rounded-full border border-edge transition-transform duration-150 {$userPreferences.autoAttendanceEnabled
-							? 'translate-x-5'
-							: 'translate-x-0'}"
-					></span>
-				</span>
-			</span>
+			<ToggleSwitch
+				checked={$userPreferences.autoAttendanceEnabled}
+				onChange={(next) => void handleToggleAutoAttendance(next)}
+				ariaLabel="Auto-mark attendance by location"
+			/>
 		</label>
 
 		{#if $userPreferences.autoAttendanceEnabled}
@@ -536,36 +515,15 @@
 						<p class="text-[13.5px] font-extrabold text-ink">
 							Mark Absent if not detected
 						</p>
-						<p class="text-xs text-ink-muted mt-0.5 leading-snug">
-							Marks Absent after class ends only if verified outside the zone (never overwrites manual marks).
-						</p>
 					</div>
-					<span class="relative inline-flex items-center shrink-0">
-						<input
-							type="checkbox"
-							role="switch"
-							aria-checked={$userPreferences.autoMarkAbsentOnMiss}
-							aria-label="Mark Absent if not detected"
-							checked={$userPreferences.autoMarkAbsentOnMiss}
-							onchange={(e) => {
-								onPersist({ autoMarkAbsentOnMiss: e.currentTarget.checked });
-								scheduleNativeAutoAttendanceSync(150);
-							}}
-							class="sr-only peer"
-						/>
-						<span
-							aria-hidden="true"
-							class="w-11 h-6 rounded-full border-[1.5px] border-edge transition-colors duration-150 flex items-center px-0.5 {$userPreferences.autoMarkAbsentOnMiss
-								? 'bg-present'
-								: 'bg-surface-track'}"
-						>
-							<span
-								class="switch-thumb size-[17px] rounded-full border border-edge transition-transform duration-150 {$userPreferences.autoMarkAbsentOnMiss
-									? 'translate-x-5'
-									: 'translate-x-0'}"
-							></span>
-						</span>
-					</span>
+					<ToggleSwitch
+						checked={$userPreferences.autoMarkAbsentOnMiss}
+						onChange={(next) => {
+							onPersist({ autoMarkAbsentOnMiss: next });
+							scheduleNativeAutoAttendanceSync(150);
+						}}
+						ariaLabel="Mark Absent if not detected"
+					/>
 				</label>
 
 				{#if nativeAndroid && permissionStatus}

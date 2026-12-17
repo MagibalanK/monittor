@@ -32,7 +32,9 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import {
 	clearSessionCookie,
 	consumeMobileAuthTicket,
+	consumeMobileGoogleNonce,
 	createMobileAuthTicket,
+	createMobileGoogleNonce,
 	evictSessionCache,
 	evictUserSessionCache,
 	extractBearerToken,
@@ -211,5 +213,10 @@ describe('session resolution cache', () => {
 		const ticket = createMobileAuthTicket('raw-session-token');
 		expect(consumeMobileAuthTicket(ticket)).toBe('raw-session-token');
 		expect(consumeMobileAuthTicket(`${ticket}tamper`)).toBeNull();
+
+		const nonceToken = createMobileGoogleNonce('nonce-value');
+		expect(consumeMobileGoogleNonce(nonceToken)).toBe('nonce-value');
+		expect(consumeMobileGoogleNonce(ticket)).toBeNull();
+		expect(consumeMobileGoogleNonce(`${nonceToken}tamper`)).toBeNull();
 	});
 });

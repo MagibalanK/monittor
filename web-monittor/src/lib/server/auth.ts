@@ -153,6 +153,30 @@ export function consumeMobileAuthTicket(ticket: string | undefined): string | nu
 	return payload.token;
 }
 
+interface MobileGoogleNoncePayload {
+	kind: 'mobile_google_nonce';
+	nonce: string;
+	exp: number;
+}
+
+const MOBILE_GOOGLE_NONCE_TTL_MS = 300_000;
+
+export function createMobileGoogleNonce(nonce: string): string {
+	return signPayload({
+		kind: 'mobile_google_nonce',
+		nonce,
+		exp: Date.now() + MOBILE_GOOGLE_NONCE_TTL_MS
+	} satisfies MobileGoogleNoncePayload);
+}
+
+export function consumeMobileGoogleNonce(nonceToken: string | undefined): string | null {
+	const payload = verifySignedPayload<MobileGoogleNoncePayload>(nonceToken);
+	if (!payload || payload.kind !== 'mobile_google_nonce') return null;
+	if (typeof payload.nonce !== 'string' || !payload.nonce) return null;
+	if (typeof payload.exp !== 'number' || payload.exp <= Date.now()) return null;
+	return payload.nonce;
+}
+
 export function buildMobileAuthCallbackHtml(deepLinkUrl: string): string {
 	const escapedHref = deepLinkUrl
 		.replaceAll('&', '&amp;')

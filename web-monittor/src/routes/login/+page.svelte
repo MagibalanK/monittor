@@ -2,12 +2,26 @@
 	import { goto } from "$app/navigation";
 	import { onMount } from "svelte";
 	import { AlertTriangle } from "lucide-svelte";
+	import { ApiError, fetchMobileAuthStatusApi } from "$lib/api/client";
 	import MonittorLogo from "$lib/components/MonittorLogo.svelte";
-	import { listenMobileAuthCallback, startMobileOAuth } from "$lib/mobile/auth";
-	import { isNativeAndroid } from "$lib/mobile/platform";
+	import {
+		listenMobileAuthCallback,
+		MobileAuthError,
+		signInWithNativeGoogle,
+		startMobileOAuth,
+	} from "$lib/mobile/auth";
+	import {
+		clearMobileSessionToken,
+		isNativeAndroid,
+		saveCachedMobileUser,
+	} from "$lib/mobile/platform";
 	import type { PageData } from "./$types";
 
-	let { data }: { data: PageData } = $props();
+	type LoginPageData = PageData & {
+		shouldCheckMobileSession?: boolean;
+	};
+
+	let { data }: { data: LoginPageData } = $props();
 
 	const nativeAndroid = $derived(isNativeAndroid());
 	let mobileErrorCode = $state<string | null>(null);
@@ -15,7 +29,26 @@
 
 	onMount(() => {
 		if (!isNativeAndroid()) return;
-		return listenMobileAuthCallback({
+		let cancelled = false;
+		if (data.shouldCheckMobileSession) {
+			void fetchMobileAuthStatusApi()
+				.then(async (status) => {
+					if (cancelled) return;
+					if (status.user) {
+						saveCachedMobileUser(status.user);
+						await goto("/", { replaceState: true });
+					} else {
+						clearMobileSessionToken();
+					}
+				})
+				.catch((err) => {
+					if (cancelled) return;
+					if (err instanceof ApiError && err.status === 401) {
+						clearMobileSessionToken();
+					}
+				});
+		}
+		const cleanup = listenMobileAuthCallback({
 			onSuccess: async () => {
 				signingInProvider = null;
 				await goto("/", { replaceState: true });
@@ -25,6 +58,10 @@
 				mobileErrorCode = code;
 			},
 		});
+		return () => {
+			cancelled = true;
+			cleanup();
+		};
 	});
 
 	async function handleMobileSignIn(provider: "google" | "dauth") {
@@ -32,10 +69,27 @@
 		mobileErrorCode = null;
 		signingInProvider = provider;
 		try {
+			if (provider === "google") {
+				const outcome = await signInWithNativeGoogle();
+				if (outcome === "success") {
+					signingInProvider = null;
+					await goto("/", { replaceState: true });
+					return;
+				}
+				if (outcome === "cancelled") {
+					signingInProvider = null;
+					return;
+				}
+			}
 			await startMobileOAuth(provider);
-		} catch {
+		} catch (err) {
 			signingInProvider = null;
-			mobileErrorCode = `${provider}_token_failed`;
+			if (err instanceof MobileAuthError && err.code in ERROR_MESSAGES) {
+				mobileErrorCode = err.code;
+			} else {
+				console.warn(`Mobile ${provider} sign-in failed:`, err);
+				mobileErrorCode = `${provider}_token_failed`;
+			}
 		}
 	}
 
@@ -149,7 +203,7 @@
 							<span class="text-left">
 								<span class="block leading-tight">
 									{signingInProvider === "google"
-										? "Opening Google…"
+										? "Signing in…"
 										: "Continue with Google"}
 								</span>
 							</span>

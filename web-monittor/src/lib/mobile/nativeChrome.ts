@@ -1,18 +1,22 @@
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { DARK_THEME_CHROME_COLORS, THEME_CHROME_COLORS } from '$lib/theme';
-import type { DarkPaletteId } from '$lib/types';
+import type { DarkPaletteId, ThemeMode } from '$lib/types';
+import { syncNativeTheme } from './autoAttendance';
 import { isNativeAndroid } from './platform';
 
 export async function syncNativeStatusBar(
 	resolvedTheme: 'light' | 'dark',
-	darkPalette: DarkPaletteId
+	darkPalette: DarkPaletteId,
+	themeMode: ThemeMode = resolvedTheme
 ): Promise<void> {
 	if (!isNativeAndroid()) return;
 	const color =
 		resolvedTheme === 'dark'
 			? DARK_THEME_CHROME_COLORS[darkPalette]
 			: THEME_CHROME_COLORS.light;
+
+	await syncNativeTheme({ themeMode, resolvedTheme, darkPalette });
 
 	try {
 		await StatusBar.setOverlaysWebView({ overlay: false });

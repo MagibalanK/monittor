@@ -1,11 +1,14 @@
 import { redirect } from '@sveltejs/kit';
 import { ApiError, fetchMobileBootstrapApi } from '$lib/api/client';
 import {
-	MOBILE_BOOTSTRAP_CACHE_KEY,
 	clearMobileSessionToken,
-	getMobileSessionToken
+	getMobileSessionToken,
+	readCachedMobileBootstrap,
+	readCachedMobileUser,
+	saveCachedMobileBootstrap,
+	type MobileBootstrapPayload
 } from '$lib/mobile/platform';
-import type { AuthUser, DashboardPayload } from '$lib/types';
+import type { DashboardPayload } from '$lib/types';
 import { getTodayIso, getWeekStartMonday, isValidIsoDate } from '$lib/utils/dates';
 
 export const ssr = false;
@@ -25,45 +28,50 @@ export const load = async ({ url }: { url: URL }) => {
 		weekParam && isValidIsoDate(weekParam) ? weekParam : initialTodayIso
 	);
 
+	const cachedUser = readCachedMobileUser();
+	const cachedBootstrap = readCachedMobileBootstrap();
+	const matchingBootstrap =
+		weekParam === null &&
+		todayParam === null &&
+		cachedBootstrap &&
+		cachedUser &&
+		cachedBootstrap.user.id === cachedUser.id &&
+		cachedBootstrap.dashboard.todayIso === initialTodayIso
+			? cachedBootstrap
+			: null;
+
+	if (cachedUser) {
+		return {
+			user: matchingBootstrap?.user ?? cachedUser,
+			isAdmin: matchingBootstrap?.isAdmin ?? false,
+			initialTodayIso: matchingBootstrap?.dashboard.todayIso ?? initialTodayIso,
+			initialWeekMondayIso: matchingBootstrap?.dashboard.weekMondayIso ?? initialWeekMondayIso,
+			dashboard: (matchingBootstrap?.dashboard ?? null) as
+				| DashboardPayload
+				| Promise<DashboardPayload>
+				| null,
+			hasCachedDashboard: Boolean(matchingBootstrap),
+			bootstrapPromise: fetchMobileBootstrapApi({ week: weekParam, today: todayParam }) as Promise<MobileBootstrapPayload>
+		};
+	}
+
+	// Legacy fallback when a token exists without any cached user profile yet.
 	try {
 		const bootstrap = await fetchMobileBootstrapApi({ week: weekParam, today: todayParam });
-		try {
-			window.localStorage.setItem(MOBILE_BOOTSTRAP_CACHE_KEY, JSON.stringify(bootstrap));
-		} catch {
-			// ignore storage quota errors
-		}
+		saveCachedMobileBootstrap(bootstrap);
 		return {
 			user: bootstrap.user,
 			isAdmin: bootstrap.isAdmin,
 			initialTodayIso: bootstrap.initialTodayIso,
 			initialWeekMondayIso: bootstrap.initialWeekMondayIso,
-			dashboard: Promise.resolve(bootstrap.dashboard)
+			dashboard: bootstrap.dashboard as DashboardPayload | Promise<DashboardPayload> | null,
+			hasCachedDashboard: true,
+			bootstrapPromise: undefined as Promise<MobileBootstrapPayload> | undefined
 		};
 	} catch (err) {
 		if (err instanceof ApiError && err.status === 401) {
 			clearMobileSessionToken();
 			throw redirect(302, '/login');
-		}
-		try {
-			const cachedRaw = window.localStorage.getItem(MOBILE_BOOTSTRAP_CACHE_KEY);
-			if (cachedRaw) {
-				const cached = JSON.parse(cachedRaw) as {
-					user?: AuthUser;
-					isAdmin?: boolean;
-					dashboard?: DashboardPayload;
-				};
-				if (cached?.user?.id && cached?.dashboard) {
-					return {
-						user: cached.user,
-						isAdmin: Boolean(cached.isAdmin),
-						initialTodayIso,
-						initialWeekMondayIso,
-						dashboard: Promise.resolve(cached.dashboard)
-					};
-				}
-			}
-		} catch {
-			// ignore malformed cache
 		}
 		throw err;
 	}

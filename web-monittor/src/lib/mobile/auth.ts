@@ -1,14 +1,92 @@
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
+import { registerPlugin } from '@capacitor/core';
 import { clearNativeAuthSession, syncNativeAuthSession } from './autoAttendance';
 import {
-	MOBILE_BOOTSTRAP_CACHE_KEY,
 	clearMobileSessionToken,
 	getApiBaseUrl,
 	isNativeAndroid,
+	saveCachedMobileUser,
 	setMobileSessionToken
 } from './platform';
 import type { AuthUser } from '$lib/types';
+
+type GoogleAuthSignInResult =
+	| { status: 'success'; idToken: string }
+	| { status: 'cancelled' | 'unsupported' | 'no_credential' };
+
+interface GoogleAuthPluginInterface {
+	signIn(options: { serverClientId: string; nonce: string }): Promise<GoogleAuthSignInResult>;
+	signOut(): Promise<void>;
+}
+
+const GoogleAuth = registerPlugin<GoogleAuthPluginInterface>('GoogleAuth');
+
+export class MobileAuthError extends Error {
+	readonly code: string;
+
+	constructor(code: string, message?: string) {
+		super(message ?? code);
+		this.name = 'MobileAuthError';
+		this.code = code;
+	}
+}
+
+export async function signInWithNativeGoogle(): Promise<'success' | 'cancelled' | 'fallback'> {
+	if (!isNativeAndroid()) return 'fallback';
+	const base = getApiBaseUrl();
+
+	const challengeRes = await fetch(`${base}/auth/mobile/google`, {
+		method: 'GET',
+		cache: 'no-store'
+	});
+	if (!challengeRes.ok) {
+		const errBody = (await challengeRes.json().catch(() => null)) as { error?: string } | null;
+		throw new MobileAuthError(errBody?.error || 'google_token_failed');
+	}
+
+	const challenge = (await challengeRes.json()) as {
+		clientId?: string;
+		nonce?: string;
+		nonceToken?: string;
+	};
+	if (!challenge.clientId || !challenge.nonce || !challenge.nonceToken) {
+		throw new MobileAuthError('google_token_failed');
+	}
+
+	const result = await GoogleAuth.signIn({
+		serverClientId: challenge.clientId,
+		nonce: challenge.nonce
+	});
+	if (result.status === 'cancelled') {
+		return 'cancelled';
+	}
+	if (result.status === 'unsupported' || result.status === 'no_credential') {
+		return 'fallback';
+	}
+	if (result.status !== 'success' || !result.idToken) {
+		throw new MobileAuthError('google_token_failed');
+	}
+
+	const verifyRes = await fetch(`${base}/auth/mobile/google`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			idToken: result.idToken,
+			nonceToken: challenge.nonceToken
+		})
+	});
+	if (!verifyRes.ok) {
+		const errBody = (await verifyRes.json().catch(() => null)) as { error?: string } | null;
+		throw new MobileAuthError(errBody?.error || 'google_token_failed');
+	}
+
+	const data = (await verifyRes.json()) as { token: string; user: AuthUser };
+	setMobileSessionToken(data.token);
+	saveCachedMobileUser(data.user);
+	await syncNativeAuthSession();
+	return 'success';
+}
 
 export async function startMobileOAuth(provider: 'google' | 'dauth'): Promise<void> {
 	if (!isNativeAndroid()) return;
@@ -38,18 +116,15 @@ export async function exchangeMobileAuthTicket(
 	}
 	const data = (await res.json()) as { token: string; user: AuthUser };
 	setMobileSessionToken(data.token);
+	saveCachedMobileUser(data.user);
 	await syncNativeAuthSession();
 	return data;
 }
 
 export async function logoutMobileSession(): Promise<void> {
 	clearMobileSessionToken();
-	if (typeof window !== 'undefined') {
-		try {
-			window.localStorage.removeItem(MOBILE_BOOTSTRAP_CACHE_KEY);
-		} catch {
-			// ignore
-		}
+	if (isNativeAndroid()) {
+		await GoogleAuth.signOut().catch(() => {});
 	}
 	await clearNativeAuthSession();
 }

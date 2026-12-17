@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#25D366</color>
+    <color name="colorPrimaryDark">#1DAA64</color>
+    <color name="colorAccent">#25D366</color>
+
+    <color name="splash_bg_light">#FBFBFD</color>
+    <color name="splash_bg_graphite">#151515</color>
+    <color name="splash_bg_midnight">#13161F</color>
+    <color name="splash_bg_obsidian">#000000</color>
+    <color name="chrome_bg_graphite">#0D0D0D</color>
+
+    <color name="brand_light">#25D366</color>
+    <color name="brand_dark">#1DAA64</color>
+
+    <color name="splash_bg">@color/splash_bg_light</color>
+    <color name="splash_icon_color">@color/brand_light</color>
+</resources>

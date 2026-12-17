@@ -1,5 +1,6 @@
 import { registerPlugin } from '@capacitor/core';
-import type { AutoAttendancePlanDTO } from '$lib/types';
+import type { AutoAttendancePlanDTO, DarkPaletteId, ThemeMode } from '$lib/types';
+import type { ResolvedThemeMode } from '$lib/theme';
 import { getApiBaseUrl, getMobileSessionToken, isNativeAndroid } from './platform';
 
 export interface NativePermissionStatus {
@@ -41,6 +42,12 @@ interface AutoAttendancePluginInterface {
 	getCurrentPositionOnce(): Promise<NativeLocationFix>;
 	getLocalLogs(): Promise<{ logs: NativeProbeLogEntry[] }>;
 	clearLocalLogs(): Promise<void>;
+	setThemePreference(options: {
+		themeMode: ThemeMode;
+		resolvedTheme: ResolvedThemeMode;
+		darkPalette: DarkPaletteId;
+	}): Promise<void>;
+	notifyAppReady(): Promise<void>;
 }
 
 const AutoAttendance = registerPlugin<AutoAttendancePluginInterface>('AutoAttendance');
@@ -163,4 +170,26 @@ export async function getLocalProbeLogs(): Promise<NativeProbeLogEntry[]> {
 export async function clearLocalProbeLogs(): Promise<void> {
 	if (!isNativeAndroid()) return;
 	await AutoAttendance.clearLocalLogs();
+}
+
+export async function syncNativeTheme(options: {
+	themeMode: ThemeMode;
+	resolvedTheme: ResolvedThemeMode;
+	darkPalette: DarkPaletteId;
+}): Promise<void> {
+	if (!isNativeAndroid()) return;
+	try {
+		await AutoAttendance.setThemePreference(options);
+	} catch {
+		// Ignore if native theme bridge is unavailable
+	}
+}
+
+export async function notifyNativeAppReady(): Promise<void> {
+	if (!isNativeAndroid()) return;
+	try {
+		await AutoAttendance.notifyAppReady();
+	} catch {
+		// Ignore if native splash bridge is unavailable
+	}
 }

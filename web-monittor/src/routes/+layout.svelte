@@ -3,12 +3,13 @@
 	import { onMount } from 'svelte';
 	import AppUpdatePrompt from '$lib/components/AppUpdatePrompt.svelte';
 	import TopLoadingBar from '$lib/components/TopLoadingBar.svelte';
+	import { notifyNativeAppReady } from '$lib/mobile/autoAttendance';
 	import { initNativeBackButton, syncNativeStatusBar } from '$lib/mobile/nativeChrome';
 	import { isNativeAndroid } from '$lib/mobile/platform';
 	import { fromUserRow } from '$lib/preferences';
 	import { clientPreferences } from '$lib/preferences/client';
 	import { initPwaListeners } from '$lib/pwa/installPromptStore';
-	import { darkPalette, resolvedTheme } from '$lib/stores/preferences';
+	import { darkPalette, resolvedTheme, themeMode } from '$lib/stores/preferences';
 	import { buildThemeCss } from '$lib/theme';
 	import type { AuthUser } from '$lib/types';
 	import type { Snippet } from 'svelte';
@@ -23,7 +24,23 @@
 
 	onMount(() => {
 		if (isNativeAndroid()) {
-			return initNativeBackButton();
+			let cancelled = false;
+			let raf1 = 0;
+			let raf2 = 0;
+			raf1 = requestAnimationFrame(() => {
+				raf2 = requestAnimationFrame(() => {
+					if (!cancelled) {
+						void notifyNativeAppReady();
+					}
+				});
+			});
+			const cleanupBack = initNativeBackButton();
+			return () => {
+				cancelled = true;
+				cancelAnimationFrame(raf1);
+				cancelAnimationFrame(raf2);
+				cleanupBack();
+			};
 		}
 		initPwaListeners();
 	});
@@ -33,7 +50,7 @@
 	});
 
 	$effect(() => {
-		void syncNativeStatusBar($resolvedTheme, $darkPalette);
+		void syncNativeStatusBar($resolvedTheme, $darkPalette, $themeMode);
 	});
 
 	$effect(() => {
@@ -56,7 +73,7 @@
 
 {#if !isNativeAndroid()}
 	<AppUpdatePrompt />
+	<TopLoadingBar />
 {/if}
-<TopLoadingBar />
 
 {@render children()}

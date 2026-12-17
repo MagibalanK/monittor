@@ -2,20 +2,40 @@
 	import { goto, invalidateAll } from "$app/navigation";
 	import {
 		Activity,
+		AlertCircle,
 		ArrowLeft,
 		BookOpen,
 		CalendarRange,
 		RefreshCw,
+		RotateCcw,
 		Search,
 		Shield,
 		Smartphone,
 		Users,
 		X,
 	} from "lucide-svelte";
+	import { ApiError, fetchMobileAdminApi } from "$lib/api/client";
+	import {
+		clearMobileSessionToken,
+		saveCachedMobileUser,
+	} from "$lib/mobile/platform";
+	import type { AdminDashboardPayload } from "$lib/server/admin";
+	import type { AuthUser } from "$lib/types";
 	import { formatDateDDMMYYYY, formatTimestampDDMMYYYY } from "$lib/utils/dates";
 	import type { PageData } from "./$types";
 
-	let { data }: { data: PageData } = $props();
+	type AdminStreamPayload = {
+		user: AuthUser;
+		admin: AdminDashboardPayload;
+	};
+	type AdminPageData = Omit<PageData, "user" | "admin"> & {
+		user: AuthUser | null;
+		admin: AdminDashboardPayload | null;
+		selectedUserId?: string | null;
+		adminPromise?: Promise<AdminStreamPayload>;
+	};
+
+	let { data }: { data: AdminPageData } = $props();
 
 	type UserSortKey = "activity" | "joined" | "courses" | "attendance";
 	type UserSurfaceFilter = "ALL" | "PWA" | "BROWSER" | "UNKNOWN";
@@ -27,16 +47,78 @@
 	let actionTypeFilter = $state("ALL");
 	let showUndone = $state(true);
 	let refreshing = $state(false);
+	let resolvedPayload = $state<AdminStreamPayload | null>(null);
+	let loading = $state(false);
+	let loadError = $state<string | null>(null);
+	let requestSeq = 0;
 
-	const selectedUserId = $derived(data.admin.selectedUser?.userId ?? null);
+	async function consumeAdminPromise(
+		promise: Promise<AdminStreamPayload>,
+		seq: number,
+		isRefresh = false,
+	) {
+		try {
+			const payload = await promise;
+			if (seq !== requestSeq) return;
+			resolvedPayload = payload;
+			saveCachedMobileUser(payload.user);
+			loadError = null;
+			loading = false;
+			if (isRefresh) refreshing = false;
+		} catch (err) {
+			if (seq !== requestSeq) return;
+			if (err instanceof ApiError && err.status === 401) {
+				clearMobileSessionToken();
+				await goto("/login", { replaceState: true });
+				return;
+			}
+			loadError =
+				err instanceof Error && err.message
+					? err.message
+					: "Unable to load admin dashboard. Please try again.";
+			loading = false;
+			if (isRefresh) refreshing = false;
+		}
+	}
+
+	$effect(() => {
+		const promise = data.adminPromise;
+		if (!promise) {
+			requestSeq += 1;
+			loading = false;
+			loadError = null;
+			resolvedPayload = null;
+			return;
+		}
+		const seq = ++requestSeq;
+		loading = true;
+		loadError = null;
+		resolvedPayload = null;
+		void consumeAdminPromise(promise, seq);
+		return () => {
+			if (seq === requestSeq) {
+				requestSeq += 1;
+			}
+		};
+	});
+
+	const isLoading = $derived(
+		Boolean(data.adminPromise) && (loading || (!resolvedPayload && !loadError)),
+	);
+	const admin = $derived(data.adminPromise ? (resolvedPayload?.admin ?? null) : data.admin);
+	const currentUser = $derived(
+		data.adminPromise ? (resolvedPayload?.user ?? data.user) : data.user,
+	);
+
+	const selectedUserId = $derived(admin?.selectedUser?.userId ?? null);
 
 	const selectedUserSummary = $derived(
-		selectedUserId
-			? (data.admin.users.find((u) => u.id === selectedUserId) ?? null)
+		selectedUserId && admin
+			? (admin.users.find((u) => u.id === selectedUserId) ?? null)
 			: null,
 	);
 
-	function isUserPwa(u: PageData["admin"]["users"][number]): boolean {
+	function isUserPwa(u: AdminDashboardPayload["users"][number]): boolean {
 		return Boolean(
 			u.pwaInstalledAt ||
 				u.lastClientSurface === "standalone" ||
@@ -45,13 +127,14 @@
 		);
 	}
 
-	function isUserBrowserOnly(u: PageData["admin"]["users"][number]): boolean {
+	function isUserBrowserOnly(u: AdminDashboardPayload["users"][number]): boolean {
 		return !isUserPwa(u) && (u.lastClientSurface === "browser" || u.browserSessionCount > 0);
 	}
 
 	const filteredUsers = $derived.by(() => {
+		if (!admin) return [];
 		const q = userSearch.trim().toLowerCase();
-		const list = data.admin.users.filter((u) => {
+		const list = admin.users.filter((u) => {
 			if (userSurfaceFilter === "PWA" && !isUserPwa(u)) return false;
 			if (userSurfaceFilter === "BROWSER" && !isUserBrowserOnly(u)) return false;
 			if (userSurfaceFilter === "UNKNOWN" && (isUserPwa(u) || isUserBrowserOnly(u))) {
@@ -83,9 +166,11 @@
 	});
 
 	const activitySource = $derived(
-		data.admin.selectedUser
-			? data.admin.selectedUser.activities
-			: data.admin.recentActivities,
+		admin
+			? admin.selectedUser
+				? admin.selectedUser.activities
+				: admin.recentActivities
+			: [],
 	);
 
 	const availableActionTypes = $derived.by(() => {
@@ -126,12 +211,29 @@
 	}
 
 	async function handleRefresh() {
+		if (data.adminPromise) {
+			refreshing = true;
+			const targetUserId = selectedUserId ?? data.selectedUserId ?? null;
+			const seq = ++requestSeq;
+			loadError = null;
+			await consumeAdminPromise(fetchMobileAdminApi(targetUserId), seq, true);
+			return;
+		}
 		refreshing = true;
 		try {
 			await invalidateAll();
 		} finally {
 			refreshing = false;
 		}
+	}
+
+	function retryLoad() {
+		const targetUserId = selectedUserId ?? data.selectedUserId ?? null;
+		const seq = ++requestSeq;
+		loading = true;
+		loadError = null;
+		resolvedPayload = null;
+		void consumeAdminPromise(fetchMobileAdminApi(targetUserId), seq);
 	}
 </script>
 
@@ -140,10 +242,7 @@
 </svelte:head>
 
 <div class="min-h-screen bg-canvas text-ink flex flex-col">
-	<header
-		class="border-b border-edge-subtle bg-surface-raised sticky z-30"
-		style="top: var(--app-update-bar-h, 0px);"
-	>
+	<header class="page-header border-b border-edge-subtle bg-surface-raised sticky z-30">
 		<div class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
 			<div class="flex items-center gap-3 min-w-0">
 				<a
@@ -161,16 +260,20 @@
 							Internal Admin
 						</h1>
 					</div>
-					<p class="text-xs text-ink-muted truncate">
-						Signed in as {data.user.email} • Updated {formatTimestampDDMMYYYY(data.admin.generatedAt)}
-					</p>
+					{#if currentUser && admin}
+						<p class="text-xs text-ink-muted truncate">
+							Signed in as {currentUser.email} • Updated {formatTimestampDDMMYYYY(admin.generatedAt)}
+						</p>
+					{:else if isLoading}
+						<div class="h-3 w-48 mt-1 rounded-full bg-surface-muted animate-pulse"></div>
+					{/if}
 				</div>
 			</div>
 
 			<button
 				type="button"
 				onclick={handleRefresh}
-				disabled={refreshing}
+				disabled={refreshing || isLoading}
 				class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
 			>
 				<RefreshCw class="w-3.5 h-3.5 {refreshing ? 'animate-spin' : ''}" />
@@ -180,6 +283,65 @@
 	</header>
 
 	<main class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5 flex-1">
+		{#if isLoading}
+			<div class="space-y-5" aria-busy="true" aria-live="polite">
+				<span class="sr-only">Loading admin dashboard…</span>
+				<section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+					{#each [0, 1, 2, 3, 4] as idx (idx)}
+						<div class="paper-card-sm p-3.5 bg-surface-raised space-y-2.5">
+							<div class="h-3.5 w-20 rounded bg-surface-muted animate-pulse"></div>
+							<div class="h-7 w-14 rounded-lg bg-surface-muted animate-pulse"></div>
+							<div class="h-3 w-28 rounded bg-surface-muted animate-pulse"></div>
+						</div>
+					{/each}
+				</section>
+				<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+					<section class="lg:col-span-6 paper-card bg-surface-raised p-4 sm:p-5 space-y-3">
+						<div class="h-4 w-32 rounded bg-surface-muted animate-pulse"></div>
+						{#each [0, 1, 2, 3, 4] as idx (idx)}
+							<div class="h-14 rounded-xl bg-surface-muted animate-pulse"></div>
+						{/each}
+					</section>
+					<section class="lg:col-span-6 paper-card bg-surface-raised p-4 sm:p-5 space-y-3">
+						<div class="h-4 w-36 rounded bg-surface-muted animate-pulse"></div>
+						{#each [0, 1, 2, 3] as idx (idx)}
+							<div class="h-16 rounded-xl bg-surface-muted animate-pulse"></div>
+						{/each}
+					</section>
+				</div>
+			</div>
+		{:else if loadError}
+			<section class="paper-card bg-surface-raised p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto mt-6">
+				<div
+					class="w-12 h-12 mx-auto rounded-2xl border-[1.5px] border-edge bg-absent-subtle/60 flex items-center justify-center"
+				>
+					<AlertCircle class="w-6 h-6 text-absent-text" />
+				</div>
+				<div class="space-y-1">
+					<h2 class="text-base font-extrabold text-ink">Couldn't Load Admin</h2>
+					<p class="text-[13px] text-ink-muted leading-relaxed">
+						{loadError}
+					</p>
+				</div>
+				<div class="pt-1 flex flex-wrap items-center justify-center gap-2">
+					<button
+						type="button"
+						onclick={retryLoad}
+						class="paper-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-present-ink"
+					>
+						<RotateCcw class="w-3.5 h-3.5" />
+						<span>Try Again</span>
+					</button>
+					<a
+						href="/"
+						class="paper-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
+					>
+						<ArrowLeft class="w-3.5 h-3.5" />
+						<span>Dashboard</span>
+					</a>
+				</div>
+			</section>
+		{:else if admin}
 		<!-- Overview KPIs -->
 		<section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
 			<div class="paper-card-sm p-3.5 bg-surface-raised">
@@ -188,10 +350,10 @@
 					<Users class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
-					{data.admin.stats.totalUsers}
+					{admin.stats.totalUsers}
 				</p>
 				<p class="text-xs text-ink-muted mt-0.5">
-					{data.admin.stats.activeSessions} active session{data.admin.stats.activeSessions === 1 ? "" : "s"}
+					{admin.stats.activeSessions} active session{admin.stats.activeSessions === 1 ? "" : "s"}
 				</p>
 			</div>
 
@@ -201,11 +363,11 @@
 					<Smartphone class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
-					{data.admin.stats.pwaUsers}
+					{admin.stats.pwaUsers}
 					<span class="text-[13px] font-semibold text-ink-subtle">app</span>
 				</p>
 				<p class="text-xs text-ink-muted mt-0.5">
-					{data.admin.stats.browserOnlyUsers} browser • {data.admin.stats.pwaSessions}/{data.admin.stats.browserSessions} sess
+					{admin.stats.browserOnlyUsers} browser • {admin.stats.pwaSessions}/{admin.stats.browserSessions} sess
 				</p>
 			</div>
 
@@ -215,11 +377,11 @@
 					<Activity class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
-					{data.admin.stats.activeLast24h}
+					{admin.stats.activeLast24h}
 					<span class="text-[13px] font-semibold text-ink-subtle">/ 24h</span>
 				</p>
 				<p class="text-xs text-ink-muted mt-0.5">
-					{data.admin.stats.activeLast7d} active in last 7 days
+					{admin.stats.activeLast7d} active in last 7 days
 				</p>
 			</div>
 
@@ -229,11 +391,11 @@
 					<BookOpen class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
-					{data.admin.stats.totalCourses}
+					{admin.stats.totalCourses}
 					<span class="text-[13px] font-semibold text-ink-subtle">courses</span>
 				</p>
 				<p class="text-xs text-ink-muted mt-0.5">
-					{data.admin.stats.totalSemesters} semesters • {data.admin.stats.totalAttendanceRecords} marks
+					{admin.stats.totalSemesters} semesters • {admin.stats.totalAttendanceRecords} marks
 				</p>
 			</div>
 
@@ -243,10 +405,10 @@
 					<CalendarRange class="w-4 h-4" />
 				</div>
 				<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
-					{data.admin.stats.totalActivityLogs}
+					{admin.stats.totalActivityLogs}
 				</p>
 				<p class="text-xs text-ink-muted mt-0.5">
-					{data.admin.stats.totalUndoneLogs} undone
+					{admin.stats.totalUndoneLogs} undone
 				</p>
 			</div>
 		</section>
@@ -394,7 +556,7 @@
 
 			<!-- Right: Selected User Details & Activity Feed -->
 			<section class="lg:col-span-6 space-y-4">
-				{#if selectedUserSummary && data.admin.selectedUser}
+				{#if selectedUserSummary && admin.selectedUser}
 					<div class="paper-card bg-surface-raised p-4 sm:p-5 space-y-3">
 						<div class="flex items-start justify-between gap-2 pb-2.5 border-b border-dashed border-edge-subtle">
 							<div class="min-w-0">
@@ -460,13 +622,13 @@
 							</div>
 						</div>
 
-						{#if data.admin.selectedUser.semesters.length > 0}
+						{#if admin.selectedUser.semesters.length > 0}
 							<div class="space-y-1.5">
 								<p class="text-[12.5px] font-extrabold text-ink-secondary">
 									Semesters & Courses
 								</p>
 								<div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-									{#each data.admin.selectedUser.semesters as sem (sem.id)}
+									{#each admin.selectedUser.semesters as sem (sem.id)}
 										<div class="p-2 rounded-lg bg-surface-muted border border-edge-subtle text-[12.5px]">
 											<div class="flex items-center justify-between gap-2">
 												<span class="font-extrabold {sem.isActive ? 'text-present-text' : 'text-ink'}">
@@ -571,5 +733,17 @@
 				</div>
 			</section>
 		</div>
+		{/if}
 	</main>
 </div>
+
+<style>
+	.page-header {
+		top: var(--app-update-bar-h, 0px);
+		padding-top: env(safe-area-inset-top, 0px);
+	}
+
+	:global(:root[data-update-bar="1"]) .page-header {
+		padding-top: 0px;
+	}
+</style>

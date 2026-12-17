@@ -887,5 +887,14 @@
 		border-radius: 0;
 		border-top-width: 0;
 		border-bottom-width: 0;
+		padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
+		padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+	}
+
+	@media (min-width: 640px) {
+		.forecast-modal-overflows {
+			padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+			padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+		}
 	}
 </style>

@@ -605,8 +605,8 @@ export async function fetchMobileStatsApi(semesterId?: string | null) {
 	const suffix = semesterId ? `?semester=${encodeURIComponent(semesterId)}` : '';
 	return apiRequest<{
 		user: import('$lib/types').AuthUser;
-		semesters: import('$lib/types').SemesterDTO[];
-		activeSharedSemester: import('$lib/types').SemesterDTO | null;
+		sharedSemesters: import('$lib/utils/sharedStats').SharedSemesterSummaryOption[];
+		selectedSemesterId: string | null;
 		stats: import('$lib/utils/sharedStats').SharedSemesterStatsDTO | null;
 	}>(`/api/stats${suffix}`, {
 		method: 'GET',

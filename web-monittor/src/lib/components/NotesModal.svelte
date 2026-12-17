@@ -732,6 +732,8 @@
 			max-height: 100dvh;
 			border-radius: 0;
 			border-width: 0;
+			padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+			padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 		}
 	}
 </style>

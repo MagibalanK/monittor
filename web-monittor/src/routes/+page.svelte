@@ -9,6 +9,7 @@
 	import { scheduleNativeAutoAttendanceSync } from "$lib/mobile/syncHelper";
 	import type { PageData } from "./$types";
 	import {
+		ApiError,
 		addCompScheduleApi,
 		createCourseApi,
 		duplicateSemesterApi,
@@ -18,6 +19,7 @@
 		deleteCourseApi,
 		deleteSemesterApi,
 		fetchLocationsApi,
+		fetchMobileBootstrapApi,
 		fetchSemesterDataApi,
 		fetchSemesterSyncVersionApi,
 		joinSemesterApi,
@@ -27,6 +29,13 @@
 		updatePreferencesApi,
 		updateSemesterApi,
 	} from "$lib/api/client";
+	import {
+		clearMobileSessionToken,
+		saveCachedMobileBootstrap,
+		saveCachedMobileUser,
+		updateCachedMobileDashboard,
+		type MobileBootstrapPayload,
+	} from "$lib/mobile/platform";
 	import { createClientActivitiesAdapter } from "$lib/activities/client";
 	import { createDayActions } from "$lib/activities/dayActions";
 	import { createLocationActions } from "$lib/activities/locationActions";
@@ -75,6 +84,7 @@
 	import { enqueueDbSave, saveStatus } from "$lib/stores/saveStatus";
 	import type {
 		AttendanceRecordDTO,
+		AuthUser,
 		ClassNoteDTO,
 		CourseDTO,
 		DashboardPayload,
@@ -98,20 +108,45 @@
 		isSemesterOwner,
 	} from "$lib/utils/sharedSemester";
 
-	let { data }: { data: PageData } = $props();
+	type DashboardPageData = Omit<PageData, "dashboard"> & {
+		dashboard: PageData["dashboard"] | DashboardPayload | null;
+		hasCachedDashboard?: boolean;
+		bootstrapPromise?: Promise<MobileBootstrapPayload>;
+	};
+
+	let { data }: { data: DashboardPageData } = $props();
 
 	const userId = untrack(() => data.user.id);
+	const initialCachedDashboard = untrack(() =>
+		data.hasCachedDashboard &&
+		data.dashboard &&
+		!(data.dashboard instanceof Promise)
+			? data.dashboard
+			: null,
+	);
 
-	// Local state initialized immediately with date defaults, then hydrated as the streamed dashboard settles.
-	let dashboardReady = $state(false);
+	// Local state initialized immediately with cached snapshot (if any) or date defaults.
+	let mobileUser = $state<AuthUser>(untrack(() => data.user));
+	let mobileIsAdmin = $state<boolean>(untrack(() => data.isAdmin));
+	let dashboardReady = $state(initialCachedDashboard !== null);
 	let dashboardError = $state<string | null>(null);
-	let semesters = $state<SemesterDTO[]>([]);
-	let activeSemesterId = $state<string | null>(null);
-	let rawCourses = $state<RawCourseDTO[]>([]);
-	let records = $state<AttendanceRecordDTO[]>([]);
-	let sharedCancellations = $state<SharedCancellationDTO[]>([]);
-	let notes = $state<ClassNoteDTO[]>([]);
-	let dayNotes = $state<DayNoteDTO[]>([]);
+	let semesters = $state<SemesterDTO[]>(
+		initialCachedDashboard?.semesters ?? [],
+	);
+	let activeSemesterId = $state<string | null>(
+		initialCachedDashboard?.activeSemesterId ?? null,
+	);
+	let rawCourses = $state<RawCourseDTO[]>(
+		initialCachedDashboard?.rawCourses ?? [],
+	);
+	let records = $state<AttendanceRecordDTO[]>(
+		initialCachedDashboard?.records ?? [],
+	);
+	let sharedCancellations = $state<SharedCancellationDTO[]>(
+		initialCachedDashboard?.sharedCancellations ?? [],
+	);
+	let notes = $state<ClassNoteDTO[]>(initialCachedDashboard?.notes ?? []);
+	let dayNotes = $state<DayNoteDTO[]>(initialCachedDashboard?.dayNotes ?? []);
 	let locationPresets = $state<LocationZoneDTO[]>(
 		untrack(() => (data.user.isDauthUser ? [...NITT_LOCATION_PRESETS] : [])),
 	);
@@ -121,11 +156,22 @@
 	let locationsLoading = $state(false);
 	let locationsError = $state<string | null>(null);
 	let locationsFetchPromise: Promise<void> | null = null;
-	let todayIso = $state<string>(untrack(() => data.initialTodayIso));
-	let weekAnchorIso = $state<string>(
-		untrack(() => data.initialWeekMondayIso),
+	let todayIso = $state<string>(
+		untrack(() => initialCachedDashboard?.todayIso ?? data.initialTodayIso),
 	);
-	let appliedDashboardPromise: Promise<DashboardPayload> | null = null;
+	let weekAnchorIso = $state<string>(
+		untrack(
+			() => initialCachedDashboard?.weekMondayIso ?? data.initialWeekMondayIso,
+		),
+	);
+	let appliedDashboardPromise:
+		| Promise<DashboardPayload>
+		| DashboardPayload
+		| null = null;
+	let appliedBootstrapPromise: Promise<MobileBootstrapPayload> | null = null;
+	let bootstrapRequestSeq = 0;
+	let localCommitVersion = 0;
+	let applyingServerDashboard = false;
 
 	let showPreferencesModal = $state(false);
 	let showNotesModal = $state(false);
@@ -159,13 +205,13 @@
 	const activities = createClientActivitiesAdapter({
 		userId,
 		initialState: {
-			semesters: [],
-			activeSemesterId: null,
-			courses: [],
-			records: [],
-			sharedCancellations: [],
-			notes: [],
-			dayNotes: [],
+			semesters: initialCachedDashboard?.semesters ?? [],
+			activeSemesterId: initialCachedDashboard?.activeSemesterId ?? null,
+			courses: initialCachedDashboard?.rawCourses ?? [],
+			records: initialCachedDashboard?.records ?? [],
+			sharedCancellations: initialCachedDashboard?.sharedCancellations ?? [],
+			notes: initialCachedDashboard?.notes ?? [],
+			dayNotes: initialCachedDashboard?.dayNotes ?? [],
 			locationZones: [],
 			courseZoneMap: {},
 		},
@@ -192,6 +238,22 @@
 			}
 			if (next.courseZoneMap !== undefined) {
 				courseZoneMap = next.courseZoneMap;
+			}
+			if (dashboardReady && !applyingServerDashboard) {
+				localCommitVersion += 1;
+				if (isNativeAndroid()) {
+					updateCachedMobileDashboard({
+						todayIso,
+						weekMondayIso: weekAnchorIso,
+						semesters: next.semesters,
+						activeSemesterId: next.activeSemesterId,
+						rawCourses: next.courses,
+						records: next.records,
+						sharedCancellations: next.sharedCancellations ?? [],
+						notes: next.notes ?? [],
+						dayNotes: next.dayNotes ?? [],
+					});
+				}
 			}
 			if (semesterChanged && dashboardReady) {
 				syncWeekToSemesterDefault();
@@ -298,25 +360,87 @@
 		}
 	}
 
-	function applyDashboardPayload(payload: DashboardPayload) {
+	function applyDashboardPayload(
+		payload: DashboardPayload,
+		options?: { skipLocationReload?: boolean },
+	) {
 		todayIso = payload.todayIso;
 		weekAnchorIso = payload.weekMondayIso;
 		const prev = activities.load();
-		activities.hydrate({
-			semesters: payload.semesters,
-			activeSemesterId: payload.activeSemesterId,
-			courses: payload.rawCourses,
-			records: payload.records,
-			sharedCancellations: payload.sharedCancellations ?? [],
-			notes: payload.notes,
-			dayNotes: payload.dayNotes ?? [],
-			locationZones: prev.locationZones ?? [],
-			courseZoneMap: prev.courseZoneMap ?? {},
-		});
+		applyingServerDashboard = true;
+		try {
+			activities.hydrate({
+				semesters: payload.semesters,
+				activeSemesterId: payload.activeSemesterId,
+				courses: payload.rawCourses,
+				records: payload.records,
+				sharedCancellations: payload.sharedCancellations ?? [],
+				notes: payload.notes,
+				dayNotes: payload.dayNotes ?? [],
+				locationZones: prev.locationZones ?? [],
+				courseZoneMap: prev.courseZoneMap ?? {},
+			});
+		} finally {
+			applyingServerDashboard = false;
+		}
 		dashboardReady = true;
-		locationsLoaded = false;
-		if ($userPreferences.autoAttendanceEnabled) {
-			void ensureLocationsLoaded(true);
+		if (!options?.skipLocationReload) {
+			locationsLoaded = false;
+			if ($userPreferences.autoAttendanceEnabled) {
+				void ensureLocationsLoaded(true);
+			}
+		}
+	}
+
+	async function consumeMobileBootstrap(
+		promise: Promise<MobileBootstrapPayload>,
+		seq: number,
+		hadCachedSnapshot: boolean,
+		startCommitVersion: number,
+	) {
+		try {
+			const bootstrap = await promise;
+			if (seq !== bootstrapRequestSeq) return;
+			mobileUser = bootstrap.user;
+			mobileIsAdmin = bootstrap.isAdmin;
+			clientPreferences.hydrate(bootstrap.user);
+
+			const hasUnsavedOrNewerLocalState =
+				hadCachedSnapshot &&
+				(localCommitVersion !== startCommitVersion ||
+					$saveStatus.pendingCount > 0 ||
+					showPreferencesModal ||
+					showNotesModal ||
+					showSemesterModal ||
+					showCourseFormModal ||
+					showImportCoursesModal ||
+					showAddHolidaysModal ||
+					showUndoHistoryModal ||
+					showUndoTodayConfirm ||
+					selectedDetailCourseId !== null);
+
+			if (hasUnsavedOrNewerLocalState) {
+				saveCachedMobileUser(bootstrap.user);
+				return;
+			}
+
+			saveCachedMobileBootstrap(bootstrap);
+			applyDashboardPayload(bootstrap.dashboard, {
+				skipLocationReload: hadCachedSnapshot && locationsLoaded,
+			});
+		} catch (err) {
+			if (seq !== bootstrapRequestSeq) return;
+			if (err instanceof ApiError && err.status === 401) {
+				clearMobileSessionToken();
+				await goto("/login", { replaceState: true });
+				return;
+			}
+			if (!hadCachedSnapshot && !dashboardReady) {
+				dashboardError =
+					err instanceof Error
+						? err.message
+						: "An error has occurred. Please try again";
+			}
 		}
 	}
 
@@ -324,13 +448,79 @@
 		dashboardError = null;
 		dashboardReady = false;
 		appliedDashboardPromise = null;
+		appliedBootstrapPromise = null;
+		if (data.bootstrapPromise && typeof window !== "undefined") {
+			const currentUrl = new URL(window.location.href);
+			const seq = ++bootstrapRequestSeq;
+			const startCommitVersion = localCommitVersion;
+			await consumeMobileBootstrap(
+				fetchMobileBootstrapApi({
+					week: currentUrl.searchParams.get("week"),
+					today: currentUrl.searchParams.get("today"),
+				}),
+				seq,
+				false,
+				startCommitVersion,
+			);
+			return;
+		}
 		await invalidateAll();
 	}
 
 	$effect(() => {
-		const pending = Promise.resolve(data.dashboard);
-		if (appliedDashboardPromise === data.dashboard) return;
+		const nextUser = data.user;
+		const nextIsAdmin = data.isAdmin;
+		if (!data.bootstrapPromise) {
+			mobileUser = nextUser;
+			mobileIsAdmin = nextIsAdmin;
+		}
+	});
 
+	$effect(() => {
+		const bootstrapPromise = data.bootstrapPromise;
+		if (bootstrapPromise) {
+			if (appliedBootstrapPromise === bootstrapPromise) return;
+			appliedBootstrapPromise = bootstrapPromise;
+			dashboardError = null;
+
+			const cached =
+				data.hasCachedDashboard &&
+				data.dashboard &&
+				!(data.dashboard instanceof Promise)
+					? data.dashboard
+					: null;
+			if (cached && !dashboardReady) {
+				applyDashboardPayload(cached);
+			} else if (!cached) {
+				dashboardReady = false;
+			}
+
+			const hadCachedSnapshot = cached !== null || dashboardReady;
+			const seq = ++bootstrapRequestSeq;
+			const startCommitVersion = localCommitVersion;
+			void consumeMobileBootstrap(
+				bootstrapPromise,
+				seq,
+				hadCachedSnapshot,
+				startCommitVersion,
+			);
+			return () => {
+				if (seq === bootstrapRequestSeq) {
+					bootstrapRequestSeq += 1;
+				}
+			};
+		}
+
+		if (!data.dashboard) return;
+		if (appliedDashboardPromise === data.dashboard) return;
+		if (!(data.dashboard instanceof Promise)) {
+			appliedDashboardPromise = data.dashboard;
+			dashboardError = null;
+			applyDashboardPayload(data.dashboard);
+			return;
+		}
+
+		const pending = data.dashboard;
 		let cancelled = false;
 		let settled = false;
 		dashboardError = null;
@@ -345,7 +535,7 @@
 		pending.then(
 			(payload) => {
 				if (cancelled) return;
-				appliedDashboardPromise = data.dashboard;
+				appliedDashboardPromise = pending;
 				applyDashboardPayload(payload);
 				finish();
 			},
@@ -1181,12 +1371,12 @@
 
 <div class="min-h-screen flex flex-col">
 	<TopHeader
-		user={data.user}
+		user={mobileUser}
 		{activeSemester}
 		canUndo={dashboardReady && $activityHistory.undoStack.length > 0}
 		canRedo={dashboardReady && $activityHistory.redoStack.length > 0}
 		{undoingToday}
-		isAdmin={data.isAdmin}
+		isAdmin={mobileIsAdmin}
 		hasSharedSemester={semesters.some((s) => Boolean(s.isShared))}
 		canManageCourses={isSemesterOwner(activeSemester)}
 		{cutoffDate}

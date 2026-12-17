@@ -26,6 +26,7 @@
 	} from "$lib/preferences";
 	import type { CourseDTO, LocationZoneDTO } from "$lib/types";
 	import LocationAutoAttendanceSection from "./LocationAutoAttendanceSection.svelte";
+	import ToggleSwitch from "./ToggleSwitch.svelte";
 	import { activityHistory } from "$lib/stores/history";
 	import {
 		darkPalette,
@@ -196,36 +197,6 @@
 		}
 	}
 </script>
-
-{#snippet toggleSwitch(
-	checked: boolean,
-	onChange: (next: boolean) => void,
-	ariaLabel: string,
-)}
-	<span class="relative inline-flex items-center shrink-0">
-		<input
-			type="checkbox"
-			role="switch"
-			aria-checked={checked}
-			aria-label={ariaLabel}
-			{checked}
-			onchange={(e) => onChange(e.currentTarget.checked)}
-			class="sr-only peer"
-		/>
-		<span
-			aria-hidden="true"
-			class="w-11 h-6 rounded-full border-[1.5px] border-edge transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-ink-ring peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-surface-raised flex items-center px-0.5 {checked
-				? 'bg-present'
-				: 'bg-surface-track'}"
-		>
-			<span
-				class="switch-thumb size-[17px] rounded-full border border-edge transition-transform duration-150 {checked
-					? 'translate-x-5'
-					: 'translate-x-0'}"
-			></span>
-		</span>
-	</span>
-{/snippet}
 
 <svelte:window
 	onkeydown={(e) => {
@@ -593,11 +564,11 @@
 								Compact Timetable
 							</p>
 						</div>
-						{@render toggleSwitch(
-							$userPreferences.compactMode,
-							(next) => updateField("compactMode", next),
-							"Compact Timetable",
-						)}
+						<ToggleSwitch
+							checked={$userPreferences.compactMode}
+							onChange={(next) => updateField("compactMode", next)}
+							ariaLabel="Compact Timetable"
+						/>
 					</label>
 				</div>
 			</section>
@@ -617,11 +588,11 @@
 								Swipe action in today's classes
 							</p>
 						</div>
-						{@render toggleSwitch(
-							$userPreferences.todaySwipeAction,
-							(next) => updateField("todaySwipeAction", next),
-							"Today's Classes Card Swipe",
-						)}
+						<ToggleSwitch
+							checked={$userPreferences.todaySwipeAction}
+							onChange={(next) => updateField("todaySwipeAction", next)}
+							ariaLabel="Today's Classes Card Swipe"
+						/>
 					</label>
 				</div>
 			</section>
@@ -798,10 +769,6 @@
 {/if}
 
 <style>
-	.switch-thumb {
-		background-color: var(--t-switch-thumb);
-	}
-
 	@media (max-width: 419px) {
 		.prefs-modal-card {
 			max-width: 100%;

@@ -380,6 +380,15 @@
 			border-radius: 0;
 			border-top-width: 0;
 			border-bottom-width: 0;
+			padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
+			padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+		}
+	}
+
+	@media (max-height: 749px) and (min-width: 640px) {
+		.course-modal-card {
+			padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+			padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 		}
 	}
 </style>

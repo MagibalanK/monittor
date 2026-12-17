@@ -3,7 +3,6 @@
 	import { fade, scale, slide } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import {
-		BarChart3,
 		Check,
 		ChevronDown,
 		Copy,
@@ -57,6 +56,8 @@
 		todayIso = getTodayIso(),
 		initialShowCreate = false,
 		initialAddMode = "create",
+		embedded = false,
+		openAddRequest = null,
 		onClose,
 		onCreate,
 		onJoin,
@@ -72,7 +73,9 @@
 		todayIso?: string;
 		initialShowCreate?: boolean;
 		initialAddMode?: "create" | "join";
-		onClose: () => void;
+		embedded?: boolean;
+		openAddRequest?: { seq: number; mode: "create" | "join" } | null;
+		onClose?: () => void;
 		onCreate: (payload: {
 			name: string;
 			startDate: string;
@@ -133,6 +136,15 @@
 	let togglingCourseId = $state<string | null>(null);
 	let expandedCoursesSemId = $state<string | null>(null);
 	let expandedAdminsSemId = $state<string | null>(null);
+	let lastHandledAddSeq = 0;
+
+	$effect(() => {
+		if (!openAddRequest || openAddRequest.seq === lastHandledAddSeq) return;
+		lastHandledAddSeq = openAddRequest.seq;
+		showCreateForm = true;
+		addMode = openAddRequest.mode;
+		errorMessage = null;
+	});
 
 	const confirmShareSem = $derived(
 		confirmShareId
@@ -476,62 +488,22 @@
 				confirmDeleteId = null;
 				return;
 			}
-			onClose();
+			if (!embedded) onClose?.();
 		}
 	}}
 />
 
-<div
-	use:portal
-	use:lockScroll
-	transition:fade={{ duration: 160 }}
-	class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
-	onclick={(e) => {
-		if (e.target === e.currentTarget && !hasChildModal) onClose();
-	}}
-	onkeydown={(e) => {
-		if (e.key === "Escape" && !hasChildModal) onClose();
-	}}
-	role="dialog"
-	aria-modal="true"
-	tabindex="-1"
->
-	<div
-		use:modalSwipeClose={{ onClose, enabled: !hasChildModal }}
-		in:scale={{
-			start: 0.94,
-			duration: 200,
-			opacity: 0,
-			easing: cubicOut,
-		}}
-		out:modalExitTransition
-		class="modal-card modal-card-full paper-card w-full max-w-xl bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
-	>
+{#snippet semestersBody()}
+	{#if errorMessage}
 		<div
-			data-modal-titlebar
-			class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
+			class="shrink-0 p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
+			role="alert"
 		>
-			<h2 class="text-lg font-extrabold text-ink">Semesters</h2>
-			<button
-				type="button"
-				onclick={onClose}
-				class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
-				aria-label="Close Semesters"
-			>
-				<X class="w-4 h-4" />
-			</button>
+			{errorMessage}
 		</div>
+	{/if}
 
-		{#if errorMessage}
-			<div
-				class="shrink-0 p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
-				role="alert"
-			>
-				{errorMessage}
-			</div>
-		{/if}
-
-		<div class="flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain pr-1">
+	<div class="{embedded ? 'space-y-2.5' : 'flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain pr-1'}">
 			{#if semesters.length === 0}
 				<p class="text-[13px] text-ink-subtle text-center py-3">
 					Add or join a semester below!
@@ -740,15 +712,6 @@
 											</div>
 
 											<div class="flex items-center gap-1.5">
-												<a
-													href="/stats?semester={encodeURIComponent(sem.id)}"
-													onclick={() => onClose()}
-													class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[12px] font-bold text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
-													title="View shared semester stats"
-												>
-													<BarChart3 class="w-3.5 h-3.5" />
-													<span>Stats</span>
-												</a>
 												<button
 													type="button"
 													onclick={() =>
@@ -1337,13 +1300,15 @@
 					>
 						<Plus class="w-3.5 h-3.5" /> Add Sem
 					</button>
-					<button
-						type="button"
-						onclick={onClose}
-						class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
-					>
-						Done
-					</button>
+					{#if !embedded}
+						<button
+							type="button"
+							onclick={() => onClose?.()}
+							class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
+						>
+							Done
+						</button>
+					{/if}
 				</div>
 			{:else}
 				<div class="space-y-3 pt-1 border-t border-dashed border-edge-subtle">
@@ -1497,8 +1462,63 @@
 				</div>
 			{/if}
 		</div>
+{/snippet}
+
+{#if embedded}
+	<section class="space-y-4">
+		<div class="flex items-center justify-between gap-2 px-0.5">
+			<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
+				Semesters
+			</h2>
+		</div>
+		{@render semestersBody()}
+	</section>
+{:else}
+	<div
+		use:portal
+		use:lockScroll
+		transition:fade={{ duration: 160 }}
+		class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+		onclick={(e) => {
+			if (e.target === e.currentTarget && !hasChildModal) onClose?.();
+		}}
+		onkeydown={(e) => {
+			if (e.key === "Escape" && !hasChildModal) onClose?.();
+		}}
+		role="dialog"
+		aria-modal="true"
+		tabindex="-1"
+	>
+		<div
+			use:modalSwipeClose={{ onClose: () => onClose?.(), enabled: !hasChildModal }}
+			in:scale={{
+				start: 0.94,
+				duration: 200,
+				opacity: 0,
+				easing: cubicOut,
+			}}
+			out:modalExitTransition
+			class="modal-card modal-card-full paper-card w-full max-w-xl bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
+		>
+			<div
+				data-modal-titlebar
+				class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
+			>
+				<h2 class="text-lg font-extrabold text-ink">Semesters</h2>
+				<button
+					type="button"
+					onclick={() => onClose?.()}
+					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
+					aria-label="Close Semesters"
+				>
+					<X class="w-4 h-4" />
+				</button>
+			</div>
+
+			{@render semestersBody()}
+		</div>
 	</div>
-</div>
+{/if}
 
 {#if confirmShareSem}
 	{@const isSharing = sharingBusyId === confirmShareSem.id}

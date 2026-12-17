@@ -1121,6 +1121,13 @@
 				</p>
 				<p class="text-[12.5px] text-ink-muted leading-relaxed">
 					Live GPS readings stay <strong>100% on this device</strong> and are never uploaded or shared. You can turn this off anytime and still track attendance manually.
+					{" "}
+					<a
+						href="/privacy"
+						class="font-bold text-ink-secondary hover:text-ink underline underline-offset-2"
+					>
+						Privacy Policy
+					</a>
 				</p>
 			</div>
 

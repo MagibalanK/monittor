@@ -6,11 +6,11 @@
 	import {
 		BarChart3,
 		BookPlus,
-		CalendarRange,
 		ChevronDown,
+		GraduationCap,
 		LogOut,
+		Settings,
 		Shield,
-		SlidersHorizontal,
 		StickyNote,
 		User as UserIcon,
 		ArrowDownToLine,
@@ -34,7 +34,9 @@
 		isAdmin = false,
 		hasSharedSemester = false,
 		canManageCourses = true,
+		hideNavLinks = false,
 		cutoffDate = null,
+		onGoHome,
 		onResetCutoff,
 		onJumpToCutoff,
 		onUndo,
@@ -55,7 +57,9 @@
 		isAdmin?: boolean;
 		hasSharedSemester?: boolean;
 		canManageCourses?: boolean;
+		hideNavLinks?: boolean;
 		cutoffDate?: string | null;
+		onGoHome?: () => void;
 		onResetCutoff?: () => void;
 		onJumpToCutoff?: (dateIso: string) => void;
 		onUndo?: () => void;
@@ -158,6 +162,12 @@
 		<!-- Left: Brand -->
 		<a
 			href="/"
+			onclick={(e) => {
+				if (onGoHome) {
+					e.preventDefault();
+					onGoHome();
+				}
+			}}
 			class="brand-link flex items-center shrink-0 hover:opacity-90 transition-opacity"
 			aria-label="Monittor"
 		>
@@ -265,39 +275,44 @@
 							Notes
 						</button>
 
-						<button
-							type="button"
-							onclick={() => {
-								menuOpen = false;
-								onOpenPreferences();
-							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
-						>
-							<SlidersHorizontal class="w-4 h-4" />
-							Settings
-						</button>
-
-						<button
-							type="button"
-							onclick={() => {
-								menuOpen = false;
-								onOpenSemesters();
-							}}
-							class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
-						>
-							<CalendarRange class="w-4 h-4" />
-							Semesters
-						</button>
-
-						{#if showSharedStats}
-							<a
-								href={statsHref}
-								onclick={() => (menuOpen = false)}
+						{#if !hideNavLinks}
+							<button
+								type="button"
+								onclick={() => {
+									menuOpen = false;
+									onOpenPreferences();
+								}}
 								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
 							>
-								<BarChart3 class="w-4 h-4" />
-								Shared Stats
-							</a>
+								<Settings class="w-4 h-4" />
+								Settings
+							</button>
+
+							<button
+								type="button"
+								onclick={() => {
+									menuOpen = false;
+									onOpenSemesters();
+								}}
+								class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+							>
+								<GraduationCap
+									class="w-[18px] h-[18px] -mx-[1px] shrink-0"
+									strokeWidth={16 / 9}
+								/>
+								Semesters
+							</button>
+
+							{#if showSharedStats}
+								<a
+									href={statsHref}
+									onclick={() => (menuOpen = false)}
+									class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-bold text-ink-strong hover:bg-surface-subtle-hover transition-colors text-left"
+								>
+									<BarChart3 class="w-4 h-4" />
+									Shared Stats
+								</a>
+							{/if}
 						{/if}
 
 						{#if isAdmin}

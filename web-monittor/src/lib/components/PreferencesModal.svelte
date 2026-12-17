@@ -58,6 +58,7 @@
 		locationsLoading = false,
 		locationsError = null,
 		historyModalOpen = false,
+		embedded = false,
 		onEnsureLocations,
 		onCreateLocationZone,
 		onUpdateLocationZone,
@@ -77,6 +78,7 @@
 		locationsLoading?: boolean;
 		locationsError?: string | null;
 		historyModalOpen?: boolean;
+		embedded?: boolean;
 		onEnsureLocations?: () => void;
 		onCreateLocationZone?: (input: LocationZoneInput) => void;
 		onUpdateLocationZone?: (zoneId: string, input: LocationZoneInput) => void;
@@ -85,7 +87,7 @@
 		onUndoActivity?: (activityId: string) => boolean | void;
 		onRedoActivity?: (activityId: string) => boolean | void;
 		onOpenHistory?: () => void;
-		onClose: () => void;
+		onClose?: () => void;
 		onPersist: (patch: PreferencePatch) => void;
 		onDeleteAccount: (confirmation: string) => Promise<void>;
 	} = $props();
@@ -204,12 +206,12 @@
 		if (e.key === "Escape") {
 			if (showDeleteConfirmModal) {
 				if (!deletingAccount) showDeleteConfirmModal = false;
-			} else {
-				onClose();
+			} else if (!embedded) {
+				onClose?.();
 			}
 			return;
 		}
-		if (showDeleteConfirmModal || zoneFormOpen) return;
+		if (embedded || showDeleteConfirmModal || zoneFormOpen) return;
 		const target = e.target as HTMLElement | null;
 		const inInput =
 			target &&
@@ -238,92 +240,46 @@
 	}}
 />
 
-<div
-	use:portal
-	use:lockScroll
-	data-blocks-global-undo
-	transition:fade={{ duration: 160 }}
-	class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
-	onclick={(e) => {
-		if (e.target === e.currentTarget && !showDeleteConfirmModal && !historyModalOpen)
-			onClose();
-	}}
-	onkeydown={(e) => {
-		if (e.key === "Escape" && !showDeleteConfirmModal && !historyModalOpen) onClose();
-	}}
-	role="dialog"
-	aria-modal="true"
-	tabindex="-1"
->
-	<div
-		use:modalSwipeClose={{
-			onClose,
-			enabled: !showDeleteConfirmModal && !historyModalOpen,
-		}}
-		in:scale={{
-			start: 0.94,
-			duration: 200,
-			opacity: 0,
-			easing: cubicOut,
-		}}
-		out:modalExitTransition
-		class="modal-card modal-card-full paper-card w-full max-w-md bg-surface-raised p-5 sm:p-6 overflow-hidden"
-	>
-		<div
-			data-modal-titlebar
-			class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
-		>
-			<div class="flex items-center gap-2">
-				<h2 class="text-lg font-extrabold text-ink">Settings</h2>
-			</div>
-			<div class="flex items-center gap-1.5 shrink-0">
-				{#if showLocationHistoryControls}
-					<div class="paper-card-sm bg-surface px-1 py-0.5 flex items-center gap-0.5">
-						<button
-							type="button"
-							disabled={!latestLocationUndoId}
-							onclick={handleLocationUndo}
-							class="p-1.5 rounded-lg text-ink-strong enabled:hover:bg-surface-muted-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-							title="Undo location change"
-							aria-label="Undo location change"
-						>
-							<Undo2 class="w-3.5 h-3.5" />
-						</button>
-						{#if onOpenHistory}
-							<button
-								type="button"
-								onclick={onOpenHistory}
-								class="p-1.5 rounded-lg text-ink-secondary hover:bg-surface-muted-hover transition-colors"
-								title="Open history"
-								aria-label="Open history"
-							>
-								<History class="w-3.5 h-3.5" />
-							</button>
-						{/if}
-						<button
-							type="button"
-							disabled={!latestLocationRedoId}
-							onclick={handleLocationRedo}
-							class="p-1.5 rounded-lg text-ink-strong enabled:hover:bg-surface-muted-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-							title="Redo location change"
-							aria-label="Redo location change"
-						>
-							<Redo2 class="w-3.5 h-3.5" />
-						</button>
-					</div>
-				{/if}
+{#snippet locationHistoryBar()}
+	{#if showLocationHistoryControls}
+		<div class="paper-card-sm bg-surface px-1 py-0.5 flex items-center gap-0.5">
+			<button
+				type="button"
+				disabled={!latestLocationUndoId}
+				onclick={handleLocationUndo}
+				class="p-1.5 rounded-lg text-ink-strong enabled:hover:bg-surface-muted-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+				title="Undo location change"
+				aria-label="Undo location change"
+			>
+				<Undo2 class="w-3.5 h-3.5" />
+			</button>
+			{#if onOpenHistory}
 				<button
 					type="button"
-					onclick={onClose}
-					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
-					aria-label="Close settings"
+					onclick={onOpenHistory}
+					class="p-1.5 rounded-lg text-ink-secondary hover:bg-surface-muted-hover transition-colors"
+					title="Open history"
+					aria-label="Open history"
 				>
-					<X class="w-4 h-4" />
+					<History class="w-3.5 h-3.5" />
 				</button>
-			</div>
+			{/if}
+			<button
+				type="button"
+				disabled={!latestLocationRedoId}
+				onclick={handleLocationRedo}
+				class="p-1.5 rounded-lg text-ink-strong enabled:hover:bg-surface-muted-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+				title="Redo location change"
+				aria-label="Redo location change"
+			>
+				<Redo2 class="w-3.5 h-3.5" />
+			</button>
 		</div>
+	{/if}
+{/snippet}
 
-		<div class="flex-1 min-h-0 overflow-y-auto space-y-4 py-4 px-0.5">
+{#snippet settingsSections()}
+	<div class="{embedded ? 'space-y-4' : 'flex-1 min-h-0 overflow-y-auto space-y-4 py-4 px-0.5'}">
 			<section class="space-y-2.5">
 				<h3
 					class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle px-0.5"
@@ -620,43 +576,129 @@
 				>
 					Account
 				</h3>
-				<div
-					class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
-				>
-					<div>
-						<p class="text-[13.5px] font-extrabold text-ink">
-							Delete Account
-						</p>
-					</div>
-					<button
-						type="button"
-						onclick={() => {
-							deleteConfirmText = "";
-							deleteError = null;
-							showDeleteConfirmModal = true;
-						}}
-						class="paper-btn px-3 py-1.5 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink inline-flex items-center gap-1.5 shrink-0"
+				<div class="space-y-2">
+					<div
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
 					>
-						<Trash2 class="w-3.5 h-3.5" />
-						Delete
-					</button>
+						<div>
+							<p class="text-[13.5px] font-extrabold text-ink">
+								Privacy Policy
+							</p>
+							<p class="text-xs text-ink-muted mt-0.5">
+								How account data and on-device location are handled
+							</p>
+						</div>
+						<a
+							href="/privacy"
+							class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-hover text-[13px] font-bold text-ink-strong shrink-0"
+						>
+							View
+						</a>
+					</div>
+
+					<div
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
+					>
+						<div>
+							<p class="text-[13.5px] font-extrabold text-ink">
+								Delete Account
+							</p>
+						</div>
+						<button
+							type="button"
+							onclick={() => {
+								deleteConfirmText = "";
+								deleteError = null;
+								showDeleteConfirmModal = true;
+							}}
+							class="paper-btn px-3 py-1.5 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink inline-flex items-center gap-1.5 shrink-0"
+						>
+							<Trash2 class="w-3.5 h-3.5" />
+							Delete
+						</button>
+					</div>
 				</div>
 			</section>
-		</div>
+	</div>
+{/snippet}
 
+{#if embedded}
+	<section class="space-y-4">
+		<div class="flex items-center justify-between gap-2 px-0.5">
+			<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
+				Settings
+			</h2>
+		</div>
+		{@render settingsSections()}
+	</section>
+{:else}
+	<div
+		use:portal
+		use:lockScroll
+		data-blocks-global-undo
+		transition:fade={{ duration: 160 }}
+		class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+		onclick={(e) => {
+			if (e.target === e.currentTarget && !showDeleteConfirmModal && !historyModalOpen)
+				onClose?.();
+		}}
+		onkeydown={(e) => {
+			if (e.key === "Escape" && !showDeleteConfirmModal && !historyModalOpen) onClose?.();
+		}}
+		role="dialog"
+		aria-modal="true"
+		tabindex="-1"
+	>
 		<div
-			class="shrink-0 flex items-center justify-end pt-3 border-t border-dashed border-edge-subtle"
+			use:modalSwipeClose={{
+				onClose: () => onClose?.(),
+				enabled: !showDeleteConfirmModal && !historyModalOpen,
+			}}
+			in:scale={{
+				start: 0.94,
+				duration: 200,
+				opacity: 0,
+				easing: cubicOut,
+			}}
+			out:modalExitTransition
+			class="modal-card modal-card-full paper-card w-full max-w-md bg-surface-raised p-5 sm:p-6 overflow-hidden"
 		>
-			<button
-				type="button"
-				onclick={onClose}
-				class="paper-btn px-4 py-2 rounded-xl bg-present text-[13.5px] font-extrabold text-ink"
+			<div
+				data-modal-titlebar
+				class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
 			>
-				Done
-			</button>
+				<div class="flex items-center gap-2">
+					<h2 class="text-lg font-extrabold text-ink">Settings</h2>
+				</div>
+				<div class="flex items-center gap-1.5 shrink-0">
+					{@render locationHistoryBar()}
+					<button
+						type="button"
+						onclick={() => onClose?.()}
+						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
+						aria-label="Close settings"
+					>
+						<X class="w-4 h-4" />
+					</button>
+				</div>
+			</div>
+
+			{@render settingsSections()}
+
+			<div
+				class="shrink-0 flex items-center justify-end pt-3 border-t border-dashed border-edge-subtle"
+			>
+				<button
+					type="button"
+					onclick={() => onClose?.()}
+					class="paper-btn px-4 py-2 rounded-xl bg-present text-[13.5px] font-extrabold text-ink"
+				>
+					Done
+				</button>
+			</div>
 		</div>
 	</div>
-</div>
+{/if}
 
 {#if showDeleteConfirmModal}
 	<div

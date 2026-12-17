@@ -328,5 +328,16 @@
 				{/if}
 			</div>
 		</div>
+
+		<p class="mt-4 text-center text-[11.5px] font-medium text-ink-muted">
+			By continuing, you agree to the{" "}
+			<a
+				href="/privacy"
+				class="font-bold text-ink-secondary hover:text-ink underline underline-offset-2"
+			>
+				Privacy Policy
+			</a>
+			.
+		</p>
 	</div>
 </div>

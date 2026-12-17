@@ -2,6 +2,8 @@
 	import { AlertTriangle, RefreshCw } from "lucide-svelte";
 	import { saveStatus } from "$lib/stores/saveStatus";
 
+	let { liftForBottomNav = false }: { liftForBottomNav?: boolean } = $props();
+
 	let visible = $state(false);
 	let hasActivity = false;
 	let hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -41,7 +43,7 @@
 		: 'opacity-0'} {$saveStatus.status === 'error' && visible
 		? 'pointer-events-auto'
 		: 'pointer-events-none'}"
-	style="bottom: calc(0.375rem + env(safe-area-inset-bottom, 0px)); right: calc(0.625rem + env(safe-area-inset-right, 0px));"
+	style="bottom: calc({liftForBottomNav ? '5rem' : '0.375rem'} + env(safe-area-inset-bottom, 0px)); right: calc(0.625rem + env(safe-area-inset-right, 0px));"
 	aria-live="polite"
 >
 	{#if $saveStatus.status === "error"}

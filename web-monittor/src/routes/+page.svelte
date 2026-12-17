@@ -20,6 +20,7 @@
 		deleteSemesterApi,
 		fetchLocationsApi,
 		fetchMobileBootstrapApi,
+		fetchMobileStatsApi,
 		fetchSemesterDataApi,
 		fetchSemesterSyncVersionApi,
 		joinSemesterApi,
@@ -53,6 +54,7 @@
 	import ActivityToast from "$lib/components/ActivityToast.svelte";
 	import AddHolidaysModal from "$lib/components/AddHolidaysModal.svelte";
 	import AttendanceDonut from "$lib/components/AttendanceDonut.svelte";
+	import BottomNavBar from "$lib/components/BottomNavBar.svelte";
 	import CourseDetailModal from "$lib/components/CourseDetailModal.svelte";
 	import CourseFormModal from "$lib/components/CourseFormModal.svelte";
 	import DashboardSkeleton from "$lib/components/DashboardSkeleton.svelte";
@@ -62,7 +64,9 @@
 	import PwaInstallBanner from "$lib/components/PwaInstallBanner.svelte";
 	import SaveStatusPopup from "$lib/components/SaveStatusPopup.svelte";
 	import SemesterModal from "$lib/components/SemesterModal.svelte";
+	import SharedStatsPanel from "$lib/components/SharedStatsPanel.svelte";
 	import { createSharedSemesterSync } from "$lib/components/sharedSemesterSync";
+	import { tabSwipe } from "$lib/components/tabSwipe";
 	import SwipeActionGuide from "$lib/components/SwipeActionGuide.svelte";
 	import TimetableMatrix from "$lib/components/TimetableMatrix.svelte";
 	import TodayClasses from "$lib/components/TodayClasses.svelte";
@@ -78,6 +82,12 @@
 		setTouchEligible,
 	} from "$lib/stores/gestureGuide";
 	import { isTouchScreen } from "$lib/stores/inputMode";
+	import {
+		isCompactNav,
+		resolveVisibleMobileNavTab,
+		type MobileNavTab,
+	} from "$lib/stores/layoutMode";
+	import type { SharedSemesterStatsDTO } from "$lib/utils/sharedStats";
 	import { clientPreferences } from "$lib/preferences/client";
 	import { syncDashboardPwaState } from "$lib/pwa/installPromptStore";
 	import { userPreferences } from "$lib/stores/preferences";
@@ -101,7 +111,11 @@
 		computeDashboardView,
 		resolveDefaultWeekAnchorIso,
 	} from "$lib/utils/dashboardEngine";
-	import { addDaysIso, getWeekStartMonday } from "$lib/utils/dates";
+	import {
+		addDaysIso,
+		formatDateDDMMYYYY,
+		getWeekStartMonday,
+	} from "$lib/utils/dates";
 	import type { HolidayTarget } from "$lib/utils/holidays";
 	import {
 		canEditCourseShared,
@@ -187,6 +201,7 @@
 	let selectedDetailCourseId = $state<string | null>(null);
 	let cutoffDate = $state<string | null>(null);
 	let showDateSelector = $state(false);
+	let showTimetableWeekends = $state(false);
 	let undoingToday = $state(false);
 
 	function clearCutoff() {
@@ -224,6 +239,7 @@
 			) {
 				selectedDetailCourseId = null;
 				showAddHolidaysModal = false;
+				showTimetableWeekends = false;
 				clearCutoff();
 			}
 			semesters = next.semesters;
@@ -641,9 +657,28 @@
 			todayIso,
 			weekAnchorIso,
 			excludeWeekends: $userPreferences.excludeWeekends,
+			showTimetableWeekends,
 			cutoffDate,
 		}),
 	);
+
+	let lastWeekendToggleWeek = untrack(() => view.weekMondayIso);
+	let lastWeekendToggleSemesterId = untrack(() => activeSemesterId);
+
+	$effect(() => {
+		const currentWeek = view.weekMondayIso;
+		const currentSemId = activeSemesterId;
+		const excludeWeekends = $userPreferences.excludeWeekends;
+		if (
+			!excludeWeekends ||
+			currentWeek !== lastWeekendToggleWeek ||
+			currentSemId !== lastWeekendToggleSemesterId
+		) {
+			lastWeekendToggleWeek = currentWeek;
+			lastWeekendToggleSemesterId = currentSemId;
+			showTimetableWeekends = false;
+		}
+	});
 
 	const selectedDetailCourse = $derived(
 		selectedDetailCourseId
@@ -671,6 +706,7 @@
 	});
 
 	function syncWeekToSemesterDefault() {
+		showTimetableWeekends = false;
 		const sem = semesters.find((s) => s.id === activeSemesterId) ?? null;
 		weekAnchorIso = resolveDefaultWeekAnchorIso({
 			activeSemester: sem,
@@ -833,6 +869,9 @@
 	}
 
 	function setWeekAnchor(nextAnchor: string, clearQuery = false) {
+		if (getWeekStartMonday(nextAnchor) !== view.weekMondayIso) {
+			showTimetableWeekends = false;
+		}
 		weekAnchorIso = nextAnchor;
 
 		const nextUrl = new URL($page.url);
@@ -1279,13 +1318,7 @@
 		semesterId: string,
 		patch: Partial<SemesterDTO>,
 	) {
-		const current = activities.load();
-		activities.commit({
-			...current,
-			semesters: current.semesters.map((s) =>
-				s.id === semesterId ? { ...s, ...patch } : s,
-			),
-		});
+		activities.patchSemesterMeta(semesterId, patch);
 	}
 
 	async function handleToggleCourseHidden(
@@ -1367,445 +1400,196 @@
 			window.location.assign("/login");
 		}
 	}
+
+	let activeNavTab = $state<MobileNavTab>("home");
+	let openSemestersAddRequest = $state<{
+		seq: number;
+		mode: "create" | "join";
+	} | null>(null);
+	let openSemestersAddSeq = 0;
+
+	let navDragOffsetPx = $state(0);
+	let navDragging = $state(false);
+	let navSettling = $state(false);
+	let navDragScrollY = $state(0);
+	let navDragOriginTab = $state<MobileNavTab | null>(null);
+	let navSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+	let inlineStats = $state<SharedSemesterStatsDTO | null>(null);
+	let inlineStatsSemesterId = $state<string | null>(null);
+	let inlineStatsLoading = $state(false);
+	let inlineStatsError = $state<string | null>(null);
+	let inlineStatsSeq = 0;
+
+	const showBottomNav = $derived($isCompactNav);
+	const showStatsTab = $derived(Boolean(activeSemester?.isShared));
+	const navTabs = $derived.by<MobileNavTab[]>(() =>
+		showStatsTab
+			? ["home", "timetable", "stats", "settings", "semesters"]
+			: ["home", "timetable", "settings", "semesters"],
+	);
+	const activeNavIndex = $derived(Math.max(0, navTabs.indexOf(activeNavTab)));
+	const navDragOriginIndex = $derived(
+		navDragOriginTab ? navTabs.indexOf(navDragOriginTab) : activeNavIndex,
+	);
+	const showCutoffNotch = $derived(
+		!showBottomNav || activeNavTab === "home" || activeNavTab === "timetable",
+	);
+
+	$effect(() => {
+		const resolved = resolveVisibleMobileNavTab(activeNavTab, showStatsTab);
+		if (resolved !== activeNavTab) {
+			activeNavTab = resolved;
+		}
+	});
+
+	function clearNavSettleTimer() {
+		if (navSettleTimer !== null) {
+			clearTimeout(navSettleTimer);
+			navSettleTimer = null;
+		}
+	}
+
+	function selectNavTab(tab: MobileNavTab) {
+		const resolved = resolveVisibleMobileNavTab(tab, showStatsTab);
+		clearNavSettleTimer();
+		navDragging = false;
+		navSettling = false;
+		navDragOffsetPx = 0;
+		navDragScrollY = 0;
+		navDragOriginTab = null;
+		activeNavTab = resolved;
+		if (typeof window !== "undefined") {
+			window.scrollTo({ top: 0 });
+		}
+	}
+
+	function openSemestersView(create = false, mode: "create" | "join" = "create") {
+		semesterModalInitialCreate = create;
+		semesterModalInitialMode = mode;
+		if (showBottomNav) {
+			if (create) {
+				openSemestersAddSeq += 1;
+				openSemestersAddRequest = { seq: openSemestersAddSeq, mode };
+			}
+			selectNavTab("semesters");
+		} else {
+			showSemesterModal = true;
+		}
+	}
+
+	function openPreferencesView() {
+		if (showBottomNav) {
+			selectNavTab("settings");
+		} else {
+			showPreferencesModal = true;
+		}
+	}
+
+	function handleNavDragStart() {
+		clearNavSettleTimer();
+		navDragging = true;
+		navSettling = false;
+		navDragOriginTab = activeNavTab;
+		navDragScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+		navDragOffsetPx = 0;
+	}
+
+	function handleNavDragMove(offsetX: number) {
+		navDragOffsetPx = offsetX;
+	}
+
+	function handleNavDragEnd(step: -1 | 0 | 1) {
+		const originTab = navDragOriginTab ?? activeNavTab;
+		const originIndex = Math.max(0, navTabs.indexOf(originTab));
+		const nextIndex = originIndex + step;
+		const didSwitch = step !== 0 && nextIndex >= 0 && nextIndex < navTabs.length;
+		navDragging = false;
+		navDragOffsetPx = 0;
+		if (didSwitch) {
+			activeNavTab = navTabs[nextIndex];
+		}
+		navSettling = true;
+		clearNavSettleTimer();
+		navSettleTimer = setTimeout(() => {
+			navSettling = false;
+			navDragOriginTab = null;
+			navDragScrollY = 0;
+			navSettleTimer = null;
+			if (didSwitch && typeof window !== "undefined") {
+				window.scrollTo({ top: 0 });
+			}
+		}, 270);
+	}
+
+	async function loadInlineStats(semesterId: string) {
+		const seq = ++inlineStatsSeq;
+		const hasSameSem = inlineStatsSemesterId === semesterId && inlineStats !== null;
+		inlineStatsLoading = !hasSameSem;
+		inlineStatsError = null;
+		try {
+			const res = await fetchMobileStatsApi(semesterId);
+			if (seq !== inlineStatsSeq) return;
+			inlineStats = res.stats;
+			inlineStatsSemesterId = semesterId;
+			inlineStatsLoading = false;
+		} catch (err) {
+			if (seq !== inlineStatsSeq) return;
+			if (err instanceof ApiError && err.status === 401) {
+				clearMobileSessionToken();
+				await goto("/login", { replaceState: true });
+				return;
+			}
+			inlineStatsError =
+				err instanceof Error && err.message
+					? err.message
+					: "Unable to load shared semester stats. Please try again.";
+			inlineStatsLoading = false;
+		}
+	}
+
+	$effect(() => {
+		if (!showBottomNav || !dashboardReady || activeNavTab !== "stats") {
+			return;
+		}
+		if (!activeSemester?.isShared) {
+			inlineStats = null;
+			inlineStatsSemesterId = null;
+			inlineStatsError = null;
+			inlineStatsLoading = false;
+			return;
+		}
+		const targetSemId = activeSemester.id;
+		untrack(() => {
+			void loadInlineStats(targetSemId);
+		});
+	});
+
+	$effect(() => {
+		if (showBottomNav && dashboardReady && activeNavTab === "settings") {
+			untrack(() => {
+				void ensureLocationsLoaded();
+			});
+		}
+	});
+
+	onMount(() => {
+		const onNativeBack = (event: Event) => {
+			if (showBottomNav && activeNavTab !== "home") {
+				event.preventDefault();
+				selectNavTab("home");
+			}
+		};
+		window.addEventListener("monittor:back", onNativeBack);
+		return () => {
+			clearNavSettleTimer();
+			window.removeEventListener("monittor:back", onNativeBack);
+		};
+	});
 </script>
 
-<div class="min-h-screen flex flex-col">
-	<TopHeader
-		user={mobileUser}
-		{activeSemester}
-		canUndo={dashboardReady && $activityHistory.undoStack.length > 0}
-		canRedo={dashboardReady && $activityHistory.redoStack.length > 0}
-		{undoingToday}
-		isAdmin={mobileIsAdmin}
-		hasSharedSemester={semesters.some((s) => Boolean(s.isShared))}
-		canManageCourses={isSemesterOwner(activeSemester)}
-		{cutoffDate}
-		onResetCutoff={clearCutoff}
-		onJumpToCutoff={handleJumpToDate}
-		onUndo={handleUndo}
-		onRedo={handleRedo}
-		onUndoToday={requestUndoToday}
-		onOpenHistory={() => (showUndoHistoryModal = true)}
-		onOpenNotes={() => {
-			if (!dashboardReady) return;
-			showNotesModal = true;
-		}}
-		onOpenPreferences={() => (showPreferencesModal = true)}
-		onOpenSemesters={() => {
-			if (!dashboardReady) return;
-			semesterModalInitialCreate = false;
-			showSemesterModal = true;
-		}}
-		onOpenNewCourse={() => {
-			if (!dashboardReady) return;
-			editingCourse = null;
-			showCourseFormModal = true;
-		}}
-		onOpenImportCourses={() => {
-			if (!dashboardReady) return;
-			showImportCoursesModal = true;
-		}}
-	/>
-
-	<main
-		class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex-1 {dashboardReady &&
-		(!activeSemester || view.courses.length === 0)
-			? 'flex flex-col'
-			: 'space-y-5 pb-6'}"
-	>
-		<PwaInstallBanner />
-
-		{#if dashboardError}
-			<div class="paper-card p-6 text-center space-y-3 my-4">
-				<p class="text-sm font-extrabold text-ink">
-					Couldn't load your dashboard
-				</p>
-				<p class="text-[13px] text-ink-muted">
-					{dashboardError}
-				</p>
-				<button
-					type="button"
-					onclick={handleRetryDashboard}
-					class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
-				>
-					Try again
-				</button>
-			</div>
-		{:else if !dashboardReady}
-			<DashboardSkeleton />
-		{:else if !activeSemester}
-			<div
-				class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
-			>
-				<svg
-					viewBox="0 0 120 100"
-					class="w-28 h-auto select-none pointer-events-none"
-					fill="none"
-					aria-hidden="true"
-				>
-					<defs>
-						<clipPath id="empty-cal-clip">
-							<rect
-								x="22"
-								y="20"
-								width="76"
-								height="68"
-								rx="12"
-							/>
-						</clipPath>
-					</defs>
-
-					<!-- Back tilted sheet for paper depth -->
-					<rect
-						x="22"
-						y="20"
-						width="76"
-						height="68"
-						rx="12"
-						transform="rotate(-6 60 54)"
-						fill="var(--t-empty-sheet-back)"
-						stroke="var(--t-border-card)"
-						stroke-width="1.75"
-					/>
-
-					<!-- Main calendar sheet + mint header -->
-					<g clip-path="url(#empty-cal-clip)">
-						<rect
-							x="22"
-							y="20"
-							width="76"
-							height="68"
-							fill="var(--t-surface-primary)"
-						/>
-						<rect
-							x="22"
-							y="20"
-							width="76"
-							height="20"
-							fill="var(--t-present-fill)"
-						/>
-						<line
-							x1="22"
-							y1="40"
-							x2="98"
-							y2="40"
-							stroke="var(--t-border-button)"
-							stroke-width="1.75"
-						/>
-					</g>
-					<rect
-						x="22"
-						y="20"
-						width="76"
-						height="68"
-						rx="12"
-						fill="none"
-						stroke="var(--t-border-button)"
-						stroke-width="1.75"
-					/>
-
-					<!-- Binder rings -->
-					<rect
-						x="39"
-						y="13"
-						width="6"
-						height="13"
-						rx="3"
-						fill="var(--t-empty-binder)"
-						stroke="var(--t-border-button)"
-						stroke-width="1.75"
-					/>
-					<rect
-						x="75"
-						y="13"
-						width="6"
-						height="13"
-						rx="3"
-						fill="var(--t-empty-binder)"
-						stroke="var(--t-border-button)"
-						stroke-width="1.75"
-					/>
-
-					<!-- Empty dashed date slots -->
-					{#each [48, 65] as cellY}
-						{#each [31, 52, 73] as cellX}
-							<rect
-								x={cellX}
-								y={cellY}
-								width="16"
-								height="12"
-								rx="3"
-								fill="var(--t-empty-slot-fill)"
-								stroke="var(--t-empty-slot-stroke)"
-								stroke-width="1.25"
-								stroke-dasharray="3 2"
-							/>
-						{/each}
-					{/each}
-				</svg>
-
-				<p class="text-sm font-medium text-ink-muted">
-					Start by adding your first semester!
-				</p>
-
-				<div
-					class="mt-1 flex flex-wrap items-center justify-center gap-2.5"
-				>
-					<button
-						type="button"
-						onclick={() => {
-							semesterModalInitialCreate = semesters.length === 0;
-							semesterModalInitialMode = "create";
-							showSemesterModal = true;
-						}}
-						class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-					>
-						<PlusCircle class="w-4 h-4" /> Add Semester
-					</button>
-					<button
-						type="button"
-						onclick={() => {
-							semesterModalInitialCreate = true;
-							semesterModalInitialMode = "join";
-							showSemesterModal = true;
-						}}
-						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-					>
-						<Globe class="w-4 h-4" /> Join with Code
-					</button>
-				</div>
-			</div>
-		{:else if view.courses.length === 0}
-			<div class="flex justify-end px-0.5">
-				<button
-					type="button"
-					onclick={() => {
-						semesterModalInitialCreate = false;
-						showSemesterModal = true;
-					}}
-					class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-[13px] font-bold text-ink-secondary hover:text-ink-hover max-w-32.5 sm:max-w-57.5"
-					title="Manage Semesters"
-				>
-					<span class="truncate">
-						{activeSemester.name}
-					</span>
-					<ArrowLeftRight class="w-3.5 h-3.5 shrink-0" />
-				</button>
-			</div>
-
-			<div
-				class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
-			>
-				<svg
-					viewBox="0 0 120 100"
-					class="w-28 h-auto select-none pointer-events-none"
-					fill="none"
-					aria-hidden="true"
-				>
-					<defs>
-						<clipPath id="empty-course-clip">
-							<rect
-								x="24"
-								y="16"
-								width="72"
-								height="72"
-								rx="10"
-							/>
-						</clipPath>
-					</defs>
-
-					<!-- Back tilted sheet for paper depth -->
-					<rect
-						x="24"
-						y="16"
-						width="72"
-						height="72"
-						rx="10"
-						transform="rotate(-6 60 52)"
-						fill="var(--t-empty-sheet-back)"
-						stroke="var(--t-border-card)"
-						stroke-width="1.75"
-					/>
-
-					<!-- Main notebook/course card + blue spine + bookmark -->
-					<g clip-path="url(#empty-course-clip)">
-						<rect
-							x="24"
-							y="16"
-							width="72"
-							height="72"
-							fill="var(--t-surface-primary)"
-						/>
-						<rect
-							x="24"
-							y="16"
-							width="14"
-							height="72"
-							fill="var(--t-info-fill)"
-						/>
-						<line
-							x1="38"
-							y1="16"
-							x2="38"
-							y2="88"
-							stroke="var(--t-border-button)"
-							stroke-width="1.75"
-						/>
-						<path
-							d="M 74 16 L 74 30 L 79 26 L 84 30 L 84 16 Z"
-							fill="var(--t-neutral-btn-bg)"
-							stroke="var(--t-border-button)"
-							stroke-width="1.5"
-							stroke-linejoin="round"
-						/>
-					</g>
-					<rect
-						x="24"
-						y="16"
-						width="72"
-						height="72"
-						rx="10"
-						fill="none"
-						stroke="var(--t-border-button)"
-						stroke-width="1.75"
-					/>
-
-					<!-- Empty dashed course list lines -->
-					{#each [41, 55, 69] as rowY}
-						<rect
-							x="46"
-							y={rowY}
-							width="40"
-							height="8"
-							rx="3"
-							fill="var(--t-empty-slot-fill)"
-							stroke="var(--t-empty-slot-stroke)"
-							stroke-width="1.25"
-							stroke-dasharray="3 2"
-						/>
-					{/each}
-				</svg>
-
-				<p class="text-sm font-medium text-ink-muted">
-					{#if rawCourses.length > 0}
-						All courses in this semester are hidden
-					{:else if isSemesterOwner(activeSemester)}
-						Now lets add your courses
-					{:else}
-						No courses in this semester yet
-					{/if}
-				</p>
-
-				{#if rawCourses.length > 0}
-					<div class="mt-1 flex flex-wrap items-center justify-center gap-2.5">
-						<button
-							type="button"
-							onclick={() => {
-								semesterModalInitialCreate = false;
-								showSemesterModal = true;
-							}}
-							class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-						>
-							Manage Semesters
-						</button>
-					</div>
-				{:else if isSemesterOwner(activeSemester)}
-					<div
-						class="mt-1 flex flex-wrap items-center justify-center gap-2.5"
-					>
-						<button
-							type="button"
-							onclick={() => (showImportCoursesModal = true)}
-							class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-						>
-							<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
-						</button>
-						<button
-							type="button"
-							onclick={() => {
-								editingCourse = null;
-								showCourseFormModal = true;
-							}}
-							class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
-						>
-							<PlusCircle class="w-4 h-4" /> Add Course Manually
-						</button>
-					</div>
-				{/if}
-			</div>
-		{:else}
-			<TodayClasses
-				{todayIso}
-				todayClasses={view.todayClasses}
-				{activeSemester}
-				{rawCourses}
-				{sharedCancellations}
-				hasCourses={view.courses.length > 0}
-				swipeEnabled={$userPreferences.todaySwipeAction}
-				onMark={handleMark}
-				onUnmark={handleUnmark}
-				onReschedule={handleReschedule}
-				onDeleteComp={handleDeleteComp}
-				onSaveNote={handleSaveNote}
-				onUndoActivity={handleUndoActivity}
-				onOpenCreateSemester={() => {
-					semesterModalInitialCreate = true;
-					showSemesterModal = true;
-				}}
-				onOpenSemesters={() => {
-					semesterModalInitialCreate = false;
-					showSemesterModal = true;
-				}}
-				onOpenCreateCourse={() => {
-					editingCourse = null;
-					showCourseFormModal = true;
-				}}
-				onImportCourses={() => (showImportCoursesModal = true)}
-			/>
-
-			<AttendanceDonut
-				courses={view.courses}
-				globalStats={view.globalStats}
-				sharedStatsHref={activeSemester?.isShared
-					? `/stats?semester=${encodeURIComponent(activeSemester.id)}`
-					: null}
-				onSelectCourse={(course) =>
-					(selectedDetailCourseId = course.id)}
-			/>
-
-			<TimetableMatrix
-				courses={view.courses}
-				{activeSemester}
-				{sharedCancellations}
-				weekMondayIso={view.weekMondayIso}
-				{todayIso}
-				weekColumns={view.weekColumns}
-				timetableSlots={view.timetableSlots}
-				dayNotesByDate={view.dayNotesByDate}
-				compact={$userPreferences.compactMode}
-				{showDateSelector}
-				{cutoffDate}
-				onToggleDateSelector={toggleDateSelector}
-				onSelectCutoffDate={(date) => (cutoffDate = date)}
-				onOpenAddHolidays={() => (showAddHolidaysModal = true)}
-				onNavigateWeek={handleNavigateWeek}
-				onMark={handleMark}
-				onUnmark={handleUnmark}
-				onReschedule={handleReschedule}
-				onAddComp={handleAddComp}
-				onDeleteComp={handleDeleteComp}
-				onSaveNote={handleSaveNote}
-				onBulkMarkDay={handleBulkMarkDay}
-				onBulkUnmarkDay={handleBulkUnmarkDay}
-				onSaveDayNote={handleSaveDayNote}
-				onUndoActivity={handleUndoActivity}
-				onSelectCourse={(course) =>
-					(selectedDetailCourseId = course.id)}
-			/>
-		{/if}
-	</main>
-
-	<footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-3 mt-auto">
+{#snippet appFooter()}
+	<footer class="w-full pt-2 pb-3 mt-auto">
 		<div
 			class="border-t border-dashed border-edge-subtle pt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center text-[13px] text-ink-subtle"
 		>
@@ -1819,6 +1603,596 @@
 			>
 		</div>
 	</footer>
+{/snippet}
+
+{#snippet emptySemesterState()}
+	<div
+		class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
+	>
+		<svg
+			viewBox="0 0 120 100"
+			class="w-28 h-auto select-none pointer-events-none"
+			fill="none"
+			aria-hidden="true"
+		>
+			<defs>
+				<clipPath id="empty-cal-clip">
+					<rect x="22" y="20" width="76" height="68" rx="12" />
+				</clipPath>
+			</defs>
+
+			<!-- Back tilted sheet for paper depth -->
+			<rect
+				x="22"
+				y="20"
+				width="76"
+				height="68"
+				rx="12"
+				transform="rotate(-6 60 54)"
+				fill="var(--t-empty-sheet-back)"
+				stroke="var(--t-border-card)"
+				stroke-width="1.75"
+			/>
+
+			<!-- Main calendar sheet + mint header -->
+			<g clip-path="url(#empty-cal-clip)">
+				<rect
+					x="22"
+					y="20"
+					width="76"
+					height="68"
+					fill="var(--t-surface-primary)"
+				/>
+				<rect
+					x="22"
+					y="20"
+					width="76"
+					height="20"
+					fill="var(--t-present-fill)"
+				/>
+				<line
+					x1="22"
+					y1="40"
+					x2="98"
+					y2="40"
+					stroke="var(--t-border-button)"
+					stroke-width="1.75"
+				/>
+			</g>
+			<rect
+				x="22"
+				y="20"
+				width="76"
+				height="68"
+				rx="12"
+				fill="none"
+				stroke="var(--t-border-button)"
+				stroke-width="1.75"
+			/>
+
+			<!-- Binder rings -->
+			<rect
+				x="39"
+				y="13"
+				width="6"
+				height="13"
+				rx="3"
+				fill="var(--t-empty-binder)"
+				stroke="var(--t-border-button)"
+				stroke-width="1.75"
+			/>
+			<rect
+				x="75"
+				y="13"
+				width="6"
+				height="13"
+				rx="3"
+				fill="var(--t-empty-binder)"
+				stroke="var(--t-border-button)"
+				stroke-width="1.75"
+			/>
+
+			<!-- Empty dashed date slots -->
+			{#each [48, 65] as cellY}
+				{#each [31, 52, 73] as cellX}
+					<rect
+						x={cellX}
+						y={cellY}
+						width="16"
+						height="12"
+						rx="3"
+						fill="var(--t-empty-slot-fill)"
+						stroke="var(--t-empty-slot-stroke)"
+						stroke-width="1.25"
+						stroke-dasharray="3 2"
+					/>
+				{/each}
+			{/each}
+		</svg>
+
+		<p class="text-sm font-medium text-ink-muted">
+			Start by adding your first semester!
+		</p>
+
+		<div class="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+			<button
+				type="button"
+				onclick={() => openSemestersView(semesters.length === 0, "create")}
+				class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+			>
+				<PlusCircle class="w-4 h-4" /> Add Semester
+			</button>
+			<button
+				type="button"
+				onclick={() => openSemestersView(true, "join")}
+				class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+			>
+				<Globe class="w-4 h-4" /> Join with Code
+			</button>
+		</div>
+	</div>
+{/snippet}
+
+{#snippet emptyCoursesState()}
+	{#if activeSemester}
+		<div class="flex justify-end px-0.5">
+			<button
+				type="button"
+				onclick={() => openSemestersView(false)}
+				class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-[13px] font-bold text-ink-secondary hover:text-ink-hover max-w-32.5 sm:max-w-57.5"
+				title="Manage Semesters"
+			>
+				<span class="truncate">
+					{activeSemester.name}
+				</span>
+				<ArrowLeftRight class="w-3.5 h-3.5 shrink-0" />
+			</button>
+		</div>
+
+		<div
+			class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
+		>
+			<svg
+				viewBox="0 0 120 100"
+				class="w-28 h-auto select-none pointer-events-none"
+				fill="none"
+				aria-hidden="true"
+			>
+				<defs>
+					<clipPath id="empty-course-clip">
+						<rect x="24" y="16" width="72" height="72" rx="10" />
+					</clipPath>
+				</defs>
+
+				<!-- Back tilted sheet for paper depth -->
+				<rect
+					x="24"
+					y="16"
+					width="72"
+					height="72"
+					rx="10"
+					transform="rotate(-6 60 52)"
+					fill="var(--t-empty-sheet-back)"
+					stroke="var(--t-border-card)"
+					stroke-width="1.75"
+				/>
+
+				<!-- Main notebook/course card + blue spine + bookmark -->
+				<g clip-path="url(#empty-course-clip)">
+					<rect
+						x="24"
+						y="16"
+						width="72"
+						height="72"
+						fill="var(--t-surface-primary)"
+					/>
+					<rect
+						x="24"
+						y="16"
+						width="14"
+						height="72"
+						fill="var(--t-info-fill)"
+					/>
+					<line
+						x1="38"
+						y1="16"
+						x2="38"
+						y2="88"
+						stroke="var(--t-border-button)"
+						stroke-width="1.75"
+					/>
+					<path
+						d="M 74 16 L 74 30 L 79 26 L 84 30 L 84 16 Z"
+						fill="var(--t-neutral-btn-bg)"
+						stroke="var(--t-border-button)"
+						stroke-width="1.5"
+						stroke-linejoin="round"
+					/>
+				</g>
+				<rect
+					x="24"
+					y="16"
+					width="72"
+					height="72"
+					rx="10"
+					fill="none"
+					stroke="var(--t-border-button)"
+					stroke-width="1.75"
+				/>
+
+				<!-- Empty dashed course list lines -->
+				{#each [41, 55, 69] as rowY}
+					<rect
+						x="46"
+						y={rowY}
+						width="40"
+						height="8"
+						rx="3"
+						fill="var(--t-empty-slot-fill)"
+						stroke="var(--t-empty-slot-stroke)"
+						stroke-width="1.25"
+						stroke-dasharray="3 2"
+					/>
+				{/each}
+			</svg>
+
+			<p class="text-sm font-medium text-ink-muted">
+				{#if rawCourses.length > 0}
+					All courses in this semester are hidden
+				{:else if isSemesterOwner(activeSemester)}
+					Now lets add your courses
+				{:else}
+					No courses in this semester yet
+				{/if}
+			</p>
+
+			{#if rawCourses.length > 0}
+				<div class="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+					<button
+						type="button"
+						onclick={() => openSemestersView(false)}
+						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+					>
+						Manage Semesters
+					</button>
+				</div>
+			{:else if isSemesterOwner(activeSemester)}
+				<div class="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+					<button
+						type="button"
+						onclick={() => (showImportCoursesModal = true)}
+						class="paper-btn px-4 py-2 rounded-xl bg-info text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+					>
+						<ArrowDownToLine class="w-4 h-4" /> Import Courses (easier)
+					</button>
+					<button
+						type="button"
+						onclick={() => {
+							editingCourse = null;
+							showCourseFormModal = true;
+						}}
+						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+					>
+						<PlusCircle class="w-4 h-4" /> Add Course Manually
+					</button>
+				</div>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet todayClassesBlock()}
+	<TodayClasses
+		{todayIso}
+		todayClasses={view.todayClasses}
+		{activeSemester}
+		{rawCourses}
+		{sharedCancellations}
+		hasCourses={view.courses.length > 0}
+		swipeEnabled={$userPreferences.todaySwipeAction}
+		onMark={handleMark}
+		onUnmark={handleUnmark}
+		onReschedule={handleReschedule}
+		onDeleteComp={handleDeleteComp}
+		onSaveNote={handleSaveNote}
+		onUndoActivity={handleUndoActivity}
+		onOpenCreateSemester={() => openSemestersView(true)}
+		onOpenSemesters={() => openSemestersView(false)}
+		onOpenCreateCourse={() => {
+			editingCourse = null;
+			showCourseFormModal = true;
+		}}
+		onImportCourses={() => (showImportCoursesModal = true)}
+	/>
+{/snippet}
+
+{#snippet attendanceOverviewBlock()}
+	<AttendanceDonut
+		courses={view.courses}
+		globalStats={view.globalStats}
+		sharedStatsHref={activeSemester?.isShared
+			? `/stats?semester=${encodeURIComponent(activeSemester.id)}`
+			: null}
+		onOpenSharedStats={showBottomNav && activeSemester?.isShared
+			? () => selectNavTab("stats")
+			: undefined}
+		onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
+	/>
+{/snippet}
+
+{#snippet timetableBlock()}
+	<TimetableMatrix
+		courses={view.courses}
+		{activeSemester}
+		{sharedCancellations}
+		weekMondayIso={view.weekMondayIso}
+		{todayIso}
+		weekColumns={view.weekColumns}
+		timetableSlots={view.timetableSlots}
+		dayNotesByDate={view.dayNotesByDate}
+		compact={$userPreferences.compactMode}
+		{showDateSelector}
+		{cutoffDate}
+		showWeekendsToggle={$userPreferences.excludeWeekends}
+		showWeekends={showTimetableWeekends}
+		onToggleWeekends={() => {
+			if ($userPreferences.excludeWeekends) {
+				showTimetableWeekends = !showTimetableWeekends;
+			}
+		}}
+		onToggleDateSelector={toggleDateSelector}
+		onSelectCutoffDate={(date) => (cutoffDate = date)}
+		onOpenAddHolidays={() => (showAddHolidaysModal = true)}
+		onNavigateWeek={handleNavigateWeek}
+		onMark={handleMark}
+		onUnmark={handleUnmark}
+		onReschedule={handleReschedule}
+		onAddComp={handleAddComp}
+		onDeleteComp={handleDeleteComp}
+		onSaveNote={handleSaveNote}
+		onBulkMarkDay={handleBulkMarkDay}
+		onBulkUnmarkDay={handleBulkUnmarkDay}
+		onSaveDayNote={handleSaveDayNote}
+		onUndoActivity={handleUndoActivity}
+		onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
+	/>
+{/snippet}
+
+<div class="min-h-screen flex flex-col">
+	<TopHeader
+		user={mobileUser}
+		{activeSemester}
+		canUndo={dashboardReady && $activityHistory.undoStack.length > 0}
+		canRedo={dashboardReady && $activityHistory.redoStack.length > 0}
+		{undoingToday}
+		isAdmin={mobileIsAdmin}
+		hasSharedSemester={semesters.some((s) => Boolean(s.isShared))}
+		canManageCourses={isSemesterOwner(activeSemester)}
+		hideNavLinks={showBottomNav}
+		cutoffDate={showCutoffNotch ? cutoffDate : null}
+		onGoHome={showBottomNav ? () => selectNavTab("home") : undefined}
+		onResetCutoff={clearCutoff}
+		onJumpToCutoff={handleJumpToDate}
+		onUndo={handleUndo}
+		onRedo={handleRedo}
+		onUndoToday={requestUndoToday}
+		onOpenHistory={() => (showUndoHistoryModal = true)}
+		onOpenNotes={() => {
+			if (!dashboardReady) return;
+			showNotesModal = true;
+		}}
+		onOpenPreferences={openPreferencesView}
+		onOpenSemesters={() => {
+			if (!dashboardReady) return;
+			openSemestersView(false);
+		}}
+		onOpenNewCourse={() => {
+			if (!dashboardReady) return;
+			editingCourse = null;
+			showCourseFormModal = true;
+		}}
+		onOpenImportCourses={() => {
+			if (!dashboardReady) return;
+			showImportCoursesModal = true;
+		}}
+	/>
+
+	<main
+		class={showBottomNav
+			? "w-full pt-4 flex-1 flex flex-col"
+			: `w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex-1 ${
+					dashboardReady && (!activeSemester || view.courses.length === 0)
+						? "flex flex-col"
+						: "space-y-5 pb-6"
+				}`}
+	>
+		{#if showBottomNav}
+			<div class="w-full max-w-6xl mx-auto px-4 sm:px-6">
+				<PwaInstallBanner />
+			</div>
+		{:else}
+			<PwaInstallBanner />
+		{/if}
+
+		{#if dashboardError}
+			<div class={showBottomNav ? "w-full max-w-6xl mx-auto px-4 sm:px-6" : ""}>
+				<div class="paper-card p-6 text-center space-y-3 my-4">
+					<p class="text-sm font-extrabold text-ink">
+						Couldn't load your dashboard
+					</p>
+					<p class="text-[13px] text-ink-muted">
+						{dashboardError}
+					</p>
+					<button
+						type="button"
+						onclick={handleRetryDashboard}
+						class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
+					>
+						Try again
+					</button>
+				</div>
+			</div>
+		{:else if !dashboardReady}
+			<div class={showBottomNav ? "w-full max-w-6xl mx-auto px-4 sm:px-6" : ""}>
+				<DashboardSkeleton />
+			</div>
+		{:else if showBottomNav}
+			<div
+				class="tab-pager-viewport overflow-x-clip w-full flex-1 flex flex-col"
+				use:tabSwipe={{
+					enabled: true,
+					getActiveIndex: () => activeNavIndex,
+					getTabCount: () => navTabs.length,
+					onDragStart: handleNavDragStart,
+					onDragMove: handleNavDragMove,
+					onDragEnd: handleNavDragEnd,
+				}}
+			>
+				<div
+					class="tab-pager-track flex flex-1 items-stretch will-change-transform"
+					style="width: {navTabs.length * 100}%; transform: translate3d(calc(-{(activeNavIndex * 100) / navTabs.length}% + {navDragOffsetPx}px), 0, 0); transition: {navDragging || !navSettling ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'};"
+				>
+					{#each navTabs as tab, idx (tab)}
+						{@const isActive = activeNavTab === tab}
+						{@const isTransitioning = navDragging || navSettling}
+						{@const isNeighbor =
+							isTransitioning &&
+							Math.abs(idx - navDragOriginIndex) <= 1}
+						{@const isSlideVisible = isActive || isNeighbor}
+						{@const shouldOffsetY =
+							isTransitioning &&
+							navDragOriginTab !== null &&
+							tab !== navDragOriginTab}
+						<div
+							class="tab-pager-slide shrink-0 min-w-0 flex flex-col"
+							class:is-hidden={!isSlideVisible}
+							class:is-neighbor={!isActive && isNeighbor && tab !== navDragOriginTab}
+							style="width: {100 / navTabs.length}%;{shouldOffsetY && navDragScrollY > 0
+								? ` transform: translateY(${navDragScrollY}px);`
+								: ''}"
+							inert={!isActive}
+						>
+							<div
+								class="bottom-nav-slide-pad w-full max-w-6xl mx-auto px-4 sm:px-6 flex-1 flex flex-col"
+							>
+								{#if tab === "home"}
+									{#if !activeSemester}
+										{@render emptySemesterState()}
+									{:else if view.courses.length === 0}
+										{@render emptyCoursesState()}
+									{:else}
+										<div class="space-y-5">
+											{@render todayClassesBlock()}
+											{@render attendanceOverviewBlock()}
+										</div>
+									{/if}
+								{:else if tab === "timetable"}
+									{#if !activeSemester}
+										{@render emptySemesterState()}
+									{:else if view.courses.length === 0}
+										{@render emptyCoursesState()}
+									{:else}
+										{@render timetableBlock()}
+									{/if}
+								{:else if tab === "stats"}
+									<div class="space-y-4">
+										<div class="px-0.5">
+											<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
+												{activeSemester?.name ?? "Shared Stats"}
+											</h2>
+											{#if activeSemester}
+												<p class="text-xs text-ink-muted font-mono-num">
+													{formatDateDDMMYYYY(activeSemester.startDate)} → {formatDateDDMMYYYY(activeSemester.endDate)}
+												</p>
+											{/if}
+										</div>
+										<SharedStatsPanel
+											isLoading={inlineStatsLoading}
+											loadError={inlineStatsError}
+											stats={inlineStats}
+											onRetry={() => {
+												if (activeSemester?.isShared) {
+													void loadInlineStats(activeSemester.id);
+												}
+											}}
+											onBackToDashboard={() => selectNavTab("home")}
+										/>
+									</div>
+								{:else if tab === "settings"}
+									<div class="flex-1 flex flex-col gap-6">
+										<PreferencesModal
+											embedded
+											courses={view.courses}
+											{locationPresets}
+											customZones={locationZones}
+											{courseZoneMap}
+											{locationsLoading}
+											{locationsError}
+											historyModalOpen={showUndoHistoryModal}
+											onEnsureLocations={activeNavTab === "settings"
+												? () => void ensureLocationsLoaded()
+												: undefined}
+											onCreateLocationZone={handleCreateLocationZone}
+											onUpdateLocationZone={handleUpdateLocationZone}
+											onDeleteLocationZone={handleDeleteLocationZone}
+											onToggleCourseZone={handleToggleCourseZone}
+											onUndoActivity={handleUndoActivity}
+											onRedoActivity={handleRedoActivity}
+											onOpenHistory={() => (showUndoHistoryModal = true)}
+											onPersist={(patch) => {
+												clientPreferences.update(patch, () => updatePreferencesApi(patch));
+												if (
+													"autoAttendanceEnabled" in patch ||
+													"autoMarkAbsentOnMiss" in patch ||
+													"excludeWeekends" in patch
+												) {
+													scheduleNativeAutoAttendanceSync();
+												}
+											}}
+											onDeleteAccount={handleDeleteAccount}
+										/>
+										{@render appFooter()}
+									</div>
+								{:else if tab === "semesters"}
+									<SemesterModal
+										embedded
+										{semesters}
+										{activeSemester}
+										{todayIso}
+										initialShowCreate={false}
+										initialAddMode={semesterModalInitialMode}
+										openAddRequest={openSemestersAddRequest}
+										onCreate={handleCreateSemester}
+										onJoin={handleJoinSemester}
+										onUpdate={handleUpdateSemester}
+										onActivate={handleActivateSemester}
+										onDelete={handleDeleteSemester}
+										onDuplicate={handleDuplicateSemester}
+										onShareStateChange={handleShareStateChange}
+										onToggleCourseHidden={handleToggleCourseHidden}
+									/>
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{:else if !activeSemester}
+			{@render emptySemesterState()}
+		{:else if view.courses.length === 0}
+			{@render emptyCoursesState()}
+		{:else}
+			{@render todayClassesBlock()}
+			{@render attendanceOverviewBlock()}
+			{@render timetableBlock()}
+		{/if}
+	</main>
+
+	{#if !showBottomNav}
+		<div class="w-full max-w-6xl mx-auto px-4 sm:px-6 mt-auto">
+			{@render appFooter()}
+		</div>
+	{/if}
 </div>
 
 {#if showUndoTodayConfirm}
@@ -1851,11 +2225,19 @@
 	/>
 {/if}
 
+{#if showBottomNav && dashboardReady}
+	<BottomNavBar
+		activeTab={activeNavTab}
+		showStats={showStatsTab}
+		onSelect={selectNavTab}
+	/>
+{/if}
+
 <!-- Always-visible bottom-right DB Sync Status Popup -->
-<SaveStatusPopup />
+<SaveStatusPopup liftForBottomNav={showBottomNav && dashboardReady} />
 
 <!-- Bottom-center Undo/Redo activity confirmation -->
-<ActivityToast />
+<ActivityToast liftForBottomNav={showBottomNav && dashboardReady} />
 
 <!-- First-time touch swipe/tap instruction guide -->
 <SwipeActionGuide />
@@ -1939,7 +2321,7 @@
 	/>
 {/if}
 
-{#if showPreferencesModal}
+{#if !showBottomNav && showPreferencesModal}
 	<PreferencesModal
 		courses={view.courses}
 		{locationPresets}
@@ -1971,7 +2353,7 @@
 	/>
 {/if}
 
-{#if showSemesterModal}
+{#if !showBottomNav && showSemesterModal}
 	<SemesterModal
 		{semesters}
 		{activeSemester}
@@ -1993,3 +2375,30 @@
 		onToggleCourseHidden={handleToggleCourseHidden}
 	/>
 {/if}
+
+<style>
+	.tab-pager-slide.is-hidden {
+		height: 0;
+		align-self: flex-start;
+		overflow: hidden;
+		visibility: hidden;
+		pointer-events: none;
+	}
+
+	.tab-pager-slide.is-neighbor {
+		max-height: 100dvh;
+		align-self: flex-start;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	.bottom-nav-slide-pad {
+		padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tab-pager-track {
+			transition: none !important;
+		}
+	}
+</style>

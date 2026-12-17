@@ -32,6 +32,23 @@ export function isReclickingOpenCompCell(
 }
 
 /**
+ * Returns true when any timetable-owned popup/overlay is currently open,
+ * computed strictly from reactive popup keys (without DOM queries).
+ */
+export function hasOpenTimetablePopup(
+	popups: Pick<TimetablePopupKeys, 'singleSlotKey' | 'emptyCellKey' | 'multiCellKey' | 'dayDate'>,
+	insideMultiChooser = false
+): boolean {
+	if (popups.singleSlotKey || popups.emptyCellKey || popups.dayDate) {
+		return true;
+	}
+	if (!insideMultiChooser && popups.multiCellKey) {
+		return true;
+	}
+	return false;
+}
+
+/**
  * Determines whether a pointerdown on a timetable control should suppress the
  * trailing click so outside dismissal does not immediately open another menu.
  */
@@ -44,10 +61,7 @@ export function shouldSuppressPopupClickOnPointerDown(params: {
 	if (!insideMultiChooser && isReclickingOpenCompCell(targetCellKey, popups)) {
 		return false;
 	}
-	if (popups.singleSlotKey || popups.emptyCellKey || popups.dayDate) {
-		return true;
-	}
-	if (!insideMultiChooser && popups.multiCellKey) {
+	if (hasOpenTimetablePopup(popups, insideMultiChooser)) {
 		return true;
 	}
 	return Boolean(popups.hasDomActionMenu);

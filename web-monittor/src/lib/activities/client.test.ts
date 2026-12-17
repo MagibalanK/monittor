@@ -781,4 +781,52 @@ describe('client Activities adapter', () => {
 		await adapter.ensureSemesterVisible(SEM_2);
 		expect(fetchSemesterData).toHaveBeenCalledTimes(2);
 	});
+
+	it('preserves shared-semester metadata patched during an in-flight fetch without caching empty data', async () => {
+		let resolveFetch!: (data: SemesterData) => void;
+		const fetchSemesterData = vi.fn(
+			() => new Promise<SemesterData>((resolve) => (resolveFetch = resolve))
+		);
+		const onCommit = vi.fn();
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			fetchSemesterData,
+			onCommit
+		});
+		adapter.clearHistory();
+
+		const pending = adapter.ensureSemesterVisible(SEM_2);
+		const commitsAfterSwitch = onCommit.mock.calls.length;
+
+		const patch = {
+			isShared: true,
+			isOwner: false,
+			isAdmin: false,
+			shareCode: 'ABC123',
+			memberCount: 4
+		};
+		adapter.patchSemesterMeta(SEM_2, patch);
+		expect(onCommit).toHaveBeenCalledTimes(commitsAfterSwitch + 1);
+
+		// Identical metadata is a no-op.
+		adapter.patchSemesterMeta(SEM_2, patch);
+		expect(onCommit).toHaveBeenCalledTimes(commitsAfterSwitch + 1);
+
+		resolveFetch({ courses: [course(COURSE_2, SEM_2)], records: [appliedRecord] });
+		await pending;
+
+		expect(adapter.load().activeSemesterId).toBe(SEM_2);
+		expect(adapter.load().courses).toEqual([course(COURSE_2, SEM_2)]);
+		expect(adapter.load().records).toEqual([appliedRecord]);
+		expect(adapter.load().semesters.find((s) => s.id === SEM_2)).toMatchObject(patch);
+
+		// Switching away and back reuses the cached fetched data without refetching.
+		await adapter.ensureSemesterVisible(SEM_1);
+		await adapter.ensureSemesterVisible(SEM_2);
+		expect(fetchSemesterData).toHaveBeenCalledTimes(1);
+		expect(adapter.load().courses).toEqual([course(COURSE_2, SEM_2)]);
+		expect(adapter.load().records).toEqual([appliedRecord]);
+		expect(adapter.load().semesters.find((s) => s.id === SEM_2)).toMatchObject(patch);
+	});
 });

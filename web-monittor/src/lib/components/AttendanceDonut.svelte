@@ -11,12 +11,14 @@
 	import { isDesktopHover } from "$lib/stores/inputMode";
 	import { resolvedTheme, userPreferences } from "$lib/stores/preferences";
 	import { getThemedCourseColor } from "$lib/utils/constants";
+	import CourseDayPills from "./CourseDayPills.svelte";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	let {
 		courses,
 		globalStats,
 		sharedStatsHref = null,
+		onOpenSharedStats,
 		onSelectCourse,
 	}: {
 		courses: CourseDTO[];
@@ -26,6 +28,7 @@
 			percentage: number;
 		};
 		sharedStatsHref?: string | null;
+		onOpenSharedStats?: () => void;
 		onSelectCourse: (course: CourseDTO) => void;
 	} = $props();
 
@@ -635,7 +638,7 @@
 {/snippet}
 
 {#snippet courseBunksSummary(course: CourseDTO)}
-	<div>
+	<div class="shrink-0 flex items-center leading-tight">
 		{#if course.stats.totalConducted === 0}
 			<span class="text-[13px] font-semibold text-ink-subtle">
 				No classes yet ✌😔
@@ -690,13 +693,24 @@
 		{#if courses.length > 0 || sharedStatsHref}
 			<div class="flex items-center gap-2 ml-auto">
 				{#if sharedStatsHref}
-					<a
-						href={sharedStatsHref}
-						class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
-					>
-						<BarChart3 class="w-3.5 h-3.5" />
-						<span>Shared Stats</span>
-					</a>
+					{#if onOpenSharedStats}
+						<button
+							type="button"
+							onclick={onOpenSharedStats}
+							class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
+						>
+							<BarChart3 class="w-3.5 h-3.5" />
+							<span>Shared Stats</span>
+						</button>
+					{:else}
+						<a
+							href={sharedStatsHref}
+							class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
+						>
+							<BarChart3 class="w-3.5 h-3.5" />
+							<span>Shared Stats</span>
+						</a>
+					{/if}
 				{/if}
 				{#if courses.length > 0}
 					<button
@@ -929,7 +943,10 @@
 							class="flex items-center justify-between gap-2 pt-0.5 w-full shrink-0"
 							style="opacity: {morphDetailOpacity};"
 						>
-							{@render courseBunksSummary(course)}
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+								{@render courseBunksSummary(course)}
+								<CourseDayPills schedules={course.schedules} />
+							</div>
 							<ChevronRight
 								class="w-4 h-4 text-ink-muted shrink-0"
 							/>
@@ -1459,11 +1476,14 @@
 							></div>
 						</div>
 
-						<!-- Below Bar: Bunks Left / Classes to Recover (Left) | More Info (Right) -->
+						<!-- Below Bar: Bunks Left / Classes to Recover + Day Pills (Left) | More Info (Right) -->
 						<div
 							class="flex items-center justify-between gap-2 pt-0.5"
 						>
-							{@render courseBunksSummary(course)}
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+								{@render courseBunksSummary(course)}
+								<CourseDayPills schedules={course.schedules} />
+							</div>
 
 							<ChevronRight
 								class="w-4 h-4 text-ink-muted shrink-0"

@@ -24,6 +24,7 @@
 
 	onMount(() => {
 		if (isNativeAndroid()) {
+			document.documentElement.classList.add('native-android');
 			let cancelled = false;
 			let raf1 = 0;
 			let raf2 = 0;

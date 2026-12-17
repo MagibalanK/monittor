@@ -6,6 +6,8 @@
 		Check,
 		ChevronLeft,
 		ChevronRight,
+		Eye,
+		EyeOff,
 		History,
 		MoreVertical,
 		Plus,
@@ -54,6 +56,7 @@
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import {
 		createPopupClickGuard,
+		hasOpenTimetablePopup,
 		isReclickingOpenCompCell,
 		shouldSuppressPopupClickOnPointerDown,
 		type TimetablePopupKeys,
@@ -75,6 +78,9 @@
 		compact = true,
 		showDateSelector = false,
 		cutoffDate = null,
+		showWeekendsToggle = false,
+		showWeekends = false,
+		onToggleWeekends,
 		onToggleDateSelector,
 		onSelectCutoffDate,
 		onOpenAddHolidays,
@@ -102,6 +108,9 @@
 		compact?: boolean;
 		showDateSelector?: boolean;
 		cutoffDate?: string | null;
+		showWeekendsToggle?: boolean;
+		showWeekends?: boolean;
+		onToggleWeekends?: () => void;
 		onToggleDateSelector?: () => void;
 		onSelectCutoffDate?: (date: string | null) => void;
 		onOpenAddHolidays?: () => void;
@@ -355,30 +364,38 @@
 		return `${presentCount} / ${active.length}`;
 	}
 
-	function getPopupKeys(): TimetablePopupKeys {
+	function hasOpenDomActionMenu(): boolean {
+		return (
+			typeof document !== "undefined" &&
+			Boolean(
+				document.querySelector(
+					"[data-slot-action-menu], [data-day-action-menu]",
+				),
+			)
+		);
+	}
+
+	function getReactivePopupKeys() {
 		return {
 			singleSlotKey: singleSlotPopup?.key ?? null,
 			emptyCellKey: emptyCellPopup?.key ?? null,
 			multiCellKey: multiCellState?.key ?? null,
 			dayDate: dayPopup?.date ?? null,
-			hasDomActionMenu:
-				typeof document !== "undefined" &&
-				Boolean(
-					document.querySelector(
-						"[data-slot-action-menu], [data-day-action-menu]",
-					),
-				),
 		};
 	}
 
-	function hasAnyOpenActionMenu(insideMultiChooser = false): boolean {
-		const popups = getPopupKeys();
-		if (popups.singleSlotKey || popups.emptyCellKey || popups.dayDate) {
-			return true;
-		}
-		if (!insideMultiChooser && popups.multiCellKey) return true;
-		return Boolean(popups.hasDomActionMenu);
+	function getPopupKeys(): TimetablePopupKeys {
+		return {
+			...getReactivePopupKeys(),
+			hasDomActionMenu: hasOpenDomActionMenu(),
+		};
 	}
+
+	const timetableSwipeEnabled = $derived(
+		!compTarget &&
+			!kebabMenuOpen &&
+			!hasOpenTimetablePopup(getReactivePopupKeys()),
+	);
 
 	function handleCellPointerDown(
 		insideMultiChooser = false,
@@ -727,8 +744,38 @@
 			</p>
 		</div>
 
-		<div class="flex items-stretch justify-end gap-2">
-			<div class="flex items-stretch gap-2">
+		<div class="flex flex-wrap items-stretch justify-between gap-2">
+			{#if courses.length > 0 && showWeekendsToggle}
+				<button
+					type="button"
+					aria-pressed={showWeekends}
+					onclick={() => {
+						singleSlotPopup = null;
+						emptyCellPopup = null;
+						multiCellState = null;
+						dayPopup = null;
+						onToggleWeekends?.();
+					}}
+					class="paper-btn shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-[12.5px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer {showWeekends
+						? 'bg-od-soft text-ink dark-neutral-active'
+						: 'bg-surface hover:bg-surface-subtle-hover text-ink-secondary'}"
+					title={showWeekends
+						? "Hide weekends in timetable"
+						: "Show weekends in timetable"}
+					aria-label={showWeekends
+						? "Hide weekends in timetable"
+						: "Show weekends in timetable"}
+				>
+					{#if showWeekends}
+						<Eye class="w-3.5 h-3.5 shrink-0" />
+					{:else}
+						<EyeOff class="w-3.5 h-3.5 shrink-0" />
+					{/if}
+					<span>Weekends</span>
+				</button>
+			{/if}
+
+			<div class="flex items-stretch gap-2 ml-auto">
 				{#if canTimetableUndo}
 					<button
 						type="button"
@@ -1089,8 +1136,10 @@
 
 					<!-- Swipable inner cells area (excludes row Course headers and column day headers) -->
 					<div
+						data-no-tab-swipe
 						use:timetableSwipe={{
-							enabled: !compTarget && !kebabMenuOpen && !hasAnyOpenActionMenu(),
+							enabled: timetableSwipeEnabled,
+							canStart: () => !hasOpenDomActionMenu(),
 							scrollEl: () => gridScrollEl,
 							slideEl: () => innerCellsEl,
 							onDragStart: clearSlideIn,

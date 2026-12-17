@@ -5,7 +5,6 @@
 		AlertCircle,
 		ChevronDown,
 		ChevronUp,
-		Clock,
 		Pencil,
 		RotateCcw,
 		Sparkles,
@@ -20,7 +19,6 @@
 		TimelinePoint,
 	} from "$lib/utils/calculations";
 	import { projectForecast } from "$lib/forecast";
-	import { DAY_LABELS, formatTimeShort } from "$lib/utils/dates";
 	import {
 		applyGuardedNumericInput,
 		commitNumericDraft,
@@ -31,6 +29,7 @@
 	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
+	import CourseDayPills from "./CourseDayPills.svelte";
 	import CourseIcon from "./CourseIcon.svelte";
 
 	const FORECAST_MAX_CLASSES = 500;
@@ -134,18 +133,6 @@
 		);
 		simAttendedText = String(simAttended);
 	}
-
-	const repeatingScheduleSummary = $derived(
-		course.schedules
-			.filter((s) => s.scheduleType === "REPEATING" && s.day)
-			.map((s) => {
-				const dayStr = s.day ? DAY_LABELS[s.day] : "";
-				const timeStr = s.startTime
-					? ` ${formatTimeShort(s.startTime)}`
-					: "";
-				return `${dayStr}${timeStr}`;
-			}),
-	);
 
 	// SVG Line Chart geometry
 	const W = 540;
@@ -285,16 +272,8 @@
 							{course.description}
 						</p>
 					{/if}
-					<div
-						class="flex flex-wrap items-center gap-2 mt-1 text-[13px] text-ink-muted"
-					>
-						{#if repeatingScheduleSummary.length > 0}
-							<span class="inline-flex items-center gap-1">
-								{repeatingScheduleSummary.join(" • ")}
-							</span>
-						{:else}
-							<span>No repeating slots configured</span>
-						{/if}
+					<div class="flex flex-wrap items-center gap-2 mt-1.5">
+						<CourseDayPills schedules={course.schedules} showEmpty />
 					</div>
 				</div>
 			</div>

@@ -26,6 +26,7 @@ import type {
 	ClassNoteDTO,
 	DayNoteDTO,
 	RawCourseDTO,
+	SemesterDTO,
 	SharedCancellationDTO
 } from '$lib/types';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
@@ -69,6 +70,8 @@ export interface ClientActivitiesAdapter {
 	load(): ActivitiesState;
 	hydrate(nextState: ActivitiesState): void;
 	commit(nextState: ActivitiesState): void;
+	/** Updates Semester metadata without invalidating an in-flight fetch or caching placeholder data. */
+	patchSemesterMeta(semesterId: string, patch: Partial<SemesterDTO>): void;
 	ensureSemesterVisible(semesterId: string): Promise<void>;
 	/** Seeds an empty cache entry for a Semester that has just been created. */
 	seedSemester(semesterId: string): void;
@@ -285,6 +288,21 @@ export function createClientActivitiesAdapter({
 		applyState(resolved, { cache: !semesterChanged });
 	}
 
+	function patchSemesterMeta(semesterId: string, patch: Partial<SemesterDTO>) {
+		const entries = Object.entries(patch) as [keyof SemesterDTO, SemesterDTO[keyof SemesterDTO]][];
+		let changed = false;
+		const nextSemesters = state.semesters.map((s) => {
+			if (s.id !== semesterId) return s;
+			if (!entries.some(([key, value]) => s[key] !== value)) return s;
+			changed = true;
+			return { ...s, ...patch };
+		});
+		if (!changed) return;
+		// Sharing metadata arrives independently of semester data fetches, so keep
+		// `generation` and the semester cache untouched while a fetch may be in flight.
+		applyState({ ...state, semesters: nextSemesters }, { cache: false });
+	}
+
 	function load() {
 		return copyState(state);
 	}
@@ -435,6 +453,7 @@ export function createClientActivitiesAdapter({
 			applyState(nextState);
 		},
 		commit,
+		patchSemesterMeta,
 		ensureSemesterVisible,
 		seedSemester,
 		invalidateSemester,

@@ -132,6 +132,19 @@
 		overflow: hidden !important;
 		overscroll-behavior: none !important;
 	}
+
+	html.native-android,
+	html.native-android * {
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+	}
+
+	html.native-android::-webkit-scrollbar,
+	html.native-android *::-webkit-scrollbar {
+		display: none;
+		width: 0;
+		height: 0;
+	}
 }
 
 @layer components {

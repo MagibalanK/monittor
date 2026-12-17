@@ -1,6 +1,26 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+def rawStoreFile = System.getenv('MONITTOR_KEYSTORE_PATH') ?: keystoreProperties.getProperty('storeFile')
+def expandedStoreFile = rawStoreFile?.startsWith('~/')
+    ? new File(System.getProperty('user.home'), rawStoreFile.substring(2))
+    : (rawStoreFile ? rootProject.file(rawStoreFile) : null)
+def releaseStorePassword = System.getenv('MONITTOR_KEYSTORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword')
+def releaseKeyAlias = System.getenv('MONITTOR_KEY_ALIAS') ?: keystoreProperties.getProperty('keyAlias')
+def releaseKeyPassword = System.getenv('MONITTOR_KEY_PASSWORD') ?: keystoreProperties.getProperty('keyPassword')
+
+def hasReleaseSigningConfig = expandedStoreFile != null &&
+    expandedStoreFile.exists() &&
+    releaseStorePassword &&
+    releaseKeyAlias &&
+    releaseKeyPassword
+
 android {
     namespace = "com.monittor.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -20,8 +40,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (hasReleaseSigningConfig) {
+        signingConfigs {
+            release {
+                storeFile expandedStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseSigningConfig) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

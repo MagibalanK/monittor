@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { activityToast } from '$lib/stores/activityToast';
 
+	let { liftForBottomNav = false }: { liftForBottomNav?: boolean } = $props();
+
 	const HIDE_DELAY_MS = 2500;
 
 	let visible = $state(false);
@@ -36,6 +38,7 @@
 	class="activity-toast fixed left-1/2 -translate-x-1/2 z-[56] w-max max-w-[calc(100vw-2rem)] transition-opacity duration-200 {visible
 		? 'opacity-100'
 		: 'opacity-0'} pointer-events-none"
+	class:lifted={liftForBottomNav}
 	aria-live="polite"
 	role="status"
 >
@@ -57,5 +60,9 @@
 		.activity-toast {
 			bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 		}
+	}
+
+	.activity-toast.lifted {
+		bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 	}
 </style>

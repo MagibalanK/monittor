@@ -297,6 +297,62 @@ describe('computeDashboardView', () => {
 		expect(view.timetableSlots['c-1:2026-11-28'][0].status).toBe('CANCELLED');
 		expect(view.globalStats).toEqual({ totalPresent: 0, totalConducted: 0, percentage: 0 });
 	});
+
+	it('temporarily reveals SAT and SUN columns via showTimetableWeekends without altering timeline or todayClasses', () => {
+		const satRepeatingCourse = {
+			...rawCourses[0],
+			schedules: [
+				rawCourses[0].schedules[0],
+				{
+					id: 's-sat-repeat',
+					courseId: 'c-1',
+					scheduleType: 'REPEATING' as const,
+					day: 'SAT' as const,
+					specificDate: null,
+					startTime: '11:00',
+					endTime: '12:00'
+				}
+			]
+		};
+
+		const view = computeDashboardView({
+			activeSemester: semester,
+			rawCourses: [satRepeatingCourse],
+			records: [
+				{
+					courseId: 'c-1',
+					scheduleId: 's-mon',
+					date: '2026-11-23',
+					status: 'ATTENDED',
+					updatedAt: '2026-11-23T09:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-sat-repeat',
+					date: '2026-11-28',
+					status: 'ABSENT',
+					updatedAt: '2026-11-28T11:00:00Z'
+				}
+			],
+			todayIso: '2026-11-28',
+			weekAnchorIso: '2026-11-25',
+			excludeWeekends: true,
+			showTimetableWeekends: true
+		});
+
+		expect(view.weekColumns.map((c) => c.day)).toEqual([
+			'MON',
+			'TUE',
+			'WED',
+			'THU',
+			'FRI',
+			'SAT',
+			'SUN'
+		]);
+		expect(view.timetableSlots['c-1:2026-11-28'][0].status).toBe('ABSENT');
+		expect(view.todayClasses).toEqual([]);
+		expect(view.courses[0].timeline.map((p) => p.date)).toEqual(['2026-11-23']);
+	});
 });
 
 describe('resolveDefaultWeekAnchorIso', () => {

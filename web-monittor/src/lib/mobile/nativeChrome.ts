@@ -39,6 +39,11 @@ export function initNativeBackButton(): () => void {
 			window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 			return;
 		}
+		const backEvent = new CustomEvent('monittor:back', { cancelable: true });
+		window.dispatchEvent(backEvent);
+		if (backEvent.defaultPrevented) {
+			return;
+		}
 		if (canGoBack && window.location.pathname !== '/') {
 			window.history.back();
 		} else {

@@ -181,6 +181,8 @@ export function computeDashboardView(params: {
 	todayIso: string;
 	weekAnchorIso: string;
 	excludeWeekends: boolean;
+	/** Temporarily reveals Saturday and Sunday columns in the timetable without changing chart/today weekend rules. */
+	showTimetableWeekends?: boolean;
 	/** Optional inclusive ISO date cap (`YYYY-MM-DD`) applied only to course/global stats and timelines. */
 	cutoffDate?: string | null;
 }): ComputedDashboardView {
@@ -194,8 +196,10 @@ export function computeDashboardView(params: {
 		todayIso,
 		weekAnchorIso,
 		excludeWeekends,
+		showTimetableWeekends = false,
 		cutoffDate = null
 	} = params;
+	const includeTimetableWeekends = !excludeWeekends || showTimetableWeekends;
 	const shownRawCourses = visibleCourses(rawCourses);
 	const weekMondayIso = getWeekStartMonday(weekAnchorIso);
 	const allDays = getWeekDays(weekMondayIso);
@@ -209,7 +213,9 @@ export function computeDashboardView(params: {
 		const weekColumns: WeekColumnDTO[] = allDays
 			.filter(
 				({ day, date }) =>
-					!excludeWeekends || (day !== 'SAT' && day !== 'SUN') || Boolean(dayNotesByDate[date])
+					includeTimetableWeekends ||
+					(day !== 'SAT' && day !== 'SUN') ||
+					Boolean(dayNotesByDate[date])
 			)
 			.map(({ day, date }) => ({
 				day,
@@ -355,7 +361,7 @@ export function computeDashboardView(params: {
 
 	const weekColumns: WeekColumnDTO[] = allDays
 		.filter(({ day, date }) => {
-			if (!excludeWeekends) return true;
+			if (includeTimetableWeekends) return true;
 			if (day !== 'SAT' && day !== 'SUN') return true;
 			return weekendHasSlots.has(date);
 		})

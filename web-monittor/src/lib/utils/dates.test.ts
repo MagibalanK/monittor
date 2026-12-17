@@ -12,7 +12,8 @@ import {
 	getWeekDays,
 	getWeekStartMonday,
 	isWeekendIso,
-	parseDateDDMMYYYY
+	parseDateDDMMYYYY,
+	summarizeCourseScheduleDays
 } from './dates';
 
 describe('date utilities', () => {
@@ -79,5 +80,23 @@ describe('date utilities', () => {
 		expect(dec2026[0]).toEqual({ iso: '2026-11-30', day: 30, inCurrentMonth: false });
 		expect(dec2026[1]).toEqual({ iso: '2026-12-01', day: 1, inCurrentMonth: true });
 		expect(dec2026[31]).toEqual({ iso: '2026-12-31', day: 31, inCurrentMonth: true });
+	});
+
+	it('summarizes repeating schedule days in Mon-Sun order with slot counts', () => {
+		expect(summarizeCourseScheduleDays([])).toEqual([]);
+		expect(
+			summarizeCourseScheduleDays([
+				{ scheduleType: 'REPEATING', day: 'FRI' },
+				{ scheduleType: 'REPEATING', day: 'MON' },
+				{ scheduleType: 'AD_HOC', day: 'WED' },
+				{ scheduleType: 'REPEATING', day: null },
+				{ scheduleType: 'REPEATING', day: 'MON' },
+				{ scheduleType: 'REPEATING', day: 'TUE' }
+			])
+		).toEqual([
+			{ day: 'MON', label: 'Mon', count: 2 },
+			{ day: 'TUE', label: 'Tue', count: 1 },
+			{ day: 'FRI', label: 'Fri', count: 1 }
+		]);
 	});
 });

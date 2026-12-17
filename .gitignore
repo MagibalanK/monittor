@@ -19,8 +19,11 @@ node_modules
 /app-monittor/android/app/build
 /app-monittor/android/capacitor-cordova-android-plugins/build
 /app-monittor/android/local.properties
+/app-monittor/android/keystore.properties
+keystore.properties
 *.jks
 *.keystore
+*.pepk
 *.aab
 *.apk
 

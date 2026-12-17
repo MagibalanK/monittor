@@ -304,3 +304,27 @@ export function getTodayIso(timeZone = 'Asia/Kolkata'): string {
 		}).format(new Date());
 	}
 }
+
+export interface CourseDaySummary {
+	day: DayOfWeek;
+	label: string;
+	count: number;
+}
+
+/**
+ * Counts REPEATING schedule slots per weekday in Mon–Sun order (ignoring AD_HOC / dayless slots).
+ */
+export function summarizeCourseScheduleDays(
+	schedules: readonly { scheduleType: string; day: DayOfWeek | null }[]
+): CourseDaySummary[] {
+	const counts = new Map<DayOfWeek, number>();
+	for (const s of schedules) {
+		if (s.scheduleType !== 'REPEATING' || !s.day) continue;
+		counts.set(s.day, (counts.get(s.day) ?? 0) + 1);
+	}
+	return DAYS_ORDER.filter((day) => counts.has(day)).map((day) => ({
+		day,
+		label: DAY_LABELS[day],
+		count: counts.get(day)!
+	}));
+}

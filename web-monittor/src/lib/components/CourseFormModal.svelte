@@ -76,7 +76,7 @@
 	]);
 	let errorMessage = $state<string | null>(null);
 	let confirmDelete = $state(false);
-	let slotsListEl = $state<HTMLDivElement | null>(null);
+	let bodyEl = $state<HTMLDivElement | null>(null);
 
 	const thresholdGuardOptions = $derived<NumericGuardOptions>({
 		min: 1,
@@ -130,8 +130,8 @@
 				: { day: "MON", startTime: "08:30", endTime: "09:20" },
 		];
 		await tick();
-		slotsListEl?.scrollTo({
-			top: slotsListEl.scrollHeight,
+		bodyEl?.scrollTo({
+			top: bodyEl.scrollHeight,
 			behavior: "smooth",
 		});
 	}
@@ -151,8 +151,8 @@
 		];
 		if (index === schedules.length - 2) {
 			await tick();
-			slotsListEl?.scrollTo({
-				top: slotsListEl.scrollHeight,
+			bodyEl?.scrollTo({
+				top: bodyEl.scrollHeight,
 				behavior: "smooth",
 			});
 		}
@@ -267,7 +267,10 @@
 			</button>
 		</div>
 
-		<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4">
+		<div
+			bind:this={bodyEl}
+			class="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1.5 px-1.5 pt-0.5 pb-1 space-y-4"
+		>
 		{#if errorMessage}
 			<div
 				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
@@ -467,10 +470,7 @@
 						No weekly repeating slots
 					</p>
 				{:else}
-					<div
-						bind:this={slotsListEl}
-						class="course-slots-list space-y-2 max-h-48 overflow-y-auto pr-1"
-					>
+					<div class="space-y-2">
 						{#each schedules as slot, idx (slot)}
 							<div
 								class="flex flex-wrap min-[460px]:flex-nowrap items-center gap-2 p-2 rounded-xl border border-edge-subtle bg-surface-muted"

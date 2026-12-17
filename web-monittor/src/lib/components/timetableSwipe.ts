@@ -9,6 +9,7 @@ const SNAP_BACK_MS = 180;
 
 export interface TimetableSwipeParams {
 	enabled: boolean;
+	canStart?: () => boolean;
 	scrollEl?: () => HTMLElement | null;
 	slideEl?: () => HTMLElement | null;
 	onNavigateWeek: (offset: -1 | 1) => void;
@@ -228,6 +229,7 @@ export function timetableSwipe(node: HTMLElement, initialParams: TimetableSwipeP
 
 	function handleTouchStart(e: TouchEvent) {
 		if (!params.enabled || animatingOut || e.touches.length !== 1) return;
+		if (params.canStart && !params.canStart()) return;
 		params.onDragStart?.();
 		const touch = e.touches[0];
 		tracking = true;

@@ -26,6 +26,10 @@ class MainActivity : BridgeActivity() {
         registerPlugin(GoogleAuthPlugin::class.java)
         super.onCreate(savedInstanceState)
 
+        bridge?.webView?.apply {
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+        }
         applyCurrentTheme()
         mainHandler.postDelayed(splashTimeoutRunnable, SPLASH_FALLBACK_TIMEOUT_MS)
 

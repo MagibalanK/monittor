@@ -1,10 +1,58 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	canStartHorizontalSwipeAtEdge,
 	clampTimetableDragOffset,
 	computeDragOpacity,
-	resolveWeekSwipeOffset
+	resolveWeekSwipeOffset,
+	timetableSwipe
 } from './timetableSwipe';
+
+function createFakeSwipeNode(width = 360) {
+	const listeners = new Map<string, Set<(e: unknown) => void>>();
+	return {
+		clientWidth: width,
+		scrollWidth: width,
+		scrollLeft: 0,
+		style: {
+			transition: '',
+			transform: '',
+			opacity: ''
+		},
+		addEventListener(type: string, fn: (e: unknown) => void) {
+			const set = listeners.get(type) ?? new Set();
+			set.add(fn);
+			listeners.set(type, set);
+		},
+		removeEventListener(type: string, fn: (e: unknown) => void) {
+			listeners.get(type)?.delete(fn);
+		},
+		dispatch(type: string, event: Record<string, unknown>) {
+			for (const fn of [...(listeners.get(type) ?? [])]) {
+				fn(event);
+			}
+		}
+	};
+}
+
+function performSwipeLeft(node: ReturnType<typeof createFakeSwipeNode>) {
+	node.dispatch('touchstart', { touches: [{ clientX: 280, clientY: 120 }] });
+	node.dispatch('touchmove', {
+		touches: [{ clientX: 240, clientY: 121 }],
+		cancelable: true,
+		preventDefault: vi.fn()
+	});
+	node.dispatch('touchmove', {
+		touches: [{ clientX: 120, clientY: 122 }],
+		cancelable: true,
+		preventDefault: vi.fn()
+	});
+	node.dispatch('touchend', { touches: [] });
+}
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 describe('timetableSwipe helpers', () => {
 	it('allows swiping whenever there is no horizontal scroll overflow', () => {
@@ -98,5 +146,58 @@ describe('timetableSwipe helpers', () => {
 		expect(clampTimetableDragOffset(-500, 360)).toBeGreaterThanOrEqual(-96);
 		expect(computeDragOpacity(0, 360)).toBe(1);
 		expect(computeDragOpacity(300, 360)).toBe(0.55);
+	});
+});
+
+describe('timetableSwipe action', () => {
+	it('re-enables week swipe after enabled toggles false then true', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+		const node = createFakeSwipeNode();
+		const onNavigateWeek = vi.fn();
+
+		const action = timetableSwipe(node as unknown as HTMLElement, {
+			enabled: true,
+			onNavigateWeek
+		});
+
+		action.update({ enabled: false, onNavigateWeek });
+		performSwipeLeft(node);
+		vi.advanceTimersByTime(150);
+		expect(onNavigateWeek).not.toHaveBeenCalled();
+
+		action.update({ enabled: true, onNavigateWeek });
+		performSwipeLeft(node);
+		vi.advanceTimersByTime(150);
+		expect(onNavigateWeek).toHaveBeenCalledTimes(1);
+		expect(onNavigateWeek).toHaveBeenCalledWith(1);
+
+		action.destroy();
+	});
+
+	it('respects canStart on touchstart without blocking subsequent touches', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+		const node = createFakeSwipeNode();
+		const onNavigateWeek = vi.fn();
+		let allowStart = false;
+
+		const action = timetableSwipe(node as unknown as HTMLElement, {
+			enabled: true,
+			canStart: () => allowStart,
+			onNavigateWeek
+		});
+
+		performSwipeLeft(node);
+		vi.advanceTimersByTime(150);
+		expect(onNavigateWeek).not.toHaveBeenCalled();
+
+		allowStart = true;
+		performSwipeLeft(node);
+		vi.advanceTimersByTime(150);
+		expect(onNavigateWeek).toHaveBeenCalledTimes(1);
+		expect(onNavigateWeek).toHaveBeenCalledWith(1);
+
+		action.destroy();
 	});
 });

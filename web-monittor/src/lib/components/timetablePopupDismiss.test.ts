@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	createPopupClickGuard,
+	hasOpenTimetablePopup,
 	isReclickingOpenCompCell,
 	shouldSuppressPopupClickOnPointerDown
 } from './timetablePopupDismiss';
@@ -190,5 +191,66 @@ describe('shouldSuppressPopupClickOnPointerDown', () => {
 				}
 			})
 		).toBe(false);
+	});
+});
+
+describe('hasOpenTimetablePopup', () => {
+	it('reports true only when reactive timetable popup state is active', () => {
+		expect(
+			hasOpenTimetablePopup({
+				singleSlotKey: null,
+				emptyCellKey: null,
+				multiCellKey: null,
+				dayDate: null
+			})
+		).toBe(false);
+
+		expect(
+			hasOpenTimetablePopup({
+				singleSlotKey: 'c1:2026-12-07',
+				emptyCellKey: null,
+				multiCellKey: null,
+				dayDate: null
+			})
+		).toBe(true);
+
+		expect(
+			hasOpenTimetablePopup({
+				singleSlotKey: null,
+				emptyCellKey: 'c1:2026-12-07',
+				multiCellKey: null,
+				dayDate: null
+			})
+		).toBe(true);
+
+		expect(
+			hasOpenTimetablePopup({
+				singleSlotKey: null,
+				emptyCellKey: null,
+				multiCellKey: 'c1:2026-12-07',
+				dayDate: null
+			})
+		).toBe(true);
+
+		expect(
+			hasOpenTimetablePopup(
+				{
+					singleSlotKey: null,
+					emptyCellKey: null,
+					multiCellKey: 'c1:2026-12-07',
+					dayDate: null
+				},
+				true
+			)
+		).toBe(false);
+
+		expect(
+			hasOpenTimetablePopup({
+				singleSlotKey: null,
+				emptyCellKey: null,
+				multiCellKey: null,
+				dayDate: '2026-12-07'
+			})
+		).toBe(true);
 	});
 });

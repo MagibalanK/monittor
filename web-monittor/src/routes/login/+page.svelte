@@ -26,6 +26,7 @@
 	const nativeAndroid = $derived(isNativeAndroid());
 	let mobileErrorCode = $state<string | null>(null);
 	let signingInProvider = $state<"google" | "dauth" | null>(null);
+	let showGoogleBrowserFallback = $state(false);
 
 	onMount(() => {
 		if (!isNativeAndroid()) return;
@@ -64,12 +65,15 @@
 		};
 	});
 
-	async function handleMobileSignIn(provider: "google" | "dauth") {
+	async function handleMobileSignIn(
+		provider: "google" | "dauth",
+		options?: { forceBrowser?: boolean },
+	) {
 		if (signingInProvider) return;
 		mobileErrorCode = null;
 		signingInProvider = provider;
 		try {
-			if (provider === "google") {
+			if (provider === "google" && !options?.forceBrowser) {
 				const outcome = await signInWithNativeGoogle();
 				if (outcome === "success") {
 					signingInProvider = null;
@@ -77,6 +81,7 @@
 					return;
 				}
 				if (outcome === "cancelled") {
+					showGoogleBrowserFallback = true;
 					signingInProvider = null;
 					return;
 				}
@@ -84,6 +89,9 @@
 			await startMobileOAuth(provider);
 		} catch (err) {
 			signingInProvider = null;
+			if (provider === "google") {
+				showGoogleBrowserFallback = true;
+			}
 			if (err instanceof MobileAuthError && err.code in ERROR_MESSAGES) {
 				mobileErrorCode = err.code;
 			} else {
@@ -209,6 +217,19 @@
 							</span>
 						</span>
 					</button>
+					{#if showGoogleBrowserFallback || errorMessage}
+						<button
+							type="button"
+							disabled={signingInProvider !== null}
+							onclick={() =>
+								void handleMobileSignIn("google", {
+									forceBrowser: true,
+								})}
+							class="w-full text-center text-xs font-bold text-ink-muted hover:text-ink underline underline-offset-2 py-0.5 disabled:opacity-50"
+						>
+							Trouble signing in? Continue with Google in browser
+						</button>
+					{/if}
 					<div class="relative flex items-center py-1">
 						<div class="grow border-t border-edge-subtle"></div>
 						<span

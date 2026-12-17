@@ -1,5 +1,6 @@
 package com.monittor.app
 
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -24,6 +25,17 @@ import kotlinx.coroutines.launch
 
 @CapacitorPlugin(name = "GoogleAuth")
 class GoogleAuthPlugin : Plugin() {
+    companion object {
+        private const val TAG = "GoogleAuthPlugin"
+
+        internal fun classifyCredentialFailure(err: GetCredentialException): String = when (err) {
+            is GetCredentialCancellationException -> "cancelled"
+            is GetCredentialUnsupportedException -> "unsupported"
+            is NoCredentialException -> "no_credential"
+            else -> "fallback"
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @PluginMethod
@@ -71,18 +83,24 @@ class GoogleAuthPlugin : Plugin() {
                 } else {
                     call.reject("Unexpected credential type returned by Google.", "UNEXPECTED_CREDENTIAL")
                 }
-            } catch (_: GetCredentialCancellationException) {
-                call.resolve(JSObject().apply { put("status", "cancelled") })
-            } catch (_: GetCredentialUnsupportedException) {
-                call.resolve(JSObject().apply { put("status", "unsupported") })
-            } catch (_: NoCredentialException) {
-                call.resolve(JSObject().apply { put("status", "no_credential") })
             } catch (err: GoogleIdTokenParsingException) {
-                call.reject(err.message ?: "Invalid Google ID token.", "INVALID_TOKEN")
+                Log.w(TAG, "Invalid Google ID token returned: ${err.message}", err)
+                call.resolve(JSObject().apply { put("status", "fallback") })
             } catch (err: GetCredentialException) {
-                call.reject(err.message ?: "Google sign-in failed.", err.type)
+                val status = classifyCredentialFailure(err)
+                Log.w(
+                    TAG,
+                    "Google CredentialManager outcome=$status type=${err.type} msg=${err.errorMessage}",
+                    err
+                )
+                call.resolve(
+                    JSObject().apply {
+                        put("status", status)
+                    }
+                )
             } catch (err: Exception) {
-                call.reject(err.message ?: "Google sign-in failed.", "UNKNOWN")
+                Log.w(TAG, "Unexpected Google sign-in error: ${err.message}", err)
+                call.resolve(JSObject().apply { put("status", "fallback") })
             }
         }
     }

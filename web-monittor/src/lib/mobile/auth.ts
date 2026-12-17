@@ -13,7 +13,7 @@ import type { AuthUser } from '$lib/types';
 
 type GoogleAuthSignInResult =
 	| { status: 'success'; idToken: string }
-	| { status: 'cancelled' | 'unsupported' | 'no_credential' };
+	| { status: 'cancelled' | 'unsupported' | 'no_credential' | 'fallback' };
 
 interface GoogleAuthPluginInterface {
 	signIn(options: { serverClientId: string; nonce: string }): Promise<GoogleAuthSignInResult>;
@@ -54,18 +54,28 @@ export async function signInWithNativeGoogle(): Promise<'success' | 'cancelled' 
 		throw new MobileAuthError('google_token_failed');
 	}
 
-	const result = await GoogleAuth.signIn({
-		serverClientId: challenge.clientId,
-		nonce: challenge.nonce
-	});
+	let result: GoogleAuthSignInResult;
+	try {
+		result = await GoogleAuth.signIn({
+			serverClientId: challenge.clientId,
+			nonce: challenge.nonce
+		});
+	} catch (err) {
+		console.warn('Native Google Sign-In failed, falling back to browser OAuth:', err);
+		return 'fallback';
+	}
 	if (result.status === 'cancelled') {
 		return 'cancelled';
 	}
-	if (result.status === 'unsupported' || result.status === 'no_credential') {
+	if (
+		result.status === 'unsupported' ||
+		result.status === 'no_credential' ||
+		result.status === 'fallback'
+	) {
 		return 'fallback';
 	}
 	if (result.status !== 'success' || !result.idToken) {
-		throw new MobileAuthError('google_token_failed');
+		return 'fallback';
 	}
 
 	const verifyRes = await fetch(`${base}/auth/mobile/google`, {

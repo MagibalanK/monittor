@@ -1101,12 +1101,12 @@
 	<div
 		use:portal
 		use:lockScroll
-		class="fixed inset-0 z-10000 bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4"
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="location-disclosure-title"
 	>
-		<div class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4">
+		<div class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4">
 			<div class="space-y-1.5">
 				<h3
 					id="location-disclosure-title"

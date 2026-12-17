@@ -482,9 +482,10 @@
 />
 
 <div
+	use:portal
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4 overscroll-contain"
+	class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget && !hasChildModal) onClose();
 	}}
@@ -504,7 +505,7 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="semester-modal-card paper-card w-full max-w-xl max-h-[calc(100dvh-2rem)] flex flex-col bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
+		class="modal-card modal-card-full paper-card w-full max-w-xl bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
 	>
 		<div
 			data-modal-titlebar
@@ -530,7 +531,7 @@
 			</div>
 		{/if}
 
-		<div class="semester-modal-list flex-1 min-h-0 space-y-2.5 max-h-[58vh] overflow-y-auto pr-1">
+		<div class="flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain pr-1">
 			{#if semesters.length === 0}
 				<p class="text-[13px] text-ink-subtle text-center py-3">
 					Add or join a semester below!
@@ -1505,7 +1506,7 @@
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget && !isSharing) {
 				confirmShareId = null;
@@ -1526,7 +1527,7 @@
 				easing: cubicOut,
 			}}
 			out:modalExitTransition
-			class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
@@ -1590,7 +1591,7 @@
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget) {
 				membersModalSemId = null;
@@ -1611,7 +1612,7 @@
 				easing: cubicOut,
 			}}
 			out:modalExitTransition
-			class="paper-card w-full max-w-sm max-h-[calc(100dvh-2rem)] flex flex-col bg-surface-raised p-5 gap-3 overflow-hidden"
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 gap-3 overflow-hidden"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
@@ -1688,23 +1689,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	@media (max-width: 419px) {
-		.semester-modal-card {
-			max-width: 100%;
-			height: 100vh;
-			height: 100dvh;
-			max-height: 100vh;
-			max-height: 100dvh;
-			border-radius: 0;
-			border-width: 0;
-			padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
-			padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
-		}
-
-		.semester-modal-list {
-			max-height: none;
-		}
-	}
-</style>

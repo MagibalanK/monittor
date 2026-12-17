@@ -14,6 +14,7 @@
 	import type { RawCourseDTO } from "$lib/types";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
 	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
@@ -95,9 +96,10 @@
 />
 
 <div
+	use:portal
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="course-modal-backdrop fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -117,11 +119,11 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="course-modal-card paper-card w-full max-w-2xl bg-surface-raised p-5 sm:p-6 space-y-4"
+		class="modal-card modal-card-full paper-card w-full max-w-2xl bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
 	>
 		<div
 			data-modal-titlebar
-			class="flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
+			class="shrink-0 flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
 		>
 			<div>
 				<h2 class="text-lg font-extrabold text-ink">
@@ -138,6 +140,7 @@
 			</button>
 		</div>
 
+		<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4">
 		<div class="rounded-xl border border-edge-subtle bg-surface-muted p-3">
 			<p class="text-[13px] font-extrabold text-ink">Instructions:</p>
 
@@ -326,8 +329,10 @@
 			</div>
 		{/if}
 
+		</div>
+
 		<div
-			class="pt-3 border-t border-dashed border-edge-subtle flex flex-wrap items-center justify-end gap-2"
+			class="shrink-0 pt-3 border-t border-dashed border-edge-subtle flex flex-wrap items-center justify-end gap-2"
 		>
 			<button
 				type="button"
@@ -349,46 +354,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	@media (max-width: 549px) {
-		.course-modal-backdrop {
-			padding-left: 0;
-			padding-right: 0;
-		}
-
-		.course-modal-card {
-			max-width: 100%;
-			border-radius: 0;
-			border-left-width: 0;
-			border-right-width: 0;
-		}
-	}
-
-	@media (max-height: 749px) {
-		.course-modal-backdrop {
-			padding-top: 0;
-			padding-bottom: 0;
-			align-items: stretch;
-			overflow: hidden;
-		}
-
-		.course-modal-card {
-			height: 100dvh;
-			max-height: 100dvh;
-			overflow-y: auto;
-			border-radius: 0;
-			border-top-width: 0;
-			border-bottom-width: 0;
-			padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
-			padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
-		}
-	}
-
-	@media (max-height: 749px) and (min-width: 640px) {
-		.course-modal-card {
-			padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
-			padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-		}
-	}
-</style>

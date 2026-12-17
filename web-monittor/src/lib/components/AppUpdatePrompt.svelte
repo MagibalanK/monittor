@@ -123,7 +123,7 @@
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-10000 bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 pt-16 overflow-y-auto overscroll-contain"
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center pt-16 overflow-y-auto overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget) dismissPopup();
 		}}

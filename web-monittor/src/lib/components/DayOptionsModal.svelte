@@ -150,7 +150,7 @@
 	use:lockScroll
 	data-day-options-modal
 	transition:fade={{ duration: 150 }}
-	class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="modal-backdrop fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -165,7 +165,7 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition={{ duration: 180 }}
-		class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+		class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"

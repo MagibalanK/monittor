@@ -54,7 +54,7 @@
 	use:lockScroll
 	data-undo-history-modal
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+	class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -69,7 +69,7 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="paper-card w-full max-w-lg bg-surface-raised p-5 sm:p-6 space-y-4"
+		class="modal-card paper-card w-full max-w-lg bg-surface-raised p-5 sm:p-6 space-y-4"
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="undo-history-title"

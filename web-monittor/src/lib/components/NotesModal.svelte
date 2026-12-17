@@ -226,9 +226,10 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <div
+	use:portal
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center max-[419px]:p-0 p-4 overscroll-contain"
+	class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 	onclick={(e) => {
 		if (e.target === e.currentTarget && !hasChildModal) onClose();
 	}}
@@ -243,7 +244,7 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="notes-modal-card paper-card w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col bg-surface-raised p-4 sm:p-6 overflow-hidden"
+		class="modal-card modal-card-full paper-card w-full max-w-2xl bg-surface-raised p-4 sm:p-6 overflow-hidden"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
@@ -645,7 +646,7 @@
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 		onclick={(e) => {
 			if (e.target === e.currentTarget) pendingDeleteKey = null;
 		}}
@@ -658,7 +659,7 @@
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			class="paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
@@ -721,19 +722,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	@media (max-width: 419px) {
-		.notes-modal-card {
-			max-width: 100%;
-			height: 100vh;
-			height: 100dvh;
-			max-height: 100vh;
-			max-height: 100dvh;
-			border-radius: 0;
-			border-width: 0;
-			padding-top: calc(1rem + env(safe-area-inset-top, 0px));
-			padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-		}
-	}
-</style>

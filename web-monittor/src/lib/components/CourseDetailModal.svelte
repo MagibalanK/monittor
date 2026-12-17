@@ -29,6 +29,7 @@
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
 	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
+	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
 
@@ -198,31 +199,6 @@
 		hoveredIdx !== null ? (combinedPoints[hoveredIdx] ?? null) : null,
 	);
 
-	let modalEl = $state<HTMLDivElement | null>(null);
-	let forecastOverflowsHeight = $state(false);
-
-	$effect(() => {
-		if (!forecastMode || !modalEl) {
-			forecastOverflowsHeight = false;
-			return;
-		}
-
-		const updateOverflow = () => {
-			if (!modalEl) return;
-			forecastOverflowsHeight = modalEl.scrollHeight > window.innerHeight;
-		};
-
-		updateOverflow();
-		const ro = new ResizeObserver(updateOverflow);
-		ro.observe(modalEl);
-		window.addEventListener("resize", updateOverflow);
-
-		return () => {
-			ro.disconnect();
-			window.removeEventListener("resize", updateOverflow);
-		};
-	});
-
 	const isDark = $derived($resolvedTheme === "dark");
 
 	function pointFill(pt: TimelinePoint): string {
@@ -247,11 +223,12 @@
 />
 
 <div
+	use:portal
 	use:lockScroll
 	transition:fade={{ duration: 160 }}
-	class="fixed inset-0 z-50 bg-backdrop backdrop-blur-[1px] flex items-center justify-center overscroll-contain {forecastMode
-		? `max-[419px]:px-0 min-[420px]:px-3 sm:px-5 ${forecastOverflowsHeight ? 'py-0 overflow-hidden' : 'py-3 sm:py-5 overflow-y-auto'}`
-		: 'p-3 sm:p-5 overflow-y-auto'}"
+	class="modal-backdrop fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain {forecastMode
+		? 'modal-backdrop-full'
+		: ''}"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
 	}}
@@ -263,7 +240,6 @@
 	tabindex="-1"
 >
 	<div
-		bind:this={modalEl}
 		use:modalSwipeClose={{ onClose }}
 		in:scale={{
 			start: 0.94,
@@ -272,14 +248,14 @@
 			easing: cubicOut,
 		}}
 		out:modalExitTransition
-		class="paper-card w-full bg-surface-raised p-5 sm:p-6 transition-[max-width] duration-300 {forecastMode
-			? `max-w-4xl forecast-modal ${forecastOverflowsHeight ? 'forecast-modal-overflows' : ''}`
+		class="modal-card paper-card w-full bg-surface-raised p-5 sm:p-6 overflow-hidden transition-[max-width] duration-300 {forecastMode
+			? 'modal-card-full max-w-4xl'
 			: 'max-w-2xl'}"
 	>
 		<!-- Modal Header -->
 		<div
 			data-modal-titlebar
-			class="flex items-start justify-between gap-3 pb-4 border-b border-dashed border-edge-subtle"
+			class="shrink-0 flex items-start justify-between gap-3 pb-4 border-b border-dashed border-edge-subtle"
 		>
 			<div class="flex items-start gap-3 min-w-0 flex-1">
 				<span
@@ -350,7 +326,7 @@
 
 		<!-- Body: Default vs Expanded Forecast Split Layout -->
 		<div
-			class="pt-4 grid gap-5 {forecastMode
+			class="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-4 grid gap-5 {forecastMode
 				? 'lg:grid-cols-12'
 				: 'grid-cols-1'}"
 		>
@@ -849,7 +825,7 @@
 
 		<!-- Bottom Action -->
 		<div
-			class="pt-4 mt-4 border-t border-dashed border-edge-subtle flex items-center justify-between gap-3"
+			class="shrink-0 pt-4 mt-4 border-t border-dashed border-edge-subtle flex items-center justify-between gap-3"
 		>
 			<span class="text-[12.5px] text-ink-subtle">
 				OD {course.odIsPresent
@@ -869,32 +845,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	@media (max-width: 419px) {
-		.forecast-modal {
-			max-width: 100%;
-			border-radius: 0;
-			border-left-width: 0;
-			border-right-width: 0;
-		}
-	}
-
-	.forecast-modal-overflows {
-		max-height: 100vh;
-		max-height: 100dvh;
-		overflow-y: auto;
-		border-radius: 0;
-		border-top-width: 0;
-		border-bottom-width: 0;
-		padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
-		padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
-	}
-
-	@media (min-width: 640px) {
-		.forecast-modal-overflows {
-			padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
-			padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-		}
-	}
-</style>

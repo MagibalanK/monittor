@@ -180,6 +180,46 @@
 	.toast-shadow {
 		box-shadow: 3px 3px 0 var(--t-border-shadow);
 	}
+
+	.modal-backdrop {
+		padding:
+			calc(1rem + env(safe-area-inset-top, 0px))
+			calc(1rem + env(safe-area-inset-right, 0px))
+			calc(1rem + env(safe-area-inset-bottom, 0px))
+			calc(1rem + env(safe-area-inset-left, 0px));
+	}
+
+	.modal-card {
+		display: flex;
+		flex-direction: column;
+		max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+}
+
+/* Full-screen sheet rules live outside @layer so they cleanly override
+   Tailwind padding/border/radius utilities on phones and short landscape viewports. */
+@media (max-width: 639px), (max-height: 500px) {
+	.modal-backdrop-full {
+		padding: 0;
+		align-items: stretch;
+	}
+
+	.modal-card-full {
+		width: 100%;
+		max-width: 100%;
+		height: 100vh;
+		height: 100dvh;
+		max-height: 100vh;
+		max-height: 100dvh;
+		border-radius: 0;
+		border-width: 0;
+		padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+		padding-right: calc(1.25rem + env(safe-area-inset-right, 0px));
+		padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+		padding-left: calc(1.25rem + env(safe-area-inset-left, 0px));
+	}
 }
 
 .striped-cancelled {

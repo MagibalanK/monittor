@@ -21,8 +21,7 @@
 		onUnmark,
 		onReschedule,
 		onDeleteComp,
-		onSaveNote,
-		onUndoActivity
+		onSaveNote
 	}: {
 		slot: CalendarSlotItem;
 		compact?: boolean;
@@ -34,7 +33,6 @@
 		onReschedule?: (slot: CalendarSlotItem, targetDate: string) => void;
 		onDeleteComp?: (scheduleId: string) => void;
 		onSaveNote?: (slot: CalendarSlotItem, note: string) => void;
-		onUndoActivity?: (activityId: string) => boolean | void;
 	} = $props();
 
 	let cardEl = $state<HTMLElement | null>(null);
@@ -361,7 +359,6 @@
 			{onReschedule}
 			{onDeleteComp}
 			{onSaveNote}
-			{onUndoActivity}
 		/>
 	{/if}
 </div>

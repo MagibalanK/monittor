@@ -199,11 +199,3 @@ export function getLocalDayStartIso(): string {
 	d.setHours(0, 0, 0, 0);
 	return d.toISOString();
 }
-
-/** Runs `work` and returns the id of the Activity synchronously pushed to `undoStack`, if any. */
-export function capturePushedActivityId(work: () => void): string | null {
-	const beforeLastId = get(activityHistory).undoStack.at(-1)?.id ?? null;
-	work();
-	const afterLastId = get(activityHistory).undoStack.at(-1)?.id ?? null;
-	return afterLastId && afterLastId !== beforeLastId ? afterLastId : null;
-}

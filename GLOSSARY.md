@@ -71,3 +71,11 @@ _Avoid_: extra slot, makeup class
 **Ownership Transfer**:
 Reassigning a **Shared Semester**'s **Owner** role to an existing member before the departing **Owner** leaves or deletes their account.
 _Avoid_: handoff, owner swap
+
+**Location Zone**:
+A named campus or classroom boundary (either a locked NITT preset or a user-defined circle or polygon) linked to one or more **Course**s. Static zone coordinates sync per account; live device checks never leave the phone.
+_Avoid_: geofence pin, classroom spot
+
+**Auto-Attendance**:
+The optional Android background workflow that derives a 7-day plan of unmarked **Schedule** windows, checks whether the device visits a linked **Location Zone** strictly on-device during class, and records **Attendance** only if still unmarked.
+_Avoid_: background tracker, GPS logger

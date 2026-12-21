@@ -24,6 +24,7 @@ export const COURSE_ACTIVITY_TYPES: readonly ActivityType[] = [
 	'COURSE_UPDATE',
 	'COURSE_DELETE'
 ];
+export const COURSES_IMPORT_ACTIVITY_TYPES: readonly ActivityType[] = ['COURSES_IMPORT'];
 export const SCHEDULE_ACTIVITY_TYPES: readonly ActivityType[] = ['COMP_ADD', 'COMP_DELETE'];
 export const SEMESTER_ACTIVITY_TYPES: readonly ActivityType[] = [
 	'SEMESTER_CREATE',

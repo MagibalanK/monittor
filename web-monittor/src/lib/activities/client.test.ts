@@ -829,4 +829,50 @@ describe('client Activities adapter', () => {
 		expect(adapter.load().records).toEqual([appliedRecord]);
 		expect(adapter.load().semesters.find((s) => s.id === SEM_2)).toMatchObject(patch);
 	});
+
+	it('preserves location state patched during an in-flight fetch without caching empty data', async () => {
+		let resolveFetch!: (data: SemesterData) => void;
+		const fetchSemesterData = vi.fn(
+			() => new Promise<SemesterData>((resolve) => (resolveFetch = resolve))
+		);
+		const adapter = createClientActivitiesAdapter({
+			userId: USER_ID,
+			initialState: initialState(),
+			fetchSemesterData
+		});
+		adapter.clearHistory();
+
+		const pending = adapter.ensureSemesterVisible(SEM_2);
+		const zone = {
+			id: '88888888-8888-4888-8888-888888888888',
+			name: 'LHC',
+			latitude: 10.76,
+			longitude: 78.81,
+			radiusMeters: 60,
+			polygon: null,
+			isPreset: false,
+			presetKey: null,
+			editable: true,
+			deletable: true
+		};
+		const courseZoneMap = { [COURSE_2]: [zone.id] };
+
+		adapter.patchLocations([zone], courseZoneMap);
+
+		resolveFetch({ courses: [course(COURSE_2, SEM_2)], records: [appliedRecord] });
+		await pending;
+
+		expect(adapter.load().activeSemesterId).toBe(SEM_2);
+		expect(adapter.load().courses).toEqual([course(COURSE_2, SEM_2)]);
+		expect(adapter.load().records).toEqual([appliedRecord]);
+		expect(adapter.load().locationZones).toEqual([zone]);
+		expect(adapter.load().courseZoneMap).toEqual(courseZoneMap);
+
+		// Switching away and back reuses the cached fetched data without refetching.
+		await adapter.ensureSemesterVisible(SEM_1);
+		await adapter.ensureSemesterVisible(SEM_2);
+		expect(fetchSemesterData).toHaveBeenCalledTimes(1);
+		expect(adapter.load().courses).toEqual([course(COURSE_2, SEM_2)]);
+		expect(adapter.load().records).toEqual([appliedRecord]);
+	});
 });

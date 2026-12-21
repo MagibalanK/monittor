@@ -235,6 +235,17 @@ async function runBulkDayMutation(
 	return row;
 }
 
+function singleSlotFromSql(scheduleId: string) {
+	return sql`FROM class_schedules cs
+		INNER JOIN courses c ON cs.course_id = c.id
+		INNER JOIN semesters s ON c.semester_id = s.id
+		WHERE cs.id = ${scheduleId}::uuid
+			AND cs.deleted_at IS NULL
+			AND c.deleted_at IS NULL
+			AND s.deleted_at IS NULL
+		LIMIT 1`;
+}
+
 export const AttendanceWrites = {
 	async set(
 		input: AttendanceInput,
@@ -264,14 +275,7 @@ export const AttendanceWrites = {
 					WITH target AS (
 						SELECT cs.id AS schedule_id, c.id AS course_id, s.id AS semester_id, s.user_id AS owner_id,
 							${canEditCourseSql(sql`s.user_id`, sql`s.is_shared`, sql`s.id`, sql`c.id`, ctx.userId)} AS can_edit
-						FROM class_schedules cs
-						INNER JOIN courses c ON cs.course_id = c.id
-						INNER JOIN semesters s ON c.semester_id = s.id
-						WHERE cs.id = ${scheduleId}::uuid
-							AND cs.deleted_at IS NULL
-							AND c.deleted_at IS NULL
-							AND s.deleted_at IS NULL
-						LIMIT 1
+						${singleSlotFromSql(scheduleId)}
 					),
 					authorized AS (
 						SELECT schedule_id, course_id, semester_id FROM target WHERE owner_id = ${ctx.userId}::uuid OR can_edit
@@ -329,14 +333,7 @@ export const AttendanceWrites = {
 							sql`cs.id`,
 							sql`${date}::date`
 						)} AS is_locked_shared_cancel
-					FROM class_schedules cs
-					INNER JOIN courses c ON cs.course_id = c.id
-					INNER JOIN semesters s ON c.semester_id = s.id
-					WHERE cs.id = ${scheduleId}::uuid
-						AND cs.deleted_at IS NULL
-						AND c.deleted_at IS NULL
-						AND s.deleted_at IS NULL
-					LIMIT 1
+					${singleSlotFromSql(scheduleId)}
 				),
 				authorized AS (
 					SELECT schedule_id, course_id, is_shared, can_edit FROM target
@@ -408,14 +405,7 @@ export const AttendanceWrites = {
 					WITH target AS (
 						SELECT cs.id AS schedule_id, c.id AS course_id, s.user_id AS owner_id,
 							${canEditCourseSql(sql`s.user_id`, sql`s.is_shared`, sql`s.id`, sql`c.id`, ctx.userId)} AS can_edit
-						FROM class_schedules cs
-						INNER JOIN courses c ON cs.course_id = c.id
-						INNER JOIN semesters s ON c.semester_id = s.id
-						WHERE cs.id = ${scheduleId}::uuid
-							AND cs.deleted_at IS NULL
-							AND c.deleted_at IS NULL
-							AND s.deleted_at IS NULL
-						LIMIT 1
+						${singleSlotFromSql(scheduleId)}
 					),
 					authorized AS (
 						SELECT schedule_id, course_id FROM target WHERE owner_id = ${ctx.userId}::uuid OR can_edit
@@ -461,14 +451,7 @@ export const AttendanceWrites = {
 							sql`cs.id`,
 							sql`${date}::date`
 						)} AS is_locked_shared_cancel
-					FROM class_schedules cs
-					INNER JOIN courses c ON cs.course_id = c.id
-					INNER JOIN semesters s ON c.semester_id = s.id
-					WHERE cs.id = ${scheduleId}::uuid
-						AND cs.deleted_at IS NULL
-						AND c.deleted_at IS NULL
-						AND s.deleted_at IS NULL
-					LIMIT 1
+					${singleSlotFromSql(scheduleId)}
 				),
 				authorized AS (
 					SELECT schedule_id, course_id FROM target
@@ -742,14 +725,7 @@ export const AttendanceWrites = {
 					SELECT cs.id AS schedule_id, c.id AS course_id, cs.start_time, cs.end_time,
 						s.id AS semester_id, s.user_id AS owner_id, s.is_shared, s.start_date, s.end_date,
 						${canEditCourseSql(sql`s.user_id`, sql`s.is_shared`, sql`s.id`, sql`c.id`, ctx.userId)} AS can_edit
-					FROM class_schedules cs
-					INNER JOIN courses c ON cs.course_id = c.id
-					INNER JOIN semesters s ON c.semester_id = s.id
-					WHERE cs.id = ${scheduleId}::uuid
-						AND cs.deleted_at IS NULL
-						AND c.deleted_at IS NULL
-						AND s.deleted_at IS NULL
-					LIMIT 1
+					${singleSlotFromSql(scheduleId)}
 				),
 				authorized AS (
 					SELECT * FROM target

@@ -2,7 +2,7 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getDb } from '$lib/server/db';
 import { mapWriteError } from '$lib/server/httpErrors';
-import type { UndoableActivity } from '$lib/types/history';
+import { COURSES_IMPORT_ACTIVITY_TYPES, parseActivity } from '$lib/server/writes/activity';
 import { CourseWrites, type CourseInput } from '$lib/server/writes/course';
 
 const MAX_COURSES = 50;
@@ -13,8 +13,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	const body = (await request.json()) as {
 		semesterId?: string;
 		courses?: CourseInput[];
-		activity?: UndoableActivity;
+		activity?: unknown;
 	};
+	const activity = parseActivity(body.activity, COURSES_IMPORT_ACTIVITY_TYPES);
 	if (typeof body.semesterId !== 'string' || !body.semesterId) {
 		throw error(400, 'semesterId is required.');
 	}
@@ -34,7 +35,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		const created = await CourseWrites.createMany(
 			body.courses!.map((course) => ({ ...course, semesterId: body.semesterId })),
 			{ userId, executor: getDb(), defaults },
-			body.activity
+			activity
 		);
 		return json(created, { status: 201 });
 	} catch (cause) {

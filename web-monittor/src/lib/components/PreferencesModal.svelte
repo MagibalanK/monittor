@@ -3,6 +3,8 @@
 	import { cubicOut } from "svelte/easing";
 	import {
 		AlertTriangle,
+		ArrowUpRight,
+		ChevronDown,
 		History,
 		Redo2,
 		SlidersHorizontal,
@@ -25,6 +27,7 @@
 		ThemeMode,
 	} from "$lib/preferences";
 	import type { CourseDTO, LocationZoneDTO } from "$lib/types";
+	import HapticsSettings from "./HapticsSettings.svelte";
 	import LocationAutoAttendanceSection from "./LocationAutoAttendanceSection.svelte";
 	import ToggleSwitch from "./ToggleSwitch.svelte";
 	import { activityHistory } from "$lib/stores/history";
@@ -92,12 +95,14 @@
 		onDeleteAccount: (confirmation: string) => Promise<void>;
 	} = $props();
 
+	let deleteAccountExpanded = $state(false);
 	let showDeleteConfirmModal = $state(false);
 	let deleteConfirmText = $state("");
 	let deletingAccount = $state(false);
 	let deleteError = $state<string | null>(null);
 	let thresholdText = $state("");
 	let zoneFormOpen = $state(false);
+	let hapticModalOpen = $state(false);
 
 	const latestLocationUndoId = $derived.by(() => {
 		const stack = $activityHistory.undoStack;
@@ -206,12 +211,12 @@
 		if (e.key === "Escape") {
 			if (showDeleteConfirmModal) {
 				if (!deletingAccount) showDeleteConfirmModal = false;
-			} else if (!embedded) {
+			} else if (!hapticModalOpen && !embedded) {
 				onClose?.();
 			}
 			return;
 		}
-		if (embedded || showDeleteConfirmModal || zoneFormOpen) return;
+		if (embedded || showDeleteConfirmModal || hapticModalOpen || zoneFormOpen) return;
 		const target = e.target as HTMLElement | null;
 		const inInput =
 			target &&
@@ -551,6 +556,10 @@
 							ariaLabel="Today's Classes Card Swipe"
 						/>
 					</label>
+
+					<HapticsSettings
+						onModalOpenChange={(open) => (hapticModalOpen = open)}
+					/>
 				</div>
 			</section>
 
@@ -577,45 +586,55 @@
 					Account
 				</h3>
 				<div class="space-y-2">
-					<div
-						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
+					<a
+						href="/privacy"
+						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted hover:bg-surface-muted-hover transition-colors"
 					>
-						<div>
-							<p class="text-[13.5px] font-extrabold text-ink">
-								Privacy Policy
-							</p>
-							<p class="text-xs text-ink-muted mt-0.5">
-								How account data and on-device location are handled
-							</p>
-						</div>
-						<a
-							href="/privacy"
-							class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-hover text-[13px] font-bold text-ink-strong shrink-0"
-						>
-							View
-						</a>
-					</div>
+						<p class="text-[13.5px] font-extrabold text-ink">
+							Privacy Policy
+						</p>
+						<ArrowUpRight class="w-4 h-4 text-ink-secondary shrink-0" />
+					</a>
 
-					<div
-						class="paper-card-sm p-3.5 flex items-center justify-between gap-3 bg-surface-muted"
-					>
-						<div>
+					<div class="paper-card-sm bg-surface-muted overflow-hidden">
+						<button
+							type="button"
+							aria-expanded={deleteAccountExpanded}
+							onclick={() => (deleteAccountExpanded = !deleteAccountExpanded)}
+							class="w-full p-3.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-surface-muted-hover transition-colors"
+						>
 							<p class="text-[13.5px] font-extrabold text-ink">
 								Delete Account
 							</p>
-						</div>
-						<button
-							type="button"
-							onclick={() => {
-								deleteConfirmText = "";
-								deleteError = null;
-								showDeleteConfirmModal = true;
-							}}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink inline-flex items-center gap-1.5 shrink-0"
-						>
-							<Trash2 class="w-3.5 h-3.5" />
-							Delete
+							<ChevronDown
+								class="w-4 h-4 text-ink-secondary shrink-0 transition-transform duration-150 {deleteAccountExpanded
+									? 'rotate-180'
+									: ''}"
+							/>
 						</button>
+
+						{#if deleteAccountExpanded}
+							<div
+								transition:slide={{ duration: 150, easing: cubicOut }}
+								class="px-3.5 pb-3.5 pt-2.5 border-t border-dashed border-edge-subtle flex items-center justify-between gap-3"
+							>
+								<p class="text-xs text-ink-muted leading-snug min-w-0">
+									Permanently deletes your account, semesters, courses, timetable, attendance history, notes, and saved locations. This cannot be undone.
+								</p>
+								<button
+									type="button"
+									onclick={() => {
+										deleteConfirmText = "";
+										deleteError = null;
+										showDeleteConfirmModal = true;
+									}}
+									class="paper-btn px-3 py-1.5 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink inline-flex items-center gap-1.5 shrink-0"
+								>
+									<Trash2 class="w-3.5 h-3.5" />
+									Delete
+								</button>
+							</div>
+						{/if}
 					</div>
 				</div>
 			</section>
@@ -639,11 +658,22 @@
 		transition:fade={{ duration: 160 }}
 		class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 		onclick={(e) => {
-			if (e.target === e.currentTarget && !showDeleteConfirmModal && !historyModalOpen)
+			if (
+				e.target === e.currentTarget &&
+				!showDeleteConfirmModal &&
+				!hapticModalOpen &&
+				!historyModalOpen
+			)
 				onClose?.();
 		}}
 		onkeydown={(e) => {
-			if (e.key === "Escape" && !showDeleteConfirmModal && !historyModalOpen) onClose?.();
+			if (
+				e.key === "Escape" &&
+				!showDeleteConfirmModal &&
+				!hapticModalOpen &&
+				!historyModalOpen
+			)
+				onClose?.();
 		}}
 		role="dialog"
 		aria-modal="true"
@@ -652,7 +682,7 @@
 		<div
 			use:modalSwipeClose={{
 				onClose: () => onClose?.(),
-				enabled: !showDeleteConfirmModal && !historyModalOpen,
+				enabled: !showDeleteConfirmModal && !hapticModalOpen && !historyModalOpen,
 			}}
 			in:scale={{
 				start: 0.94,

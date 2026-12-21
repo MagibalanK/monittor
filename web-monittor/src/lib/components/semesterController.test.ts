@@ -123,12 +123,6 @@ describe('createSemesterController', () => {
 
 		const controller = createSemesterController({
 			sharingApi,
-			onCreate: vi.fn(),
-			onJoin: vi.fn(async () => {}),
-			onUpdate: vi.fn(),
-			onActivate: vi.fn(),
-			onDelete: vi.fn(),
-			onDuplicate: vi.fn(async () => {}),
 			onShareStateChange,
 			onToggleCourseHidden,
 			onDetailsChange: (next) => {

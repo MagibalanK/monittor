@@ -1,7 +1,7 @@
 import type { AttendanceRecordDTO, RawCourseDTO, ScheduleSlotDTO, SemesterDTO } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_SEMESTER_SAVE_KEY, activitySaveKeys } from './key';
+import { ACTIVE_SEMESTER_SAVE_KEY, activitiesConflict, activitySaveKeys, canUndoActivityInStack } from './key';
 
 const SEMESTER = 'sem-1';
 const OTHER_SEMESTER = 'sem-2';
@@ -344,5 +344,33 @@ describe('activitySaveKeys', () => {
 		expect(activitySaveKeys({ ...attendance, id: 'different-activity', date: OTHER_DATE })).not.toEqual(
 			activitySaveKeys(attendance)
 		);
+	});
+});
+
+describe('activitiesConflict and canUndoActivityInStack', () => {
+	it('allows non-conflicting out-of-order undo while blocking superseded actions', () => {
+		const ttMark: UndoableActivity = { ...attendance, id: 'tt-mark' };
+		const todayOther: UndoableActivity = {
+			...attendance,
+			id: 'today-other',
+			courseId: OTHER_COURSE,
+			scheduleId: 'sched-2',
+			date: OTHER_DATE
+		};
+		const sameSlot: UndoableActivity = { ...attendance, id: 'same-slot' };
+		const deleteCourseActivity: UndoableActivity = {
+			id: 'delete-course',
+			type: 'COURSE_DELETE',
+			semesterId: SEMESTER,
+			beforeCourse: course(COURSE, [slot(SCHEDULE)]),
+			afterCourse: null,
+			droppedRecords: []
+		};
+
+		expect(activitiesConflict(ttMark, todayOther)).toBe(false);
+		expect(activitiesConflict(ttMark, sameSlot)).toBe(true);
+		expect(canUndoActivityInStack(ttMark.id, [ttMark, todayOther])).toBe(true);
+		expect(canUndoActivityInStack(ttMark.id, [ttMark, sameSlot])).toBe(false);
+		expect(canUndoActivityInStack(ttMark.id, [ttMark, deleteCourseActivity])).toBe(false);
 	});
 });

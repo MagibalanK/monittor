@@ -3,9 +3,6 @@ package com.monittor.app
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class RefreshPlanWorker(
     appContext: Context,
@@ -13,10 +10,11 @@ class RefreshPlanWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val store = LocalStore(applicationContext)
+        val store = LocalStore.getInstance(applicationContext)
         if (store.getAuthToken().isNullOrBlank()) return Result.success()
 
-        val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val timezoneId = store.loadPlan()?.timezone ?: AutoAttendancePlan.DEFAULT_TIMEZONE
+        val todayIso = AutoAttendanceEngine.formatTodayIso(System.currentTimeMillis(), timezoneId)
         val rawJson = ApiSyncClient(store).fetchAutoAttendancePlan(todayIso) ?: return Result.retry()
         val parsed = AutoAttendancePlan.fromJson(rawJson) ?: return Result.success()
 

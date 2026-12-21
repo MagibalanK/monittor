@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClientActivitiesAdapter } from './client';
-import { createSnapshotActionSink, type SnapshotData } from './actionShared';
+import { Activities } from './index';
+import type { ActionSink } from './actionShared';
 import { createDayActions } from './dayActions';
 import { createSlotActions } from './slotActions';
 import type {
 	AttendanceRecordDTO,
 	CalendarSlotItem,
+	ClassNoteDTO,
+	DayNoteDTO,
 	RawCourseDTO,
 	SemesterDTO,
 	SharedCancellationDTO
@@ -361,24 +364,46 @@ describe('shared semester slot & day actions', () => {
 			status: 'ATTENDED',
 			updatedAt: '2026-11-23T08:00:00.000Z'
 		};
-		let snapshot: SnapshotData = {
+		let snapshot: {
+			rawCourses: RawCourseDTO[];
+			records: AttendanceRecordDTO[];
+			sharedCancellations: SharedCancellationDTO[];
+			notes: ClassNoteDTO[];
+			dayNotes: DayNoteDTO[];
+		} = {
 			rawCourses: [makeCourse(C_1, S_1, true), makeCourse(C_2, S_2, false)],
 			records: [prevRec],
 			sharedCancellations: [],
 			notes: [],
 			dayNotes: []
 		};
-		const sink = createSnapshotActionSink({
-			getSemesterId: () => SEM,
-			getSemester: () => sem,
-			getSnapshot: (id) => (id === SEM ? snapshot : undefined),
-			onUpdateSnapshot: (_id, next) => {
-				snapshot = next;
-			},
-			enqueueSave: (task) => {
-				void task();
+		const sink: ActionSink = {
+			includeActivity: false,
+			applyForward(activity, persist) {
+				const next = Activities.apply(
+					{
+						semesters: [sem],
+						activeSemesterId: SEM,
+						courses: snapshot.rawCourses,
+						records: snapshot.records,
+						sharedCancellations: snapshot.sharedCancellations,
+						notes: snapshot.notes,
+						dayNotes: snapshot.dayNotes
+					},
+					activity,
+					'redo',
+					'00000000-0000-4000-8000-000000000001'
+				);
+				snapshot = {
+					rawCourses: next.courses,
+					records: next.records,
+					sharedCancellations: next.sharedCancellations ?? [],
+					notes: next.notes ?? [],
+					dayNotes: next.dayNotes ?? []
+				};
+				void persist();
 			}
-		});
+		};
 		const slotActions = createSlotActions(sink, () => ({
 			semesterId: SEM,
 			activeSemester: sem,

@@ -48,6 +48,25 @@ function clampAttended(value: number, max: number, fallback: number): number {
 	return Math.min(max, Math.max(0, Math.round(value)));
 }
 
+/** Computes the valid simulated attended ceiling and clamps a candidate attended count against it. */
+export function clampForecastAttended(params: {
+	stats: Pick<CourseDTO['stats'], 'attended' | 'absent' | 'od'>;
+	includeOd: boolean;
+	simTotal: number;
+	candidateAttended: number;
+	maxTotalCap?: number;
+}): number {
+	const basePresent = params.stats.attended + (params.includeOd ? params.stats.od : 0);
+	const baseConducted = params.stats.attended + params.stats.absent + params.stats.od;
+	const upcoming = Math.max(0, params.simTotal - baseConducted);
+	const cap =
+		params.maxTotalCap !== undefined
+			? Math.max(params.maxTotalCap, baseConducted)
+			: Number.POSITIVE_INFINITY;
+	const maxAttended = Math.min(cap, Math.max(0, params.simTotal), basePresent + upcoming);
+	return Math.min(maxAttended, Math.max(0, params.candidateAttended));
+}
+
 function clampThresholdInput(value: number | undefined, fallback: number): number {
 	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
 	return clampThreshold(value);

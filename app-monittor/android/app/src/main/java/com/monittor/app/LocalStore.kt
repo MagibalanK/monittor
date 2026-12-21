@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
-class LocalStore(context: Context) {
+class LocalStore(context: Context) : AutoAttendanceStorePort {
     private val appContext = context.applicationContext
     private val dbHelper = DbHelper(appContext)
 
@@ -73,7 +73,7 @@ class LocalStore(context: Context) {
         db.insertWithOnConflict("meta", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun loadPlan(): AutoAttendancePlan? {
+    override fun loadPlan(): AutoAttendancePlan? {
         val db = dbHelper.readableDatabase
         db.rawQuery("SELECT value FROM meta WHERE key = ?", arrayOf(META_PLAN_JSON)).use { cursor ->
             if (!cursor.moveToFirst()) return null
@@ -81,7 +81,7 @@ class LocalStore(context: Context) {
         }
     }
 
-    fun getSlotState(slotKey: String): SlotStateRecord? {
+    override fun getSlotState(slotKey: String): SlotStateRecord? {
         val db = dbHelper.readableDatabase
         db.rawQuery(
             "SELECT slot_key, inside_hits, outside_hits, resolved_status, last_probe_ms FROM slot_state WHERE slot_key = ?",
@@ -98,11 +98,11 @@ class LocalStore(context: Context) {
         }
     }
 
-    fun recordProbeOutcome(
+    override fun recordProbeOutcome(
         slotKey: String,
         outcome: FixOutcome,
         probeTimeMs: Long,
-        resolvedStatus: String? = null
+        resolvedStatus: String?
     ): SlotStateRecord {
         val db = dbHelper.writableDatabase
         val current = getSlotState(slotKey)
@@ -129,7 +129,7 @@ class LocalStore(context: Context) {
         )
     }
 
-    fun markSlotResolved(slotKey: String, status: String) {
+    override fun markSlotResolved(slotKey: String, status: String) {
         val db = dbHelper.writableDatabase
         val current = getSlotState(slotKey)
         val values = ContentValues().apply {
@@ -143,7 +143,7 @@ class LocalStore(context: Context) {
         db.insertWithOnConflict("slot_state", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun enqueuePendingMark(
+    override fun enqueuePendingMark(
         slot: PlannedSlot,
         status: String,
         zoneName: String?
@@ -197,7 +197,7 @@ class LocalStore(context: Context) {
         db.execSQL("UPDATE pending_marks SET attempts = attempts + 1 WHERE slot_key = ?", arrayOf(slotKey))
     }
 
-    fun insertProbeLog(
+    override fun insertProbeLog(
         scheduleId: String,
         courseName: String,
         zoneName: String?,
@@ -226,7 +226,38 @@ class LocalStore(context: Context) {
             "DELETE FROM probe_logs WHERE id NOT IN (SELECT id FROM probe_logs ORDER BY timestamp_ms DESC LIMIT ?)",
             arrayOf(MAX_LOG_ROWS.toString())
         )
-        db.delete("slot_state", "updated_ms < ?", arrayOf(cutoff.toString()))
+    }
+
+    fun pruneOldSlotStates(nowMs: Long = System.currentTimeMillis()) {
+        val cutoff = nowMs - LOG_RETENTION_MS
+        dbHelper.writableDatabase.delete("slot_state", "updated_ms < ?", arrayOf(cutoff.toString()))
+    }
+
+    fun getScheduledSlotKeys(): Set<String> {
+        val db = dbHelper.readableDatabase
+        return db.rawQuery(
+            "SELECT value FROM meta WHERE key = ?",
+            arrayOf(META_SCHEDULED_SLOT_KEYS)
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) {
+                emptySet()
+            } else {
+                cursor.getString(0)
+                    .split('\n')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toSet()
+            }
+        }
+    }
+
+    fun saveScheduledSlotKeys(keys: Set<String>) {
+        val db = dbHelper.writableDatabase
+        val values = ContentValues().apply {
+            put("key", META_SCHEDULED_SLOT_KEYS)
+            put("value", keys.sorted().joinToString("\n"))
+        }
+        db.insertWithOnConflict("meta", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun getProbeLogs(): List<ProbeLogEntry> {
@@ -317,6 +348,15 @@ class LocalStore(context: Context) {
     }
 
     companion object {
+        @Volatile
+        private var instance: LocalStore? = null
+
+        fun getInstance(context: Context): LocalStore {
+            return instance ?: synchronized(this) {
+                instance ?: LocalStore(context.applicationContext).also { instance = it }
+            }
+        }
+
         private const val AUTH_PREFS_NAME = "monittor_auth_secure_prefs"
         private const val KEY_TOKEN = "bearer_token"
         private const val KEY_API_BASE_URL = "api_base_url"
@@ -324,6 +364,7 @@ class LocalStore(context: Context) {
         private const val DB_NAME = "monittor_auto_attendance.db"
         private const val DB_VERSION = 1
         private const val META_PLAN_JSON = "plan_json"
+        private const val META_SCHEDULED_SLOT_KEYS = "scheduled_slot_keys"
         private const val MAX_LOG_ROWS = 200
         private const val LOG_RETENTION_MS = 14L * 24L * 60L * 60L * 1000L
     }

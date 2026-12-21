@@ -5,11 +5,8 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
-import android.view.View
 import android.webkit.WebView
-import android.widget.ImageView
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.WindowCompat
 
 data class SplashThemeColors(
@@ -17,6 +14,20 @@ data class SplashThemeColors(
     val canvasBg: Int,
     val chromeBg: Int,
     val brandColor: Int
+)
+
+data class WidgetThemeColors(
+    val isDark: Boolean,
+    val canvasBg: Int,
+    val surface: Int,
+    val surfaceMuted: Int,
+    val borderSubtle: Int,
+    val inkPrimary: Int,
+    val inkMuted: Int,
+    val presentFill: Int,
+    val presentInk: Int,
+    val absentFill: Int,
+    val absentInk: Int
 )
 
 object ThemeSplashPrefs {
@@ -175,12 +186,88 @@ object ThemeSplashPrefs {
         }
     }
 
-    fun styleSplashView(splashView: View, iconView: View?, colors: SplashThemeColors) {
-        splashView.setBackgroundColor(colors.canvasBg)
-        if (iconView is ImageView) {
-            iconView.drawable?.mutate()?.let { DrawableCompat.setTint(it, colors.brandColor) }
-        } else if (iconView != null) {
-            iconView.background?.mutate()?.let { DrawableCompat.setTint(it, colors.brandColor) }
+    fun resolveWidgetColors(
+        themeMode: String?,
+        darkPalette: String?,
+        systemNightMode: Boolean
+    ): WidgetThemeColors {
+        val base = resolveThemeColors(themeMode, darkPalette, systemNightMode)
+        if (!base.isDark) {
+            return WidgetThemeColors(
+                isDark = false,
+                canvasBg = 0xFFFBFBFD.toInt(),
+                surface = 0xFFFFFFFF.toInt(),
+                surfaceMuted = 0xFFF4F5F8.toInt(),
+                borderSubtle = 0xFFD1D5DB.toInt(),
+                inkPrimary = 0xFF111827.toInt(),
+                inkMuted = 0xFF4B5563.toInt(),
+                presentFill = 0xFF86EFAC.toInt(),
+                presentInk = 0xFF022C22.toInt(),
+                absentFill = 0xFFFDA4AF.toInt(),
+                absentInk = 0xFF4C0519.toInt()
+            )
+        }
+        return when (normalizeDarkPalette(darkPalette)) {
+            PALETTE_MIDNIGHT -> WidgetThemeColors(
+                isDark = true,
+                canvasBg = 0xFF13161F.toInt(),
+                surface = 0xFF212736.toInt(),
+                surfaceMuted = 0xFF272D40.toInt(),
+                borderSubtle = 0xFF353D53.toInt(),
+                inkPrimary = 0xFFEDF1F7.toInt(),
+                inkMuted = 0xFF9BA9BD.toInt(),
+                presentFill = 0xFF2B5E47.toInt(),
+                presentInk = 0xFFDCFCE7.toInt(),
+                absentFill = 0xFF6D3342.toInt(),
+                absentInk = 0xFFFFE4E6.toInt()
+            )
+            PALETTE_OBSIDIAN -> WidgetThemeColors(
+                isDark = true,
+                canvasBg = 0xFF000000.toInt(),
+                surface = 0xFF101010.toInt(),
+                surfaceMuted = 0xFF181818.toInt(),
+                borderSubtle = 0xFF202020.toInt(),
+                inkPrimary = 0xFFF5F5F5.toInt(),
+                inkMuted = 0xFF9E9E9E.toInt(),
+                presentFill = 0xFF224B39.toInt(),
+                presentInk = 0xFFDCFCE7.toInt(),
+                absentFill = 0xFF5A2A36.toInt(),
+                absentInk = 0xFFFFE4E6.toInt()
+            )
+            else -> WidgetThemeColors(
+                isDark = true,
+                canvasBg = 0xFF151515.toInt(),
+                surface = 0xFF1E1E1E.toInt(),
+                surfaceMuted = 0xFF242424.toInt(),
+                borderSubtle = 0xFF313131.toInt(),
+                inkPrimary = 0xFFF2F2F2.toInt(),
+                inkMuted = 0xFFA3A3A3.toInt(),
+                presentFill = 0xFF2B5E47.toInt(),
+                presentInk = 0xFFDCFCE7.toInt(),
+                absentFill = 0xFF6D3342.toInt(),
+                absentInk = 0xFFFFE4E6.toInt()
+            )
+        }
+    }
+
+    fun resolveWidgetColorsForContext(context: Context): WidgetThemeColors {
+        return resolveWidgetColors(
+            themeMode = loadThemeMode(context),
+            darkPalette = loadDarkPalette(context),
+            systemNightMode = isSystemInNightMode(context)
+        )
+    }
+
+    fun resolveSplashThemeResId(darkPalette: String?): Int = when (normalizeDarkPalette(darkPalette)) {
+        PALETTE_MIDNIGHT -> R.style.AppTheme_NoActionBarLaunch_Midnight
+        PALETTE_OBSIDIAN -> R.style.AppTheme_NoActionBarLaunch_Obsidian
+        else -> R.style.AppTheme_NoActionBarLaunch
+    }
+
+    fun applySplashScreenTheme(activity: Activity, themeResId: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        runCatching {
+            activity.splashScreen.setSplashScreenTheme(themeResId)
         }
     }
 }

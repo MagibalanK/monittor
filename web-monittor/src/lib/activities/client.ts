@@ -25,6 +25,7 @@ import type {
 	AttendanceRecordDTO,
 	ClassNoteDTO,
 	DayNoteDTO,
+	LocationZoneDTO,
 	RawCourseDTO,
 	SemesterDTO,
 	SharedCancellationDTO
@@ -38,8 +39,7 @@ import {
 } from './key';
 import {
 	Activities,
-	copyCourseZoneMap,
-	copyLocationZone,
+	copyActivitiesState,
 	type ActivitiesState
 } from './index';
 
@@ -72,6 +72,11 @@ export interface ClientActivitiesAdapter {
 	commit(nextState: ActivitiesState): void;
 	/** Updates Semester metadata without invalidating an in-flight fetch or caching placeholder data. */
 	patchSemesterMeta(semesterId: string, patch: Partial<SemesterDTO>): void;
+	/** Updates Location Zone metadata without invalidating an in-flight fetch or caching placeholder data. */
+	patchLocations(
+		locationZones: LocationZoneDTO[],
+		courseZoneMap: Record<string, string[]>
+	): void;
 	ensureSemesterVisible(semesterId: string): Promise<void>;
 	/** Seeds an empty cache entry for a Semester that has just been created. */
 	seedSemester(semesterId: string): void;
@@ -116,26 +121,6 @@ function copySharedCancellations(items: SharedCancellationDTO[]): SharedCancella
 	return items.map((s) => ({ ...s }));
 }
 
-function copyState(state: ActivitiesState): ActivitiesState {
-	return {
-		semesters: state.semesters.map((s) => ({ ...s })),
-		activeSemesterId: state.activeSemesterId,
-		courses: copyCourses(state.courses),
-		records: copyRecords(state.records),
-		...(state.sharedCancellations !== undefined
-			? { sharedCancellations: copySharedCancellations(state.sharedCancellations) }
-			: {}),
-		...(state.notes !== undefined ? { notes: copyNotes(state.notes) } : {}),
-		...(state.dayNotes !== undefined ? { dayNotes: copyDayNotes(state.dayNotes) } : {}),
-		...(state.locationZones !== undefined
-			? { locationZones: state.locationZones.map(copyLocationZone) }
-			: {}),
-		...(state.courseZoneMap !== undefined
-			? { courseZoneMap: copyCourseZoneMap(state.courseZoneMap) }
-			: {})
-	};
-}
-
 /**
  * A Semester mutation response carries the server-resolved active id. Only
  * Semester Activities record prev/next ids, so other responses leave them alone.
@@ -173,7 +158,7 @@ export function createClientActivitiesAdapter({
 	recordActivity = recordActivityApi,
 	enqueueSave = enqueueDbSave
 }: ClientActivitiesOptions): ClientActivitiesAdapter {
-	let state = copyState(initialState);
+	let state = copyActivitiesState(initialState);
 	const cache = new Map<string, SemesterData>();
 	const inFlightFetches = new Map<string, Promise<void>>();
 	const failedFetches = new Set<string>();
@@ -233,7 +218,7 @@ export function createClientActivitiesAdapter({
 	);
 
 	function applyState(nextState: ActivitiesState, options: { cache?: boolean } = {}) {
-		state = copyState(nextState);
+		state = copyActivitiesState(nextState);
 		if (options.cache !== false) {
 			cacheSemester(
 				state.activeSemesterId,
@@ -244,7 +229,7 @@ export function createClientActivitiesAdapter({
 				state.sharedCancellations
 			);
 		}
-		onCommit?.(copyState(state));
+		onCommit?.(copyActivitiesState(state));
 	}
 
 	function buildSwitchState(
@@ -303,8 +288,17 @@ export function createClientActivitiesAdapter({
 		applyState({ ...state, semesters: nextSemesters }, { cache: false });
 	}
 
+	function patchLocations(
+		locationZones: LocationZoneDTO[],
+		courseZoneMap: Record<string, string[]>
+	) {
+		// Location state is independent of per-semester course/record fetches, so keep
+		// `generation` and the semester cache untouched while a fetch may be in flight.
+		applyState({ ...state, locationZones, courseZoneMap }, { cache: false });
+	}
+
 	function load() {
-		return copyState(state);
+		return copyActivitiesState(state);
 	}
 
 	function remember(activity: UndoableActivity) {
@@ -454,6 +448,7 @@ export function createClientActivitiesAdapter({
 		},
 		commit,
 		patchSemesterMeta,
+		patchLocations,
 		ensureSemesterVisible,
 		seedSemester,
 		invalidateSemester,

@@ -48,6 +48,11 @@ interface AutoAttendancePluginInterface {
 		darkPalette: DarkPaletteId;
 	}): Promise<void>;
 	notifyAppReady(): Promise<void>;
+	consumePendingNavTab(): Promise<{ tab?: string }>;
+	syncTodayWidget(options: { snapshotJson: string }): Promise<void>;
+	consumeWidgetDataDirty(): Promise<{ dirty?: boolean }>;
+	setHapticsPreference(options: { enabled: boolean; durationMs: number }): Promise<void>;
+	vibrate(options: { durationMs?: number }): Promise<void>;
 }
 
 const AutoAttendance = registerPlugin<AutoAttendancePluginInterface>('AutoAttendance');
@@ -191,5 +196,55 @@ export async function notifyNativeAppReady(): Promise<void> {
 		await AutoAttendance.notifyAppReady();
 	} catch {
 		// Ignore if native splash bridge is unavailable
+	}
+}
+
+export async function consumePendingNativeNavTab(): Promise<string | null> {
+	if (!isNativeAndroid()) return null;
+	try {
+		const res = await AutoAttendance.consumePendingNavTab();
+		return res?.tab ?? null;
+	} catch {
+		return null;
+	}
+}
+
+export async function syncNativeTodayWidget(snapshotJson: string): Promise<void> {
+	if (!isNativeAndroid()) return;
+	try {
+		await AutoAttendance.syncTodayWidget({ snapshotJson });
+	} catch (err) {
+		console.warn('AutoAttendance.syncTodayWidget failed:', err);
+	}
+}
+
+export async function consumeNativeWidgetDataDirty(): Promise<boolean> {
+	if (!isNativeAndroid()) return false;
+	try {
+		const res = await AutoAttendance.consumeWidgetDataDirty();
+		return Boolean(res?.dirty);
+	} catch {
+		return false;
+	}
+}
+
+export async function syncNativeHapticsPreference(options: {
+	enabled: boolean;
+	durationMs: number;
+}): Promise<void> {
+	if (!isNativeAndroid()) return;
+	try {
+		await AutoAttendance.setHapticsPreference(options);
+	} catch {
+		// Ignore if native haptics bridge is unavailable
+	}
+}
+
+export async function triggerNativeHaptic(durationMs: number): Promise<void> {
+	if (!isNativeAndroid()) return;
+	try {
+		await AutoAttendance.vibrate({ durationMs });
+	} catch {
+		// Ignore if native haptics bridge is unavailable
 	}
 }

@@ -14,5 +14,7 @@
     <color name="brand_dark">#1DAA64</color>
 
     <color name="splash_bg">@color/splash_bg_light</color>
+    <color name="splash_bg_daynight_midnight">@color/splash_bg_light</color>
+    <color name="splash_bg_daynight_obsidian">@color/splash_bg_light</color>
     <color name="splash_icon_color">@color/brand_light</color>
 </resources>

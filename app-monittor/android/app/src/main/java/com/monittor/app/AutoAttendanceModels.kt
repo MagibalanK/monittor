@@ -25,7 +25,9 @@ data class PlannedSlot(
     val date: String,
     val startTime: String,
     val endTime: String,
-    val zoneIds: List<String>
+    val zoneIds: List<String>,
+    val courseIcon: String? = null,
+    val courseColor: String? = null
 ) {
     val slotKey: String get() = "$scheduleId|$date"
 }
@@ -36,9 +38,12 @@ data class AutoAttendancePlan(
     val excludeWeekends: Boolean,
     val generatedAt: String,
     val zones: List<LocationZone>,
-    val slots: List<PlannedSlot>
+    val slots: List<PlannedSlot>,
+    val timezone: String = DEFAULT_TIMEZONE
 ) {
     companion object {
+        const val DEFAULT_TIMEZONE = "Asia/Kolkata"
+
         fun fromJson(raw: String?): AutoAttendancePlan? {
             if (raw.isNullOrBlank()) return null
             return try {
@@ -105,18 +110,22 @@ data class AutoAttendancePlan(
                                 date = date,
                                 startTime = startTime,
                                 endTime = endTime,
-                                zoneIds = zoneIds
+                                zoneIds = zoneIds,
+                                courseIcon = s.optString("courseIcon").takeIf { it.isNotBlank() },
+                                courseColor = s.optString("courseColor").takeIf { it.isNotBlank() }
                             )
                         )
                     }
                 }
+                val tz = obj.optString("timezone").trim().ifBlank { DEFAULT_TIMEZONE }
                 AutoAttendancePlan(
                     enabled = obj.optBoolean("enabled", false),
                     markAbsentOnMiss = obj.optBoolean("markAbsentOnMiss", true),
                     excludeWeekends = obj.optBoolean("excludeWeekends", true),
                     generatedAt = obj.optString("generatedAt", ""),
                     zones = zones,
-                    slots = slots
+                    slots = slots,
+                    timezone = tz
                 )
             } catch (_: Exception) {
                 null

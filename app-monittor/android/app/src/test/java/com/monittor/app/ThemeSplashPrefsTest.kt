@@ -80,4 +80,24 @@ class ThemeSplashPrefsTest {
         assertEquals(0xFF151515.toInt(), fallbackDark.canvasBg)
         assertEquals(0xFF0D0D0D.toInt(), fallbackDark.chromeBg)
     }
+
+    @Test
+    fun `resolves matching splash theme resource for each dark palette`() {
+        assertEquals(
+            R.style.AppTheme_NoActionBarLaunch,
+            ThemeSplashPrefs.resolveSplashThemeResId("graphite")
+        )
+        assertEquals(
+            R.style.AppTheme_NoActionBarLaunch_Midnight,
+            ThemeSplashPrefs.resolveSplashThemeResId("midnight")
+        )
+        assertEquals(
+            R.style.AppTheme_NoActionBarLaunch_Obsidian,
+            ThemeSplashPrefs.resolveSplashThemeResId("obsidian")
+        )
+        assertEquals(
+            R.style.AppTheme_NoActionBarLaunch,
+            ThemeSplashPrefs.resolveSplashThemeResId(null)
+        )
+    }
 }

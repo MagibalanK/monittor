@@ -1,10 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, ne, not, or } from 'drizzle-orm';
-import {
-	extractPresetKey,
-	getPresetZoneByKey,
-	isPresetZoneId,
-	presetIdFromKey
-} from '$lib/locationPresets';
+import { extractPresetKey, isPresetZoneId } from '$lib/locationPresets';
+import { projectLocationState } from '$lib/server/locations';
 import { getDb } from '$lib/server/db';
 import {
 	attendanceRecords,
@@ -28,7 +24,7 @@ import { ScheduleWrites } from '$lib/server/writes/schedule';
 import { SemesterWrites } from '$lib/server/writes/semester';
 import type { Executor } from '$lib/server/writes/shared';
 import type { ActivitiesPlan, ActivitiesState } from './index';
-import { copyCourseZoneMap, copyLocationZone, diffActivitiesStates } from './index';
+import { copyActivitiesState, diffActivitiesStates } from './index';
 
 export type { ActivitiesPlan };
 export { diffActivitiesStates as diffStates };
@@ -46,72 +42,9 @@ export interface ServerActivitiesAdapter {
 	commit(nextState: ActivitiesState): Promise<void>;
 }
 
-function copyState(state: ActivitiesState): ActivitiesState {
-	return {
-		semesters: state.semesters.map((s) => ({ ...s })),
-		activeSemesterId: state.activeSemesterId,
-		courses: state.courses.map((c) => ({ ...c, schedules: c.schedules.map((s) => ({ ...s })) })),
-		records: state.records.map((r) => ({ ...r })),
-		...(state.sharedCancellations !== undefined
-			? { sharedCancellations: state.sharedCancellations.map((sc) => ({ ...sc })) }
-			: {}),
-		...(state.notes !== undefined ? { notes: state.notes.map((n) => ({ ...n })) } : {}),
-		...(state.dayNotes !== undefined
-			? { dayNotes: state.dayNotes.map((n) => ({ ...n })) }
-			: {}),
-		...(state.locationZones !== undefined
-			? { locationZones: state.locationZones.map(copyLocationZone) }
-			: {}),
-		...(state.courseZoneMap !== undefined
-			? { courseZoneMap: copyCourseZoneMap(state.courseZoneMap) }
-			: {})
-	};
-}
-
-function buildLocationState(
-	zoneRows: (typeof userLocationZones.$inferSelect)[],
-	bindingRows: {
-		courseId: string;
-		presetKey: string | null;
-		zoneId: string | null;
-	}[]
-) {
-	const locationZones = zoneRows.map((row) => ({
-		id: row.id,
-		name: row.name,
-		latitude: row.latitude,
-		longitude: row.longitude,
-		radiusMeters: row.radiusMeters,
-		polygon: Array.isArray(row.polygon) && row.polygon.length >= 3 ? row.polygon : null,
-		isPreset: false,
-		presetKey: null,
-		editable: true,
-		deletable: true
-	}));
-	const customIds = new Set(locationZones.map((z) => z.id));
-	const courseZoneMap: Record<string, string[]> = {};
-	for (const row of bindingRows) {
-		let mappedId: string | null = null;
-		if (row.presetKey) {
-			if (getPresetZoneByKey(row.presetKey)) {
-				mappedId = presetIdFromKey(row.presetKey);
-			}
-		} else if (row.zoneId && customIds.has(row.zoneId)) {
-			mappedId = row.zoneId;
-		}
-		if (!mappedId) continue;
-		const existing = courseZoneMap[row.courseId] ?? [];
-		if (!existing.includes(mappedId)) {
-			existing.push(mappedId);
-		}
-		courseZoneMap[row.courseId] = existing;
-	}
-	return { locationZones, courseZoneMap };
-}
-
 async function loadFromExecutor(executor: Executor, userId: string): Promise<ActivitiesState> {
 	const [userRow] = await executor
-		.select({ activeSemesterId: users.activeSemesterId })
+		.select({ activeSemesterId: users.activeSemesterId, dauthId: users.dauthId })
 		.from(users)
 		.where(eq(users.id, userId))
 		.limit(1);
@@ -141,7 +74,11 @@ async function loadFromExecutor(executor: Executor, userId: string): Promise<Act
 			.from(courseLocationZones)
 			.where(eq(courseLocationZones.userId, userId))
 	]);
-	const { locationZones, courseZoneMap } = buildLocationState(zoneRows, zoneBindingRows);
+	const { customZones: locationZones, courseZoneMap } = projectLocationState({
+		zoneRows,
+		bindingRows: zoneBindingRows,
+		isDauthUser: Boolean(userRow?.dauthId)
+	});
 	const semesterIds = semesterRows.map((s) => s.id);
 	// Reads resolve the active Semester but never persist it; undo/redo starts
 	// from a valid choice without a read path writing to the database.
@@ -588,8 +525,8 @@ export function createServerActivitiesAdapter({
 
 	async function loadState() {
 		const loaded = read ? await read(userId) : await loadFromExecutor(executor ?? getDb(), userId);
-		baseline = copyState(loaded);
-		return copyState(loaded);
+		baseline = copyActivitiesState(loaded);
+		return copyActivitiesState(loaded);
 	}
 
 	return {
@@ -599,13 +536,13 @@ export function createServerActivitiesAdapter({
 			const from = baseline ?? (await loadState());
 			const plan = diffActivitiesStates(from, nextState);
 			if (write) {
-				await write(userId, plan, copyState(from));
+				await write(userId, plan, copyActivitiesState(from));
 			} else if (executor) {
 				await writePlan(executor, userId, plan, from);
 			} else {
 				await getDb().transaction((tx) => writePlan(tx, userId, plan, from));
 			}
-			baseline = copyState(nextState);
+			baseline = copyActivitiesState(nextState);
 		}
 	};
 }

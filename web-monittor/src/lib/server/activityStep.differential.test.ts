@@ -12,7 +12,8 @@ import type {
 } from '$lib/types';
 import { extractPresetKey, isPresetZoneId } from '$lib/locationPresets';
 import type { ActivityDirection, UndoableActivity } from '$lib/types/history';
-import { applyActivityStep, buildStepPlan, type IdScope, type StepPlan } from './activityStep';
+import { planActivityStep } from '$lib/activities';
+import { applyActivityStep, type IdScope, type StepPlan } from './activityStep';
 import { createFakeExecutor, type FakeExecutor } from './writes/testUtils';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -584,7 +585,7 @@ const variants: VariantCase[] = [
 function dbFor(source: ActivitiesState): FakeExecutor {
 	return createFakeExecutor({
 		rows: {
-			users: [{ id: USER, activeSemesterId: source.activeSemesterId }],
+			users: [{ id: USER, activeSemesterId: source.activeSemesterId, dauthId: 'dauth-test-user' }],
 			semesters: source.semesters.map((s, index) => ({
 				...s,
 				userId: USER,
@@ -953,7 +954,7 @@ describe('targeted Activity step matches the adapter + diff write seam', () => {
 				courseIds: new Set<string>(),
 				scheduleIds: new Set<string>()
 			};
-			const plan = buildStepPlan(activity, direction, scope);
+			const plan = planActivityStep(activity, direction, undefined, scope).plan;
 			if (activity.type === 'COURSES_IMPORT' && direction === 'undo') {
 				for (const rec of source.records) {
 					if (scope.courseIds.has(rec.courseId)) {

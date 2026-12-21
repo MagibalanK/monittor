@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="1700"
+    android:interpolator="@android:interpolator/linear"
+    android:repeatCount="infinite"
+    android:repeatMode="restart">
+    <propertyValuesHolder
+        android:propertyName="translateX"
+        android:valueType="floatType">
+        <keyframe
+            android:fraction="0.0"
+            android:value="0.0" />
+        <keyframe
+            android:fraction="0.352941"
+            android:value="0.0" />
+        <keyframe
+            android:fraction="0.529412"
+            android:interpolator="@android:interpolator/fast_out_slow_in"
+            android:value="-8.5" />
+        <keyframe
+            android:fraction="0.6"
+            android:value="-8.5" />
+        <keyframe
+            android:fraction="0.823529"
+            android:interpolator="@android:interpolator/fast_out_slow_in"
+            android:value="2.5" />
+        <keyframe
+            android:fraction="0.894118"
+            android:value="2.5" />
+        <keyframe
+            android:fraction="1.0"
+            android:interpolator="@android:interpolator/fast_out_slow_in"
+            android:value="0.0" />
+    </propertyValuesHolder>
+</objectAnimator>

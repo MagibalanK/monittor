@@ -15,27 +15,37 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val api = ApiSyncClient(LocalStore(context))
+                val store = LocalStore.getInstance(context)
+                val api = ApiSyncClient(store)
+                val scheduleId = intent.getStringExtra(EXTRA_SCHEDULE_ID).orEmpty()
+                val date = intent.getStringExtra(EXTRA_DATE).orEmpty()
+                val slotKey = if (scheduleId.isNotBlank() && date.isNotBlank()) "$scheduleId|$date" else null
+
                 val ok = when (intent.action) {
                     ACTION_UNDO -> {
                         val activityJson = intent.getStringExtra(EXTRA_ACTIVITY_JSON).orEmpty()
-                        api.undoAutoAttendance(activityJson)
+                        val undone = api.undoAutoAttendance(activityJson)
+                        if (undone && slotKey != null) {
+                            store.markSlotResolved(slotKey, "UNDONE")
+                            ClassWindowScheduler.cancelSlotAlarms(context, slotKey)
+                        }
+                        undone
                     }
 
-                    ACTION_MARK_OD -> {
-                        val scheduleId = intent.getStringExtra(EXTRA_SCHEDULE_ID).orEmpty()
-                        val date = intent.getStringExtra(EXTRA_DATE).orEmpty()
-                        if (scheduleId.isNotBlank() && date.isNotBlank()) {
-                            api.markSlotOd(scheduleId, date)
-                        } else {
-                            false
-                        }
-                    }
+                    ACTION_MARK_PRESENT -> markSlot(context, api, store, slotKey, scheduleId, date, "ATTENDED")
+
+                    ACTION_MARK_ABSENT -> markSlot(context, api, store, slotKey, scheduleId, date, "ABSENT")
+
+                    ACTION_MARK_OD -> markSlot(context, api, store, slotKey, scheduleId, date, "OD")
 
                     else -> false
                 }
-                if (ok && notifId != 0) {
-                    NotificationManagerCompat.from(context).cancel(notifId)
+                if (ok) {
+                    if (notifId != 0) {
+                        NotificationManagerCompat.from(context).cancel(notifId)
+                    }
+                    TodayWidgetStore.markDataDirty(context, true)
+                    TodayWidgetRefreshWorker.enqueue(context)
                 }
             } finally {
                 pendingResult.finish()
@@ -43,8 +53,28 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun markSlot(
+        context: Context,
+        api: ApiSyncClient,
+        store: LocalStore,
+        slotKey: String?,
+        scheduleId: String,
+        date: String,
+        status: String
+    ): Boolean {
+        if (slotKey == null) return false
+        val updated = api.markSlotStatus(scheduleId, date, status)
+        if (updated) {
+            store.markSlotResolved(slotKey, status)
+            ClassWindowScheduler.cancelSlotAlarms(context, slotKey)
+        }
+        return updated
+    }
+
     companion object {
         const val ACTION_UNDO = "com.monittor.app.ACTION_UNDO_AUTO_MARK"
+        const val ACTION_MARK_PRESENT = "com.monittor.app.ACTION_MARK_PRESENT_AUTO_MARK"
+        const val ACTION_MARK_ABSENT = "com.monittor.app.ACTION_MARK_ABSENT_AUTO_MARK"
         const val ACTION_MARK_OD = "com.monittor.app.ACTION_MARK_OD_AUTO_MARK"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_ACTIVITY_JSON = "activity_json"

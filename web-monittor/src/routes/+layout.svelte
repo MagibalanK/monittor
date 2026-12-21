@@ -4,6 +4,7 @@
 	import AppUpdatePrompt from '$lib/components/AppUpdatePrompt.svelte';
 	import TopLoadingBar from '$lib/components/TopLoadingBar.svelte';
 	import { notifyNativeAppReady } from '$lib/mobile/autoAttendance';
+	import { hydrateHapticsPreferences } from '$lib/mobile/haptics';
 	import { initNativeBackButton, syncNativeStatusBar } from '$lib/mobile/nativeChrome';
 	import { isNativeAndroid } from '$lib/mobile/platform';
 	import { fromUserRow } from '$lib/preferences';
@@ -23,6 +24,7 @@
 	} = $props();
 
 	onMount(() => {
+		hydrateHapticsPreferences();
 		if (isNativeAndroid()) {
 			document.documentElement.classList.add('native-android');
 			let cancelled = false;

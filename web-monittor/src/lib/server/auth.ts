@@ -3,7 +3,7 @@ import { env as publicEnv } from '$env/dynamic/public';
 import type { Cookies } from '@sveltejs/kit';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { fromUserRow } from '$lib/preferences';
+import { DEFAULT_PREFERENCES, fromUserRow } from '$lib/preferences';
 import { DARK_THEME } from '$lib/theme';
 import { getDb } from './db';
 import { sessions, users, type UserRow } from './db/schema';
@@ -461,14 +461,14 @@ export async function upsertOAuthUser(profile: OAuthProfileInput): Promise<UserR
 			department: profile.department ?? null,
 			googleId: profile.provider === 'google' ? profile.providerId : null,
 			dauthId: profile.provider === 'dauth' ? profile.providerId : null,
-			defaultOdIsPresent: false,
-			compactMode: true,
-			launchOverviewView: 'donut',
-			themeMode: 'system',
-			darkPalette: 'graphite',
-			todaySwipeAction: false,
-			autoAttendanceEnabled: false,
-			autoMarkAbsentOnMiss: true
+			defaultOdIsPresent: DEFAULT_PREFERENCES.defaultOdIsPresent,
+			compactMode: DEFAULT_PREFERENCES.compactMode,
+			launchOverviewView: DEFAULT_PREFERENCES.launchOverviewView,
+			themeMode: DEFAULT_PREFERENCES.themeMode,
+			darkPalette: DEFAULT_PREFERENCES.darkPalette,
+			todaySwipeAction: DEFAULT_PREFERENCES.todaySwipeAction,
+			autoAttendanceEnabled: DEFAULT_PREFERENCES.autoAttendanceEnabled,
+			autoMarkAbsentOnMiss: DEFAULT_PREFERENCES.autoMarkAbsentOnMiss
 		})
 		.returning();
 

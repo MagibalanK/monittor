@@ -6,7 +6,6 @@
 		Crosshair,
 		Eye,
 		Lock,
-		MapPin,
 		Pencil,
 		Plus,
 		Redo2,
@@ -25,7 +24,9 @@
 		MAX_ZONE_RADIUS_METERS,
 		MIN_POLYGON_VERTICES,
 		MIN_ZONE_RADIUS_METERS,
+		clampZoneRadiusMeters,
 		computePolygonBounds,
+		isValidCoordinates
 	} from "$lib/locationPresets";
 	import {
 		clearLocalProbeLogs,
@@ -33,7 +34,6 @@
 		getLocalProbeLogs,
 		getNativePermissionStatus,
 		openBatteryOptimizationSettings,
-		openNativeAppSettings,
 		requestBackgroundLocationPermission,
 		requestForegroundLocationPermission,
 		requestNotificationPermission,
@@ -117,6 +117,13 @@
 
 	const allZones = $derived([...presets, ...customZones]);
 	const visibleCourses = $derived(courses.filter((c) => !c.hidden));
+	const hasAllRequiredPermissions = $derived(
+		permissionStatus !== null &&
+			permissionStatus.foregroundLocation &&
+			permissionStatus.backgroundLocation &&
+			permissionStatus.notifications &&
+			permissionStatus.ignoringBatteryOptimizations,
+	);
 	const canClearDraft = $derived(
 		zoneMode === "polygon"
 			? zonePolygon.length > 0
@@ -361,24 +368,9 @@
 		} else {
 			latitude = Number(zoneLatText);
 			longitude = Number(zoneLngText);
-			radiusMeters = Math.round(
-				Math.min(
-					MAX_ZONE_RADIUS_METERS,
-					Math.max(
-						MIN_ZONE_RADIUS_METERS,
-						Number(zoneRadius) || DEFAULT_ZONE_RADIUS_METERS,
-					),
-				),
-			);
+			radiusMeters = clampZoneRadiusMeters(Number(zoneRadius) || DEFAULT_ZONE_RADIUS_METERS);
 
-			if (
-				!Number.isFinite(latitude) ||
-				!Number.isFinite(longitude) ||
-				latitude < -90 ||
-				latitude > 90 ||
-				longitude < -180 ||
-				longitude > 180
-			) {
+			if (!isValidCoordinates(latitude, longitude)) {
 				zoneError = "Tap on the map or enter valid latitude & longitude.";
 				return;
 			}
@@ -483,7 +475,7 @@
 <section class="space-y-2.5 pt-1">
 	<div class="flex items-center justify-between gap-2 px-0.5">
 		<h3 class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle">
-			Auto Attendance (Location)
+			Auto Attendance
 		</h3>
 		{#if !nativeAndroid}
 			<span class="text-[11px] font-bold text-ink-muted">Android App Feature</span>
@@ -526,11 +518,16 @@
 					/>
 				</label>
 
-				{#if nativeAndroid && permissionStatus}
-					<div class="paper-card-sm p-3.5 bg-surface-muted space-y-2">
+				{#if nativeAndroid && permissionStatus && !hasAllRequiredPermissions}
+					{@const hasLocation =
+						permissionStatus.foregroundLocation &&
+						permissionStatus.backgroundLocation}
+					{@const hasBattery = permissionStatus.ignoringBatteryOptimizations}
+					{@const hasNotifications = permissionStatus.notifications}
+					<div class="space-y-2.5 px-0.5 py-1">
 						<div class="flex items-center justify-between gap-2">
 							<span class="text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5">
-								<ShieldCheck class="w-4 h-4 text-present-text" />
+								<ShieldCheck class="w-4 h-4 text-ink-muted" />
 								Android Permissions
 							</span>
 							<button
@@ -542,49 +539,70 @@
 							</button>
 						</div>
 
-						<div class="flex flex-wrap gap-1.5 text-[11.5px] font-bold">
-							{#if !permissionStatus.foregroundLocation || !permissionStatus.backgroundLocation}
-								<button
-									type="button"
-									onclick={() => (showDisclosureModal = true)}
-									class="paper-btn px-2.5 py-1 rounded-lg bg-absent-subtle text-absent-ink border border-absent-border"
-								>
-									Allow background location
-								</button>
-							{:else}
-								<span class="px-2 py-1 rounded-lg bg-present-soft text-present-text border border-edge-subtle">
-									Location: All the time ✓
+						{#if !hasLocation || !hasBattery}
+							<p class="text-[11.5px] font-semibold text-od-text leading-snug">
+								Auto-attendance won't work reliably unless Background location is allowed and Battery restriction is disabled.
+							</p>
+						{/if}
+
+						<div class="space-y-2">
+							<div class="flex items-center justify-between gap-3">
+								<span class="text-[13px] font-bold text-ink">
+									Background location
 								</span>
-							{/if}
+								{#if !hasLocation}
+									<button
+										type="button"
+										onclick={() => (showDisclosureModal = true)}
+										class="paper-btn px-3 py-1 rounded-lg bg-surface text-ink text-[11.5px] font-bold shrink-0"
+									>
+										Enable
+									</button>
+								{:else}
+									<span class="text-[11.5px] font-bold text-ink-muted shrink-0">
+										Enabled ✓
+									</span>
+								{/if}
+							</div>
 
-							{#if !permissionStatus.notifications}
-								<button
-									type="button"
-									onclick={() =>
-										void requestNotificationPermission().then(refreshPermissions)}
-									class="paper-btn px-2.5 py-1 rounded-lg bg-surface text-ink"
-								>
-									Allow notifications
-								</button>
-							{/if}
+							<div class="flex items-center justify-between gap-3">
+								<span class="text-[13px] font-bold text-ink">
+									Unrestricted battery
+								</span>
+								{#if !hasBattery}
+									<button
+										type="button"
+										onclick={() => void openBatteryOptimizationSettings()}
+										class="paper-btn px-3 py-1 rounded-lg bg-surface text-ink text-[11.5px] font-bold shrink-0"
+									>
+										Enable
+									</button>
+								{:else}
+									<span class="text-[11.5px] font-bold text-ink-muted shrink-0">
+										Enabled ✓
+									</span>
+								{/if}
+							</div>
 
-							{#if !permissionStatus.ignoringBatteryOptimizations}
-								<button
-									type="button"
-									onclick={() => void openBatteryOptimizationSettings()}
-									class="paper-btn px-2.5 py-1 rounded-lg bg-surface text-ink"
-								>
-									Disable battery restriction
-								</button>
-							{/if}
-
-							<button
-								type="button"
-								onclick={() => void openNativeAppSettings()}
-								class="px-2 py-1 rounded-lg text-ink-muted hover:text-ink underline underline-offset-2"
-							>
-								App settings
-							</button>
+							<div class="flex items-center justify-between gap-3">
+								<span class="text-[13px] font-bold text-ink">
+									Notifications
+								</span>
+								{#if !hasNotifications}
+									<button
+										type="button"
+										onclick={() =>
+											void requestNotificationPermission().then(refreshPermissions)}
+										class="paper-btn px-3 py-1 rounded-lg bg-surface text-ink text-[11.5px] font-bold shrink-0"
+									>
+										Enable
+									</button>
+								{:else}
+									<span class="text-[11.5px] font-bold text-ink-muted shrink-0">
+										Enabled ✓
+									</span>
+								{/if}
+							</div>
 						</div>
 					</div>
 				{/if}
@@ -592,8 +610,7 @@
 				<!-- Saved Locations -->
 				<div class="paper-card-sm p-3.5 bg-surface-muted space-y-2.5">
 					<div class="flex items-center justify-between gap-2">
-						<p class="text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5">
-							<MapPin class="w-3.5 h-3.5" />
+						<p class="text-[13px] font-extrabold text-ink">
 							Locations
 						</p>
 						<button

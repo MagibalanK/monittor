@@ -21,15 +21,6 @@ import { executeCte, uuidArraySql, type Executor } from './writes/shared';
 export type StepPlan = ActivitiesPlan;
 export type IdScope = ActivityScope;
 
-/** Thin shim around the canonical `planActivityStep` in `$lib/activities`. */
-export function buildStepPlan(
-	activity: UndoableActivity,
-	direction: ActivityDirection,
-	scope: IdScope
-): StepPlan {
-	return planActivityStep(activity, direction, undefined, scope).plan;
-}
-
 function buildForeignChecksSql(
 	userId: string,
 	plan: StepPlan,

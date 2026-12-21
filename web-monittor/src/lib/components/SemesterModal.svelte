@@ -156,7 +156,14 @@
 			? (semesters.find((s) => s.id === membersModalSemId) ?? null)
 			: null,
 	);
-	const hasChildModal = $derived(Boolean(confirmShareSem || membersModalSem));
+	let confirmRemoveAdmin = $state<{
+		semId: string;
+		userId: string;
+		label: string;
+	} | null>(null);
+	const hasChildModal = $derived(
+		Boolean(confirmShareSem || membersModalSem || confirmRemoveAdmin),
+	);
 
 	let addingAdminForSemId = $state<string | null>(null);
 	let adminEmail = $state("");
@@ -170,12 +177,6 @@
 
 	const controller = untrack(() =>
 		createSemesterController({
-			onCreate,
-			onJoin,
-			onUpdate,
-			onActivate,
-			onDelete,
-			onDuplicate,
 			onShareStateChange,
 			onToggleCourseHidden,
 			onDetailsChange: (next) => {
@@ -226,6 +227,7 @@
 		expandedAdminsSemId = null;
 		addingAdminForSemId = null;
 		editingAdminUserId = null;
+		confirmRemoveAdmin = null;
 		if (expandedId === semId) {
 			expandedId = null;
 			editingId = null;
@@ -255,7 +257,7 @@
 			return;
 		}
 		errorMessage = null;
-		controller.create(validated.payload);
+		onCreate(validated.payload);
 		const start = defaultStartDate();
 		newName = "";
 		newStart = start;
@@ -273,7 +275,7 @@
 		errorMessage = null;
 		joining = true;
 		try {
-			await controller.join(normalized);
+			await onJoin(normalized);
 			joinCode = "";
 			showCreateForm = false;
 		} catch (err) {
@@ -293,7 +295,7 @@
 			return;
 		}
 		errorMessage = null;
-		controller.update(editingId, validated.payload);
+		onUpdate(editingId, validated.payload);
 		editingId = null;
 	}
 
@@ -319,7 +321,7 @@
 		deletingId = sem.id;
 		errorMessage = null;
 		try {
-			await controller.remove(
+			await onDelete(
 				sem.id,
 				transfer.needsTransfer ? transferTargetUserId : undefined,
 			);
@@ -382,7 +384,7 @@
 		duplicatingId = semId;
 		errorMessage = null;
 		try {
-			await controller.duplicate(semId);
+			await onDuplicate(semId);
 		} catch (err) {
 			errorMessage =
 				err instanceof Error
@@ -448,6 +450,7 @@
 				err instanceof Error ? err.message : "Failed to remove admin.";
 		} finally {
 			adminBusy = false;
+			confirmRemoveAdmin = null;
 		}
 	}
 
@@ -482,6 +485,11 @@
 			if (confirmShareId) {
 				e.stopImmediatePropagation();
 				if (!sharingBusyId) confirmShareId = null;
+				return;
+			}
+			if (confirmRemoveAdmin) {
+				e.stopImmediatePropagation();
+				if (!adminBusy) confirmRemoveAdmin = null;
 				return;
 			}
 			if (confirmDeleteId) {
@@ -1061,11 +1069,15 @@
 																				<button
 																					type="button"
 																					disabled={adminBusy}
-																					onclick={() =>
-																						handleRemoveAdmin(
-																							sem.id,
-																							admin.userId,
-																						)}
+																					onclick={() => {
+																						confirmRemoveAdmin = {
+																							semId: sem.id,
+																							userId: admin.userId,
+																							label:
+																								admin.name ||
+																								admin.email,
+																						};
+																					}}
 																					class="p-1 rounded-md hover:bg-surface-hover text-ink-secondary disabled:opacity-50"
 																					title="Remove admin"
 																					aria-label="Remove admin"
@@ -1273,7 +1285,7 @@
 											disabled={isActive}
 											onclick={() => {
 												confirmDeleteId = null;
-												controller.activate(sem.id);
+												onActivate(sem.id);
 											}}
 											class="paper-btn px-3 py-1.5 rounded-xl text-[12.5px] font-extrabold transition-colors shrink-0 {isActive
 												? 'bg-surface-track text-ink-subtle opacity-55 cursor-not-allowed'
@@ -1596,6 +1608,92 @@
 					class="paper-btn px-4 py-2 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-present-ink disabled:opacity-50"
 				>
 					{isSharing ? "Sharing..." : "Share"}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if confirmRemoveAdmin}
+	<div
+		use:portal
+		use:lockScroll
+		transition:fade={{ duration: 160 }}
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+		onclick={(e) => {
+			if (e.target === e.currentTarget && !adminBusy) {
+				confirmRemoveAdmin = null;
+			}
+		}}
+		role="presentation"
+	>
+		<div
+			use:modalSwipeClose={{
+				onClose: () => {
+					if (!adminBusy) confirmRemoveAdmin = null;
+				},
+			}}
+			in:scale={{
+				start: 0.94,
+				duration: 200,
+				opacity: 0,
+				easing: cubicOut,
+			}}
+			out:modalExitTransition
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			aria-labelledby="confirm-remove-admin-title"
+		>
+			<div
+				data-modal-titlebar
+				class="flex items-start justify-between gap-3"
+			>
+				<div class="min-w-0">
+					<h3
+						id="confirm-remove-admin-title"
+						class="text-base font-extrabold text-ink leading-tight break-words"
+					>
+						Remove {confirmRemoveAdmin.label}?
+					</h3>
+					<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
+						They will lose admin access to this semester.
+					</p>
+				</div>
+				<button
+					type="button"
+					disabled={adminBusy}
+					onclick={() => (confirmRemoveAdmin = null)}
+					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0 disabled:opacity-50"
+					aria-label="Close remove admin confirmation"
+				>
+					<X class="w-4 h-4" />
+				</button>
+			</div>
+
+			<div class="flex items-center justify-end gap-2 pt-1">
+				<button
+					type="button"
+					disabled={adminBusy}
+					onclick={() => (confirmRemoveAdmin = null)}
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-[13px] font-bold text-ink-strong disabled:opacity-50"
+				>
+					Cancel
+				</button>
+				<button
+					type="button"
+					disabled={adminBusy}
+					onclick={() => {
+						if (!confirmRemoveAdmin) return;
+						void handleRemoveAdmin(
+							confirmRemoveAdmin.semId,
+							confirmRemoveAdmin.userId,
+						);
+					}}
+					class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink disabled:opacity-50"
+				>
+					{adminBusy ? "Removing..." : "Remove"}
 				</button>
 			</div>
 		</div>

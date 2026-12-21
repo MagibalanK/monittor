@@ -96,14 +96,14 @@ class ApiSyncClient(private val store: LocalStore) {
         }
     }
 
-    fun markSlotOd(scheduleId: String, date: String): Boolean {
+    fun markSlotStatus(scheduleId: String, date: String, status: String): Boolean {
         val token = store.getAuthToken() ?: return false
         val baseUrl = store.getApiBaseUrl()
 
         val payload = JSONObject().apply {
             put("scheduleId", scheduleId)
             put("date", date)
-            put("status", "OD")
+            put("status", status)
         }
 
         val request = Request.Builder()
@@ -116,6 +116,48 @@ class ApiSyncClient(private val store: LocalStore) {
             client.newCall(request).execute().use { it.isSuccessful }
         } catch (_: Exception) {
             false
+        }
+    }
+
+    fun clearSlotStatus(scheduleId: String, date: String): Boolean {
+        val token = store.getAuthToken() ?: return false
+        val baseUrl = store.getApiBaseUrl()
+
+        val payload = JSONObject().apply {
+            put("scheduleId", scheduleId)
+            put("date", date)
+        }
+
+        val request = Request.Builder()
+            .url("$baseUrl/api/attendance")
+            .header("Authorization", "Bearer $token")
+            .delete(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+
+        return try {
+            client.newCall(request).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun fetchBootstrapJson(todayIso: String): String? {
+        val token = store.getAuthToken() ?: return null
+        val baseUrl = store.getApiBaseUrl()
+
+        val request = Request.Builder()
+            .url("$baseUrl/api/bootstrap?today=$todayIso")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                response.body?.string()
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

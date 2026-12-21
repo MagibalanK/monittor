@@ -12,6 +12,8 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		scheduleId?: string;
 		date?: string;
 		status?: AttendanceStatus;
+		isSharedCancellation?: boolean;
+		clearedOverride?: boolean;
 		activity?: unknown;
 	};
 	const activity = parseActivity(body.activity, ATTENDANCE_ACTIVITY_TYPES);
@@ -33,6 +35,7 @@ export const DELETE: RequestHandler = async ({ locals, request }) => {
 	const body = (await request.json()) as {
 		scheduleId?: string;
 		date?: string;
+		uncancelShared?: boolean;
 		activity?: unknown;
 	};
 	const activity = parseActivity(body.activity, ATTENDANCE_ACTIVITY_TYPES);
@@ -56,6 +59,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		targetDate?: string;
 		startTime?: string | null;
 		endTime?: string | null;
+		isSharedCancellation?: boolean;
 		activity?: unknown;
 	};
 	const activity = parseActivity(body.activity, ATTENDANCE_ACTIVITY_TYPES);

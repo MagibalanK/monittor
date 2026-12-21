@@ -137,6 +137,17 @@
 	html.native-android * {
 		scrollbar-width: none;
 		-ms-overflow-style: none;
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	html.native-android input,
+	html.native-android textarea,
+	html.native-android [contenteditable]:not([contenteditable='false']) {
+		-webkit-user-select: text;
+		user-select: text;
+		-webkit-touch-callout: default;
 	}
 
 	html.native-android::-webkit-scrollbar,

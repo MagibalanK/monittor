@@ -4,10 +4,8 @@ import { isNativeAndroid } from '$lib/mobile/platform';
 import {
 	PWA_STORAGE_KEYS,
 	detectClientSurface,
-	formatLocalDayIso,
 	getManualInstallHint,
 	shouldReportClientSurface,
-	shouldShowDailyInstallReminder,
 	type ClientSurface,
 	type ClientSurfacePayload,
 	type ReportedSurfaceSnapshot
@@ -55,6 +53,7 @@ export const pwaInstallState: Readable<PwaInstallBannerState> = {
 
 let initialized = false;
 let dashboardSyncActive = false;
+let dismissedForPageLoad = false;
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 
 function readStorage(storage: 'local' | 'session', key: string): string | null {
@@ -134,23 +133,12 @@ async function resolveInstalledStatus(surface: ClientSurface): Promise<boolean> 
 	return readStorage('local', PWA_STORAGE_KEYS.installedOnDevice) === '1';
 }
 
-function evaluateDailyReminder() {
+function evaluateBannerVisibility() {
 	if (!dashboardSyncActive) return;
-	const current = get(stateStore);
-	const todayDay = formatLocalDayIso();
-	const lastShownDay = readStorage('local', PWA_STORAGE_KEYS.lastInstallReminderDay);
-
-	if (
-		shouldShowDailyInstallReminder({
-			surface: current.surface,
-			installed: current.installed,
-			lastShownDay,
-			todayDay
-		})
-	) {
-		writeStorage('local', PWA_STORAGE_KEYS.lastInstallReminderDay, todayDay);
-		stateStore.update((s) => ({ ...s, bannerVisible: true }));
-	}
+	stateStore.update((s) => ({
+		...s,
+		bannerVisible: s.surface === 'browser' && !dismissedForPageLoad
+	}));
 }
 
 /**
@@ -177,11 +165,12 @@ export function initPwaListeners() {
 			canPromptInstall: true,
 			manualHint: null
 		}));
-		evaluateDailyReminder();
+		evaluateBannerVisibility();
 	});
 
 	window.addEventListener('appinstalled', () => {
 		deferredPrompt = null;
+		dismissedForPageLoad = true;
 		writeStorage('local', PWA_STORAGE_KEYS.installedOnDevice, '1');
 		const nextSurface = detectClientSurface(window);
 		stateStore.update((s) => ({
@@ -238,17 +227,22 @@ export async function syncDashboardPwaState() {
 	dashboardSyncActive = true;
 
 	const surface = detectClientSurface(window);
+	stateStore.update((s) => ({
+		...s,
+		surface,
+		bannerVisible: surface === 'browser' && !dismissedForPageLoad
+	}));
+
 	const installed = await resolveInstalledStatus(surface);
 
 	stateStore.update((s) => ({
 		...s,
 		surface,
 		installed: installed || s.installed,
-		bannerVisible: surface === 'standalone' || installed ? false : s.bannerVisible
+		bannerVisible: surface === 'browser' && !dismissedForPageLoad
 	}));
 
 	void sendSurfaceTelemetry({ surface, installed });
-	evaluateDailyReminder();
 }
 
 export async function triggerPwaInstall() {
@@ -264,6 +258,7 @@ export async function triggerPwaInstall() {
 			await promptEvent.prompt();
 			const choice = await promptEvent.userChoice;
 			if (choice.outcome === 'accepted') {
+				dismissedForPageLoad = true;
 				writeStorage('local', PWA_STORAGE_KEYS.installedOnDevice, '1');
 				stateStore.update((s) => ({
 					...s,
@@ -295,7 +290,7 @@ export async function triggerPwaInstall() {
 }
 
 export function dismissPwaInstallBanner() {
-	writeStorage('local', PWA_STORAGE_KEYS.lastInstallReminderDay, formatLocalDayIso());
+	dismissedForPageLoad = true;
 	stateStore.update((s) => ({
 		...s,
 		bannerVisible: false,

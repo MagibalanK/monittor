@@ -47,7 +47,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
     ]
 )
 class AutoAttendancePlugin : Plugin() {
-    private val store by lazy { LocalStore(context) }
+    private val store by lazy { LocalStore.getInstance(context) }
 
     @PluginMethod
     fun setAuthSession(call: PluginCall) {
@@ -65,6 +65,8 @@ class AutoAttendancePlugin : Plugin() {
     fun clearAuthSession(call: PluginCall) {
         store.clearAuthSession()
         ClassWindowScheduler.schedulePlan(context, store, null)
+        TodayWidgetStore.clear(context)
+        TodayWidgetProvider.refreshAll(context)
         call.resolve()
     }
 
@@ -221,6 +223,7 @@ class AutoAttendancePlugin : Plugin() {
         val darkPalette = call.getString("darkPalette")
         ThemeSplashPrefs.saveThemePreference(context, themeMode, darkPalette)
         ThemeSplashPrefs.applySystemNightMode(context, themeMode)
+        TodayWidgetProvider.refreshAll(context)
         (activity as? MainActivity)?.applyCurrentTheme()
         call.resolve()
     }
@@ -228,6 +231,47 @@ class AutoAttendancePlugin : Plugin() {
     @PluginMethod
     fun notifyAppReady(call: PluginCall) {
         (activity as? MainActivity)?.markWebAppReady()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun consumePendingNavTab(call: PluginCall) {
+        val tab = (activity as? MainActivity)?.consumePendingNavTab()
+        call.resolve(JSObject().apply {
+            if (tab != null) put("tab", tab)
+        })
+    }
+
+    @PluginMethod
+    fun syncTodayWidget(call: PluginCall) {
+        val snapshotJson = call.getString("snapshotJson").orEmpty()
+        if (snapshotJson.isNotBlank()) {
+            TodayWidgetStore.saveSnapshotJson(context, snapshotJson)
+        }
+        TodayWidgetProvider.refreshAll(context)
+        TodayWidgetProvider.scheduleMidnightRefresh(context)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun consumeWidgetDataDirty(call: PluginCall) {
+        val dirty = TodayWidgetStore.consumeDataDirty(context)
+        call.resolve(JSObject().apply { put("dirty", dirty) })
+    }
+
+    @PluginMethod
+    fun setHapticsPreference(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", HapticHelper.DEFAULT_ENABLED) ?: HapticHelper.DEFAULT_ENABLED
+        val durationMs = call.getInt("durationMs", HapticHelper.DEFAULT_DURATION_MS) ?: HapticHelper.DEFAULT_DURATION_MS
+        HapticHelper.savePrefs(context, enabled, durationMs)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun vibrate(call: PluginCall) {
+        val durationMs = call.getInt("durationMs", HapticHelper.getDurationMs(context))
+            ?: HapticHelper.getDurationMs(context)
+        HapticHelper.vibrate(context, durationMs)
         call.resolve()
     }
 

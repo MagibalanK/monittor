@@ -61,6 +61,8 @@ export interface AutoAttendanceSlotDTO {
 	scheduleId: string;
 	courseId: string;
 	courseName: string;
+	courseIcon?: string;
+	courseColor?: string;
 	date: string;
 	startTime: string;
 	endTime: string;
@@ -71,6 +73,8 @@ export interface AutoAttendancePlanDTO {
 	enabled: boolean;
 	markAbsentOnMiss: boolean;
 	excludeWeekends: boolean;
+	/** IANA timezone used to interpret class dates and HH:mm start/end times. */
+	timezone?: string;
 	generatedAt: string;
 	semester: {
 		id: string;

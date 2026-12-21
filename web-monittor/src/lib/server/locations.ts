@@ -32,7 +32,7 @@ import type {
 } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
 import { isValidUuid } from '$lib/utils/ids';
-import { addDaysIso, getDayOfWeekFromIso, getTodayIso, isValidIsoDate } from '$lib/utils/dates';
+import { addDaysIso, DEFAULT_APP_TIMEZONE, getDayOfWeekFromIso, getTodayIso, isValidIsoDate } from '$lib/utils/dates';
 
 const MAX_ZONE_NAME_LEN = 60;
 const MAX_CUSTOM_ZONES_PER_USER = 50;
@@ -50,6 +50,41 @@ function toCustomZoneDto(row: typeof userLocationZones.$inferSelect): LocationZo
 		editable: true,
 		deletable: true
 	};
+}
+
+/** Shared DTO projection and DAuth preset gating for custom zones and course bindings. */
+export function projectLocationState(params: {
+	zoneRows: readonly (typeof userLocationZones.$inferSelect)[];
+	bindingRows: readonly { courseId: string; presetKey: string | null; zoneId: string | null }[];
+	isDauthUser: boolean;
+}): {
+	presets: LocationZoneDTO[];
+	customZones: LocationZoneDTO[];
+	courseZoneMap: Record<string, string[]>;
+} {
+	const customZones = params.zoneRows.map(toCustomZoneDto);
+	const customIds = new Set(customZones.map((z) => z.id));
+	const presets: LocationZoneDTO[] = params.isDauthUser ? [...NITT_LOCATION_PRESETS] : [];
+
+	const courseZoneMap: Record<string, string[]> = {};
+	for (const row of params.bindingRows) {
+		let mappedId: string | null = null;
+		if (row.presetKey) {
+			if (params.isDauthUser && getPresetZoneByKey(row.presetKey)) {
+				mappedId = presetIdFromKey(row.presetKey);
+			}
+		} else if (row.zoneId && customIds.has(row.zoneId)) {
+			mappedId = row.zoneId;
+		}
+		if (!mappedId) continue;
+		const existing = courseZoneMap[row.courseId] ?? [];
+		if (!existing.includes(mappedId)) {
+			existing.push(mappedId);
+		}
+		courseZoneMap[row.courseId] = existing;
+	}
+
+	return { presets, customZones, courseZoneMap };
 }
 
 function validateZoneInput(
@@ -148,27 +183,11 @@ export async function getUserLocationsState(
 			.where(eq(courseLocationZones.userId, user.id))
 	]);
 
-	const customZones = zoneRows.map(toCustomZoneDto);
-	const customIds = new Set(customZones.map((z) => z.id));
-	const presets: LocationZoneDTO[] = user.isDauthUser ? [...NITT_LOCATION_PRESETS] : [];
-
-	const courseZoneMap: Record<string, string[]> = {};
-	for (const row of bindingRows) {
-		let mappedId: string | null = null;
-		if (row.presetKey) {
-			if (user.isDauthUser && getPresetZoneByKey(row.presetKey)) {
-				mappedId = presetIdFromKey(row.presetKey);
-			}
-		} else if (row.zoneId && customIds.has(row.zoneId)) {
-			mappedId = row.zoneId;
-		}
-		if (!mappedId) continue;
-		const existing = courseZoneMap[row.courseId] ?? [];
-		if (!existing.includes(mappedId)) {
-			existing.push(mappedId);
-		}
-		courseZoneMap[row.courseId] = existing;
-	}
+	const { presets, customZones, courseZoneMap } = projectLocationState({
+		zoneRows,
+		bindingRows,
+		isDauthUser: Boolean(user.isDauthUser)
+	});
 
 	return {
 		presets,
@@ -531,6 +550,7 @@ export async function getMobileAutoAttendancePlan(
 			enabled: locationState.autoAttendanceEnabled,
 			markAbsentOnMiss: locationState.autoMarkAbsentOnMiss,
 			excludeWeekends: user.excludeWeekends,
+			timezone: DEFAULT_APP_TIMEZONE,
 			generatedAt: new Date().toISOString(),
 			semester: activeSem
 				? {
@@ -551,6 +571,7 @@ export async function getMobileAutoAttendancePlan(
 			enabled: locationState.autoAttendanceEnabled,
 			markAbsentOnMiss: locationState.autoMarkAbsentOnMiss,
 			excludeWeekends: user.excludeWeekends,
+			timezone: DEFAULT_APP_TIMEZONE,
 			generatedAt: new Date().toISOString(),
 			semester: null,
 			zones: allZones,
@@ -606,6 +627,8 @@ export async function getMobileAutoAttendancePlan(
 					scheduleId: schedule.id,
 					courseId: course.id,
 					courseName: course.name,
+					courseIcon: course.iconSvg,
+					courseColor: course.color,
 					date: dateIso,
 					startTime,
 					endTime,
@@ -626,6 +649,7 @@ export async function getMobileAutoAttendancePlan(
 		enabled: locationState.autoAttendanceEnabled,
 		markAbsentOnMiss: locationState.autoMarkAbsentOnMiss,
 		excludeWeekends: user.excludeWeekends,
+		timezone: DEFAULT_APP_TIMEZONE,
 		generatedAt: new Date().toISOString(),
 		semester: {
 			id: activeSem.id,

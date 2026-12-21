@@ -43,32 +43,17 @@ object NotificationHelper {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    fun showAutoMarkedNotification(
+    private fun buildBaseNotification(
         context: Context,
-        scheduleId: String,
-        date: String,
-        courseName: String,
-        status: String,
-        zoneName: String?,
-        activityJson: String
-    ) {
-        if (!canNotify(context)) return
-        ensureChannel(context)
-
-        val notifId = ("$scheduleId|$date").hashCode()
-        val title = if (status == "ATTENDED") {
-            "Marked $courseName Present"
-        } else {
-            "Marked $courseName Absent"
-        }
-        val body = if (status == "ATTENDED") {
-            if (!zoneName.isNullOrBlank()) "Detected inside $zoneName." else "Detected inside class location."
-        } else {
-            "Not detected inside class location during session."
-        }
-
+        notifId: Int,
+        title: String,
+        body: String,
+        courseIcon: String? = null,
+        courseColor: String? = null
+    ): NotificationCompat.Builder {
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_NAV_TAB, MainActivity.NAV_TAB_TIMETABLE)
         }
         val openPending = PendingIntent.getActivity(
             context,
@@ -77,19 +62,82 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_monittor)
+            .setColor(ContextCompat.getColor(context, R.color.colorPrimary))
+            .setLargeIcon(CourseIconRenderer.renderCourseBadge(context, courseIcon, courseColor))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openPending)
             .setAutoCancel(true)
+    }
+
+    private fun statusActionPendingIntent(
+        context: Context,
+        action: String,
+        notifId: Int,
+        requestCode: Int,
+        scheduleId: String,
+        date: String
+    ): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+            putExtra(NotificationActionReceiver.EXTRA_SCHEDULE_ID, scheduleId)
+            putExtra(NotificationActionReceiver.EXTRA_DATE, date)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun showAutoMarkedNotification(
+        context: Context,
+        scheduleId: String,
+        date: String,
+        courseName: String,
+        status: String,
+        zoneName: String?,
+        activityJson: String,
+        courseIcon: String? = null,
+        courseColor: String? = null
+    ) {
+        if (!canNotify(context)) return
+        ensureChannel(context)
+
+        val notifId = ("$scheduleId|$date").hashCode()
+        val isPresent = status == "ATTENDED"
+        val title = if (isPresent) {
+            "Marked $courseName Present"
+        } else {
+            "Marked $courseName Absent"
+        }
+        val body = if (isPresent) {
+            if (!zoneName.isNullOrBlank()) "Detected inside $zoneName." else "Detected inside class location."
+        } else {
+            "Not detected inside class location during session."
+        }
+
+        val builder = buildBaseNotification(
+            context = context,
+            notifId = notifId,
+            title = title,
+            body = body,
+            courseIcon = courseIcon,
+            courseColor = courseColor
+        )
 
         if (activityJson.isNotBlank()) {
             val undoIntent = Intent(context, NotificationActionReceiver::class.java).apply {
                 action = NotificationActionReceiver.ACTION_UNDO
                 putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
                 putExtra(NotificationActionReceiver.EXTRA_ACTIVITY_JSON, activityJson)
+                putExtra(NotificationActionReceiver.EXTRA_SCHEDULE_ID, scheduleId)
+                putExtra(NotificationActionReceiver.EXTRA_DATE, date)
             }
             val undoPending = PendingIntent.getBroadcast(
                 context,
@@ -100,19 +148,33 @@ object NotificationHelper {
             builder.addAction(0, "Undo", undoPending)
         }
 
-        val odIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = NotificationActionReceiver.ACTION_MARK_OD
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
-            putExtra(NotificationActionReceiver.EXTRA_SCHEDULE_ID, scheduleId)
-            putExtra(NotificationActionReceiver.EXTRA_DATE, date)
+        if (isPresent) {
+            builder.addAction(
+                0,
+                "Mark Absent",
+                statusActionPendingIntent(
+                    context = context,
+                    action = NotificationActionReceiver.ACTION_MARK_ABSENT,
+                    notifId = notifId,
+                    requestCode = notifId * 31 + 2,
+                    scheduleId = scheduleId,
+                    date = date
+                )
+            )
+        } else {
+            builder.addAction(
+                0,
+                "Mark Present",
+                statusActionPendingIntent(
+                    context = context,
+                    action = NotificationActionReceiver.ACTION_MARK_PRESENT,
+                    notifId = notifId,
+                    requestCode = notifId * 31 + 2,
+                    scheduleId = scheduleId,
+                    date = date
+                )
+            )
         }
-        val odPending = PendingIntent.getBroadcast(
-            context,
-            notifId * 31 + 2,
-            odIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        builder.addAction(0, "Mark OD", odPending)
 
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
     }
@@ -121,30 +183,47 @@ object NotificationHelper {
         context: Context,
         scheduleId: String,
         date: String,
-        courseName: String
+        courseName: String,
+        courseIcon: String? = null,
+        courseColor: String? = null
     ) {
         if (!canNotify(context)) return
         ensureChannel(context)
 
         val notifId = ("unverified|$scheduleId|$date").hashCode()
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openPending = PendingIntent.getActivity(
-            context,
-            notifId,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val builder = buildBaseNotification(
+            context = context,
+            notifId = notifId,
+            title = "Could not verify location for $courseName",
+            body = "No reliable GPS/network fix was available during class. Tap to mark manually.",
+            courseIcon = courseIcon,
+            courseColor = courseColor
         )
+            .addAction(
+                0,
+                "Mark Present",
+                statusActionPendingIntent(
+                    context = context,
+                    action = NotificationActionReceiver.ACTION_MARK_PRESENT,
+                    notifId = notifId,
+                    requestCode = notifId * 31 + 1,
+                    scheduleId = scheduleId,
+                    date = date
+                )
+            )
+            .addAction(
+                0,
+                "Mark Absent",
+                statusActionPendingIntent(
+                    context = context,
+                    action = NotificationActionReceiver.ACTION_MARK_ABSENT,
+                    notifId = notifId,
+                    requestCode = notifId * 31 + 2,
+                    scheduleId = scheduleId,
+                    date = date
+                )
+            )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Could not verify location for $courseName")
-            .setContentText("No reliable GPS/network fix was available during class. Tap to mark manually.")
-            .setContentIntent(openPending)
-            .setAutoCancel(true)
-            .build()
-
-        NotificationManagerCompat.from(context).notify(notifId, notification)
+        NotificationManagerCompat.from(context).notify(notifId, builder.build())
     }
 }

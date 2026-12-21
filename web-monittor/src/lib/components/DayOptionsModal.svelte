@@ -9,15 +9,8 @@
 		Eraser,
 		Sprout,
 		StickyNote,
-		Undo2,
 		X,
 	} from "lucide-svelte";
-	import {
-		recordScopedPush,
-		resolveActiveScopedUndoIds,
-		undoLatestScopedActivity,
-	} from "$lib/activities/scopedUndo";
-	import { activityHistory } from "$lib/stores/history";
 	import type { CalendarSlotItem } from "$lib/types";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
 	import { MAX_CLASS_NOTE_LENGTH } from "$lib/utils/constants";
@@ -39,7 +32,6 @@
 		onBulkMark,
 		onBulkUnmark,
 		onSaveNote,
-		onUndoActivity,
 	}: {
 		date: string;
 		slots: CalendarSlotItem[];
@@ -53,19 +45,10 @@
 		) => void;
 		onBulkUnmark: (date: string, slots: CalendarSlotItem[]) => void;
 		onSaveNote: (date: string, note: string) => void;
-		onUndoActivity?: (activityId: string) => boolean | void;
 	} = $props();
 
 	let noteDraft = $state(untrack(() => dayNote ?? ""));
 	let noteInputEl = $state<HTMLTextAreaElement | null>(null);
-	let trackedUndoIds = $state<string[]>([]);
-
-	const activeUndoIds = $derived(
-		resolveActiveScopedUndoIds(trackedUndoIds, $activityHistory.undoStack),
-	);
-	const canLocalUndo = $derived(
-		Boolean(onUndoActivity && activeUndoIds.length > 0),
-	);
 
 	const savedNote = $derived((dayNote ?? "").trim());
 	const trimmedNote = $derived(noteDraft.trim());
@@ -103,24 +86,12 @@
 	function triggerBulkMark(status: AttendanceStatus) {
 		if (!hasSlots || isAllStatus(status)) return;
 		if (status === "CANCELLED" && !allowCancel) return;
-		trackedUndoIds = recordScopedPush(trackedUndoIds, () =>
-			onBulkMark(date, slots, status),
-		);
+		onBulkMark(date, slots, status);
 	}
 
 	function triggerBulkUnmark() {
 		if (!hasAnyMarked) return;
-		trackedUndoIds = recordScopedPush(trackedUndoIds, () =>
-			onBulkUnmark(date, slots),
-		);
-	}
-
-	function handleLocalUndo() {
-		trackedUndoIds = undoLatestScopedActivity(
-			trackedUndoIds,
-			activeUndoIds,
-			onUndoActivity,
-		);
+		onBulkUnmark(date, slots);
 	}
 
 	function handleDone(e?: SubmitEvent) {
@@ -204,17 +175,6 @@
 			</div>
 
 			<div class="flex items-center gap-1.5 shrink-0">
-				{#if canLocalUndo}
-					<button
-						type="button"
-						onclick={handleLocalUndo}
-						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
-						title="Undo"
-						aria-label="Undo last change"
-					>
-						<Undo2 class="w-4 h-4" />
-					</button>
-				{/if}
 				<button
 					type="button"
 					onclick={onClose}

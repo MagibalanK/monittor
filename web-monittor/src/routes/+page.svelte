@@ -3,7 +3,16 @@
 	import { page } from "$app/stores";
 	import { onMount, untrack } from "svelte";
 	import { ArrowDownToLine, ArrowLeftRight, Globe, PlusCircle } from "lucide-svelte";
+	import { createDashboardSessionController } from "$lib/dashboard/sessionController";
 	import { logoutMobileSession } from "$lib/mobile/auth";
+	import {
+		consumeNativeWidgetDataDirty,
+		consumePendingNativeNavTab,
+	} from "$lib/mobile/autoAttendance";
+	import {
+		buildTodayWidgetSnapshot,
+		scheduleNativeTodayWidgetSync,
+	} from "$lib/mobile/widgetSync";
 	import { listenAppResume } from "$lib/mobile/nativeChrome";
 	import { isNativeAndroid } from "$lib/mobile/platform";
 	import { scheduleNativeAutoAttendanceSync } from "$lib/mobile/syncHelper";
@@ -169,7 +178,6 @@
 	let locationsLoaded = $state(false);
 	let locationsLoading = $state(false);
 	let locationsError = $state<string | null>(null);
-	let locationsFetchPromise: Promise<void> | null = null;
 	let todayIso = $state<string>(
 		untrack(() => initialCachedDashboard?.todayIso ?? data.initialTodayIso),
 	);
@@ -183,7 +191,6 @@
 		| DashboardPayload
 		| null = null;
 	let appliedBootstrapPromise: Promise<MobileBootstrapPayload> | null = null;
-	let bootstrapRequestSeq = 0;
 	let localCommitVersion = 0;
 	let applyingServerDashboard = false;
 
@@ -296,41 +303,59 @@
 		courseZoneMap,
 	}));
 
-	function ensureLocationsLoaded(force = false): Promise<void> {
-		if (locationsFetchPromise) return locationsFetchPromise;
-		if (locationsLoaded && !force) return Promise.resolve();
-		if ($saveStatus.pendingCount > 0) return Promise.resolve();
+	const sessionController = createDashboardSessionController({
+		fetchLocations: fetchLocationsApi,
+		persistPreferences: (patch) => {
+			clientPreferences.update(patch, () => updatePreferencesApi(patch));
+		},
+		scheduleNativeSync: () => scheduleNativeAutoAttendanceSync(),
+		getPendingSaveCount: () => $saveStatus.pendingCount,
+		getLocalCommitVersion: () => localCommitVersion,
+		isAnyModalOpen: () =>
+			showPreferencesModal ||
+			showNotesModal ||
+			showSemesterModal ||
+			showCourseFormModal ||
+			showImportCoursesModal ||
+			showAddHolidaysModal ||
+			showUndoHistoryModal ||
+			showUndoTodayConfirm ||
+			selectedDetailCourseId !== null,
+		isLocationsLoaded: () => locationsLoaded,
+		isDashboardReady: () => dashboardReady,
+		isUnauthorizedError: (err) => err instanceof ApiError && err.status === 401,
+		commitLocations: (customZones, nextCourseZoneMap) => {
+			activities.patchLocations(customZones, nextCourseZoneMap);
+		},
+		onLocationStatusChange: (patch) => {
+			if (patch.presets !== undefined) locationPresets = patch.presets;
+			if (patch.loaded !== undefined) locationsLoaded = patch.loaded;
+			if (patch.loading !== undefined) locationsLoading = patch.loading;
+			if (patch.error !== undefined) locationsError = patch.error;
+		},
+		onBootstrapUser: (user, isAdmin) => {
+			mobileUser = user;
+			mobileIsAdmin = isAdmin;
+			clientPreferences.hydrate(user);
+		},
+		onBootstrapUserOnly: (user) => {
+			saveCachedMobileUser(user);
+		},
+		onBootstrapApplied: (bootstrap, options) => {
+			saveCachedMobileBootstrap(bootstrap);
+			applyDashboardPayload(bootstrap.dashboard, options);
+		},
+		onUnauthorized: async () => {
+			clearMobileSessionToken();
+			await goto("/login", { replaceState: true });
+		},
+		onBootstrapError: (message) => {
+			dashboardError = message;
+		},
+	});
 
-		if (!locationsLoaded) {
-			locationsLoading = true;
-		}
-		locationsError = null;
-		const request = (async () => {
-			try {
-				const state = await fetchLocationsApi();
-				locationPresets = state.presets;
-				if ($saveStatus.pendingCount === 0) {
-					const current = activities.load();
-					activities.commit({
-						...current,
-						locationZones: state.customZones,
-						courseZoneMap: state.courseZoneMap,
-					});
-					locationsLoaded = true;
-				}
-			} catch (err) {
-				if (!locationsLoaded) {
-					locationsError =
-						err instanceof Error ? err.message : "Could not load locations.";
-				}
-			} finally {
-				locationsLoading = false;
-				locationsFetchPromise = null;
-			}
-		})();
-		locationsFetchPromise = request;
-		return request;
-	}
+	const ensureLocationsLoaded = sessionController.ensureLocationsLoaded;
+	const handlePersistPreferences = sessionController.persistPreferences;
 
 	const {
 		mark: handleMark,
@@ -408,58 +433,6 @@
 		}
 	}
 
-	async function consumeMobileBootstrap(
-		promise: Promise<MobileBootstrapPayload>,
-		seq: number,
-		hadCachedSnapshot: boolean,
-		startCommitVersion: number,
-	) {
-		try {
-			const bootstrap = await promise;
-			if (seq !== bootstrapRequestSeq) return;
-			mobileUser = bootstrap.user;
-			mobileIsAdmin = bootstrap.isAdmin;
-			clientPreferences.hydrate(bootstrap.user);
-
-			const hasUnsavedOrNewerLocalState =
-				hadCachedSnapshot &&
-				(localCommitVersion !== startCommitVersion ||
-					$saveStatus.pendingCount > 0 ||
-					showPreferencesModal ||
-					showNotesModal ||
-					showSemesterModal ||
-					showCourseFormModal ||
-					showImportCoursesModal ||
-					showAddHolidaysModal ||
-					showUndoHistoryModal ||
-					showUndoTodayConfirm ||
-					selectedDetailCourseId !== null);
-
-			if (hasUnsavedOrNewerLocalState) {
-				saveCachedMobileUser(bootstrap.user);
-				return;
-			}
-
-			saveCachedMobileBootstrap(bootstrap);
-			applyDashboardPayload(bootstrap.dashboard, {
-				skipLocationReload: hadCachedSnapshot && locationsLoaded,
-			});
-		} catch (err) {
-			if (seq !== bootstrapRequestSeq) return;
-			if (err instanceof ApiError && err.status === 401) {
-				clearMobileSessionToken();
-				await goto("/login", { replaceState: true });
-				return;
-			}
-			if (!hadCachedSnapshot && !dashboardReady) {
-				dashboardError =
-					err instanceof Error
-						? err.message
-						: "An error has occurred. Please try again";
-			}
-		}
-	}
-
 	async function handleRetryDashboard() {
 		dashboardError = null;
 		dashboardReady = false;
@@ -467,17 +440,16 @@
 		appliedBootstrapPromise = null;
 		if (data.bootstrapPromise && typeof window !== "undefined") {
 			const currentUrl = new URL(window.location.href);
-			const seq = ++bootstrapRequestSeq;
-			const startCommitVersion = localCommitVersion;
-			await consumeMobileBootstrap(
-				fetchMobileBootstrapApi({
+			const { seq, startCommitVersion } = sessionController.beginBootstrap();
+			await sessionController.consumeMobileBootstrap({
+				promise: fetchMobileBootstrapApi({
 					week: currentUrl.searchParams.get("week"),
 					today: currentUrl.searchParams.get("today"),
 				}),
 				seq,
-				false,
+				hadCachedSnapshot: false,
 				startCommitVersion,
-			);
+			});
 			return;
 		}
 		await invalidateAll();
@@ -512,19 +484,14 @@
 			}
 
 			const hadCachedSnapshot = cached !== null || dashboardReady;
-			const seq = ++bootstrapRequestSeq;
-			const startCommitVersion = localCommitVersion;
-			void consumeMobileBootstrap(
-				bootstrapPromise,
+			const { seq, startCommitVersion, cancel } = sessionController.beginBootstrap();
+			void sessionController.consumeMobileBootstrap({
+				promise: bootstrapPromise,
 				seq,
 				hadCachedSnapshot,
 				startCommitVersion,
-			);
-			return () => {
-				if (seq === bootstrapRequestSeq) {
-					bootstrapRequestSeq += 1;
-				}
-			};
+			});
+			return cancel;
 		}
 
 		if (!data.dashboard) return;
@@ -629,14 +596,55 @@
 			scheduleNativeAutoAttendanceSync(300);
 			return listenAppResume(() => {
 				if (
-					dashboardReady &&
-					activeSemesterId &&
-					!showCourseFormModal &&
-					!showSemesterModal &&
-					!showPreferencesModal
+					!dashboardReady ||
+					!activeSemesterId ||
+					showCourseFormModal ||
+					showSemesterModal ||
+					showPreferencesModal
 				) {
-					void prepareSemesterData(activeSemesterId);
+					return;
 				}
+				const semId = activeSemesterId;
+				void (async () => {
+					const dirty = await consumeNativeWidgetDataDirty();
+					if (dirty && $saveStatus.pendingCount === 0) {
+						try {
+							const fetched = await fetchSemesterDataApi(semId);
+							const current = activities.load();
+							if (
+								current.activeSemesterId === semId &&
+								$saveStatus.pendingCount === 0
+							) {
+								activities.commit({
+									...current,
+									semesters: fetched.semester
+										? current.semesters.map((s) =>
+												s.id === semId
+													? { ...s, ...fetched.semester }
+													: s,
+											)
+										: current.semesters,
+									courses: fetched.rawCourses,
+									records: fetched.records,
+									sharedCancellations:
+										fetched.sharedCancellations ?? [],
+									notes: fetched.notes ?? [],
+									dayNotes: fetched.dayNotes ?? [],
+								});
+								if (typeof fetched.syncVersion === "number") {
+									sharedSync.setKnownVersion(
+										semId,
+										fetched.syncVersion,
+									);
+								}
+								return;
+							}
+						} catch {
+							// Fall back to ensuring semester visibility from cache/network.
+						}
+					}
+					await prepareSemesterData(semId);
+				})();
 			});
 		}
 	});
@@ -1412,7 +1420,9 @@
 	let navDragging = $state(false);
 	let navSettling = $state(false);
 	let navDragScrollY = $state(0);
+	let navDragNeighborHeight = $state(0);
 	let navDragOriginTab = $state<MobileNavTab | null>(null);
+	let navDragViewportEl = $state<HTMLDivElement | null>(null);
 	let navSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
 	let inlineStats = $state<SharedSemesterStatsDTO | null>(null);
@@ -1457,6 +1467,7 @@
 		navSettling = false;
 		navDragOffsetPx = 0;
 		navDragScrollY = 0;
+		navDragNeighborHeight = 0;
 		navDragOriginTab = null;
 		activeNavTab = resolved;
 		if (typeof window !== "undefined") {
@@ -1492,6 +1503,18 @@
 		navSettling = false;
 		navDragOriginTab = activeNavTab;
 		navDragScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+		if (navDragViewportEl && typeof window !== "undefined") {
+			const rect = navDragViewportEl.getBoundingClientRect();
+			const visibleHeight = Math.max(
+				0,
+				window.innerHeight - (rect.top + navDragScrollY),
+			);
+			navDragNeighborHeight = Math.round(
+				Math.min(rect.height, visibleHeight),
+			);
+		} else {
+			navDragNeighborHeight = 0;
+		}
 		navDragOffsetPx = 0;
 	}
 
@@ -1515,6 +1538,7 @@
 			navSettling = false;
 			navDragOriginTab = null;
 			navDragScrollY = 0;
+			navDragNeighborHeight = 0;
 			navSettleTimer = null;
 			if (didSwitch && typeof window !== "undefined") {
 				window.scrollTo({ top: 0 });
@@ -1566,10 +1590,47 @@
 	});
 
 	$effect(() => {
-		if (showBottomNav && dashboardReady && activeNavTab === "settings") {
+		const settingsVisible = showBottomNav
+			? activeNavTab === "settings"
+			: showPreferencesModal;
+		if (
+			dashboardReady &&
+			settingsVisible &&
+			!locationsLoaded &&
+			$saveStatus.pendingCount === 0
+		) {
 			untrack(() => {
 				void ensureLocationsLoaded();
 			});
+		}
+	});
+
+	$effect(() => {
+		if (!isNativeAndroid() || !dashboardReady) return;
+		const snapshot = buildTodayWidgetSnapshot({
+			todayIso,
+			activeSemester,
+			todayClasses: view.todayClasses,
+			rawCourses,
+			sharedCancellations,
+		});
+		untrack(() => {
+			scheduleNativeTodayWidgetSync(snapshot);
+		});
+	});
+
+	function applyPendingNativeNavTab() {
+		if (!isNativeAndroid() || !dashboardReady || !showBottomNav) return;
+		void consumePendingNativeNavTab().then((tab) => {
+			if ((tab === "timetable" || tab === "home") && showBottomNav) {
+				selectNavTab(tab);
+			}
+		});
+	}
+
+	$effect(() => {
+		if (isNativeAndroid() && dashboardReady && showBottomNav) {
+			untrack(() => applyPendingNativeNavTab());
 		}
 	});
 
@@ -1580,10 +1641,15 @@
 				selectNavTab("home");
 			}
 		};
+		const onNativeNavigateTab = () => {
+			applyPendingNativeNavTab();
+		};
 		window.addEventListener("monittor:back", onNativeBack);
+		window.addEventListener("monittor:navigate-tab", onNativeNavigateTab);
 		return () => {
 			clearNavSettleTimer();
 			window.removeEventListener("monittor:back", onNativeBack);
+			window.removeEventListener("monittor:navigate-tab", onNativeNavigateTab);
 		};
 	});
 </script>
@@ -1605,7 +1671,7 @@
 	</footer>
 {/snippet}
 
-{#snippet emptySemesterState()}
+{#snippet emptySemesterState(scope: string)}
 	<div
 		class="flex-1 flex flex-col items-center justify-center text-center py-10 gap-3"
 	>
@@ -1616,7 +1682,7 @@
 			aria-hidden="true"
 		>
 			<defs>
-				<clipPath id="empty-cal-clip">
+				<clipPath id="empty-cal-clip-{scope}">
 					<rect x="22" y="20" width="76" height="68" rx="12" />
 				</clipPath>
 			</defs>
@@ -1635,7 +1701,7 @@
 			/>
 
 			<!-- Main calendar sheet + mint header -->
-			<g clip-path="url(#empty-cal-clip)">
+			<g clip-path="url(#empty-cal-clip-{scope})">
 				<rect
 					x="22"
 					y="20"
@@ -1733,7 +1799,7 @@
 	</div>
 {/snippet}
 
-{#snippet emptyCoursesState()}
+{#snippet emptyCoursesState(scope: string)}
 	{#if activeSemester}
 		<div class="flex justify-end px-0.5">
 			<button
@@ -1759,7 +1825,7 @@
 				aria-hidden="true"
 			>
 				<defs>
-					<clipPath id="empty-course-clip">
+					<clipPath id="empty-course-clip-{scope}">
 						<rect x="24" y="16" width="72" height="72" rx="10" />
 					</clipPath>
 				</defs>
@@ -1778,7 +1844,7 @@
 				/>
 
 				<!-- Main notebook/course card + blue spine + bookmark -->
-				<g clip-path="url(#empty-course-clip)">
+				<g clip-path="url(#empty-course-clip-{scope})">
 					<rect
 						x="24"
 						y="16"
@@ -1895,7 +1961,6 @@
 		onReschedule={handleReschedule}
 		onDeleteComp={handleDeleteComp}
 		onSaveNote={handleSaveNote}
-		onUndoActivity={handleUndoActivity}
 		onOpenCreateSemester={() => openSemestersView(true)}
 		onOpenSemesters={() => openSemestersView(false)}
 		onOpenCreateCourse={() => {
@@ -1910,12 +1975,6 @@
 	<AttendanceDonut
 		courses={view.courses}
 		globalStats={view.globalStats}
-		sharedStatsHref={activeSemester?.isShared
-			? `/stats?semester=${encodeURIComponent(activeSemester.id)}`
-			: null}
-		onOpenSharedStats={showBottomNav && activeSemester?.isShared
-			? () => selectNavTab("stats")
-			: undefined}
 		onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
 	/>
 {/snippet}
@@ -1953,7 +2012,6 @@
 		onBulkMarkDay={handleBulkMarkDay}
 		onBulkUnmarkDay={handleBulkUnmarkDay}
 		onSaveDayNote={handleSaveDayNote}
-		onUndoActivity={handleUndoActivity}
 		onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
 	/>
 {/snippet}
@@ -2038,6 +2096,7 @@
 			</div>
 		{:else if showBottomNav}
 			<div
+				bind:this={navDragViewportEl}
 				class="tab-pager-viewport overflow-x-clip w-full flex-1 flex flex-col"
 				use:tabSwipe={{
 					enabled: true,
@@ -2059,6 +2118,10 @@
 							isTransitioning &&
 							Math.abs(idx - navDragOriginIndex) <= 1}
 						{@const isSlideVisible = isActive || isNeighbor}
+						{@const isNeighborSlide =
+							!isActive &&
+							isNeighbor &&
+							(tab !== navDragOriginTab || navDragScrollY === 0)}
 						{@const shouldOffsetY =
 							isTransitioning &&
 							navDragOriginTab !== null &&
@@ -2066,8 +2129,11 @@
 						<div
 							class="tab-pager-slide shrink-0 min-w-0 flex flex-col"
 							class:is-hidden={!isSlideVisible}
-							class:is-neighbor={!isActive && isNeighbor && tab !== navDragOriginTab}
-							style="width: {100 / navTabs.length}%;{shouldOffsetY && navDragScrollY > 0
+							class:is-neighbor={isNeighborSlide}
+							style="width: {100 / navTabs.length}%;{isNeighborSlide &&
+							navDragNeighborHeight > 0
+								? ` --tab-neighbor-height: ${navDragNeighborHeight}px;`
+								: ''}{shouldOffsetY && navDragScrollY > 0
 								? ` transform: translateY(${navDragScrollY}px);`
 								: ''}"
 							inert={!isActive}
@@ -2077,9 +2143,9 @@
 							>
 								{#if tab === "home"}
 									{#if !activeSemester}
-										{@render emptySemesterState()}
+										{@render emptySemesterState("home")}
 									{:else if view.courses.length === 0}
-										{@render emptyCoursesState()}
+										{@render emptyCoursesState("home")}
 									{:else}
 										<div class="space-y-5">
 											{@render todayClassesBlock()}
@@ -2088,9 +2154,9 @@
 									{/if}
 								{:else if tab === "timetable"}
 									{#if !activeSemester}
-										{@render emptySemesterState()}
+										{@render emptySemesterState("timetable")}
 									{:else if view.courses.length === 0}
-										{@render emptyCoursesState()}
+										{@render emptyCoursesState("timetable")}
 									{:else}
 										{@render timetableBlock()}
 									{/if}
@@ -2139,16 +2205,7 @@
 											onUndoActivity={handleUndoActivity}
 											onRedoActivity={handleRedoActivity}
 											onOpenHistory={() => (showUndoHistoryModal = true)}
-											onPersist={(patch) => {
-												clientPreferences.update(patch, () => updatePreferencesApi(patch));
-												if (
-													"autoAttendanceEnabled" in patch ||
-													"autoMarkAbsentOnMiss" in patch ||
-													"excludeWeekends" in patch
-												) {
-													scheduleNativeAutoAttendanceSync();
-												}
-											}}
+											onPersist={handlePersistPreferences}
 											onDeleteAccount={handleDeleteAccount}
 										/>
 										{@render appFooter()}
@@ -2178,9 +2235,9 @@
 				</div>
 			</div>
 		{:else if !activeSemester}
-			{@render emptySemesterState()}
+			{@render emptySemesterState("desktop")}
 		{:else if view.courses.length === 0}
-			{@render emptyCoursesState()}
+			{@render emptyCoursesState("desktop")}
 		{:else}
 			{@render todayClassesBlock()}
 			{@render attendanceOverviewBlock()}
@@ -2317,7 +2374,6 @@
 		onBulkMarkDay={handleBulkMarkDay}
 		onBulkUnmarkDay={handleBulkUnmarkDay}
 		onSaveDayNote={handleSaveDayNote}
-		onUndoActivity={handleUndoActivity}
 	/>
 {/if}
 
@@ -2339,16 +2395,7 @@
 		onRedoActivity={handleRedoActivity}
 		onOpenHistory={() => (showUndoHistoryModal = true)}
 		onClose={() => (showPreferencesModal = false)}
-		onPersist={(patch) => {
-			clientPreferences.update(patch, () => updatePreferencesApi(patch));
-			if (
-				"autoAttendanceEnabled" in patch ||
-				"autoMarkAbsentOnMiss" in patch ||
-				"excludeWeekends" in patch
-			) {
-				scheduleNativeAutoAttendanceSync();
-			}
-		}}
+		onPersist={handlePersistPreferences}
 		onDeleteAccount={handleDeleteAccount}
 	/>
 {/if}
@@ -2386,7 +2433,8 @@
 	}
 
 	.tab-pager-slide.is-neighbor {
-		max-height: 100dvh;
+		height: var(--tab-neighbor-height, auto);
+		max-height: var(--tab-neighbor-height, 100dvh);
 		align-self: flex-start;
 		overflow: hidden;
 		pointer-events: none;

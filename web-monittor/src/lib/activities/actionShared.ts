@@ -1,16 +1,12 @@
-import { enqueueDbSave } from '$lib/stores/saveStatus';
 import type {
 	AttendanceRecordDTO,
-	ClassNoteDTO,
-	DayNoteDTO,
 	RawCourseDTO,
 	SemesterDTO,
 	SharedCancellationDTO
 } from '$lib/types';
 import type { UndoableActivity } from '$lib/types/history';
+import type { AttendanceStatus } from '$lib/utils/calculations';
 import { canEditCourseShared, isSharedCancellationLocked } from '$lib/utils/sharedSemester';
-import { Activities, type ActivitiesState } from './index';
-import { activityReadKeys, activitySaveKeys } from './key';
 
 export interface ActionSink {
 	applyForward(
@@ -20,14 +16,6 @@ export interface ActionSink {
 	): void;
 	/** Defaults to true for active-Semester undo history; false omits activity logging on inactive edits. */
 	readonly includeActivity?: boolean;
-}
-
-export interface SnapshotData {
-	rawCourses: RawCourseDTO[];
-	records: AttendanceRecordDTO[];
-	sharedCancellations?: SharedCancellationDTO[];
-	notes: ClassNoteDTO[];
-	dayNotes: DayNoteDTO[];
 }
 
 export interface ResolvedSlotCancellation {
@@ -76,55 +64,106 @@ export function resolveSlotCancellation(params: {
 	return { course, isSharedSem, canEditShared, isLocked, prevPersonal, prevShared };
 }
 
-const SNAPSHOT_LOCAL_USER_ID = '00000000-0000-4000-8000-000000000001';
+export type PlannedSlotMark =
+	| {
+			kind: 'shared_cancel';
+			before: AttendanceRecordDTO | null;
+			after: null;
+			sharedBefore: SharedCancellationDTO | null;
+			sharedAfter: SharedCancellationDTO;
+	  }
+	| {
+			kind: 'personal_mark';
+			before: AttendanceRecordDTO | null;
+			after: AttendanceRecordDTO;
+			sharedBefore: SharedCancellationDTO | null;
+			sharedAfter: null | undefined;
+	  };
 
-/**
- * Adapts an inactive Semester snapshot cache to the same `ActionSink` interface as
- * `ClientActivitiesAdapter`, so inactive edits run the exact same slot/day planning,
- * shared-cancellation guards, and canonical `Activities.apply` state transitions.
- */
-export function createSnapshotActionSink(options: {
-	getSemesterId: () => string | null;
-	getSemester: () => SemesterDTO | null;
-	getSnapshot: (semesterId: string) => SnapshotData | undefined;
-	onUpdateSnapshot: (semesterId: string, next: SnapshotData) => void;
-	userId?: string;
-	enqueueSave?: (
-		task: () => Promise<unknown>,
-		keys?: string | string[],
-		exclusive?: boolean,
-		readKeys?: string | string[]
-	) => void;
-}): ActionSink {
-	const enqueue = options.enqueueSave ?? enqueueDbSave;
-	const userId = options.userId ?? SNAPSHOT_LOCAL_USER_ID;
+/** Canonical shared-cancellation & permission transition planner for single-slot and bulk marks. */
+export function planSlotMarkTransition(
+	resolved: ResolvedSlotCancellation,
+	input: {
+		courseId: string;
+		scheduleId: string;
+		date: string;
+		status: AttendanceStatus;
+		nowIso: string;
+	}
+): PlannedSlotMark | null {
+	if (resolved.isSharedSem && input.status === 'CANCELLED') {
+		if (!resolved.canEditShared) return null;
+		if (resolved.prevShared && !resolved.prevPersonal) return null;
+		return {
+			kind: 'shared_cancel',
+			before: resolved.prevPersonal,
+			after: null,
+			sharedBefore: resolved.prevShared,
+			sharedAfter: {
+				courseId: input.courseId,
+				scheduleId: input.scheduleId,
+				date: input.date,
+				updatedAt: input.nowIso
+			}
+		};
+	}
 
+	if (resolved.isLocked) return null;
+
+	const prevShared = resolved.isSharedSem && resolved.canEditShared ? resolved.prevShared : null;
 	return {
-		includeActivity: false,
-		applyForward(activity, persist) {
-			const semId = options.getSemesterId();
-			if (!semId) return;
-			const current = options.getSnapshot(semId);
-			if (!current) return;
-			const semester = options.getSemester();
-			const baseState: ActivitiesState = {
-				semesters: semester ? [semester] : [],
-				activeSemesterId: semId,
-				courses: current.rawCourses,
-				records: current.records,
-				sharedCancellations: current.sharedCancellations ?? [],
-				notes: current.notes,
-				dayNotes: current.dayNotes
-			};
-			const nextState = Activities.apply(baseState, activity, 'redo', userId);
-			options.onUpdateSnapshot(semId, {
-				rawCourses: nextState.courses,
-				records: nextState.records,
-				sharedCancellations: nextState.sharedCancellations ?? [],
-				notes: nextState.notes ?? [],
-				dayNotes: nextState.dayNotes ?? []
-			});
-			enqueue(persist, activitySaveKeys(activity), false, activityReadKeys(activity));
-		}
+		kind: 'personal_mark',
+		before: resolved.prevPersonal,
+		after: {
+			courseId: input.courseId,
+			scheduleId: input.scheduleId,
+			date: input.date,
+			status: input.status,
+			updatedAt: input.nowIso
+		},
+		sharedBefore: prevShared,
+		sharedAfter: prevShared ? null : undefined
+	};
+}
+
+export interface PlannedSlotUnmark {
+	before: AttendanceRecordDTO | null;
+	sharedBefore: SharedCancellationDTO | null;
+	shouldUncancelShared: boolean;
+}
+
+/** Canonical shared-cancellation & override transition planner for unmarking a slot. */
+export function planSlotUnmarkTransition(
+	resolved: ResolvedSlotCancellation,
+	options: { allowSharedOnly?: boolean } = {}
+): PlannedSlotUnmark | null {
+	const allowSharedOnly = options.allowSharedOnly !== false;
+	if (!resolved.isSharedSem) {
+		if (!resolved.prevPersonal) return null;
+		return {
+			before: resolved.prevPersonal,
+			sharedBefore: null,
+			shouldUncancelShared: false
+		};
+	}
+
+	if (resolved.isLocked) return null;
+
+	if (resolved.prevPersonal && !resolved.prevPersonal.clearedOverride) {
+		const shouldUncancelShared = Boolean(
+			allowSharedOnly && resolved.prevShared && resolved.canEditShared
+		);
+		return {
+			before: resolved.prevPersonal,
+			sharedBefore: shouldUncancelShared ? resolved.prevShared : null,
+			shouldUncancelShared
+		};
+	}
+
+	if (!allowSharedOnly || !resolved.prevShared || !resolved.canEditShared) return null;
+	return {
+		before: resolved.prevPersonal,
+		sharedBefore: resolved.prevShared,
+		shouldUncancelShared: true
 	};
 }

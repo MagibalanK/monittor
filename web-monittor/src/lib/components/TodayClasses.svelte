@@ -41,7 +41,6 @@
 		onReschedule,
 		onDeleteComp,
 		onSaveNote,
-		onUndoActivity,
 		onOpenCreateSemester,
 		onOpenSemesters,
 		onOpenCreateCourse,
@@ -59,7 +58,6 @@
 		onReschedule: (slot: CalendarSlotItem, targetDate: string) => void;
 		onDeleteComp: (scheduleId: string) => void;
 		onSaveNote: (slot: CalendarSlotItem, note: string) => void;
-		onUndoActivity?: (activityId: string) => boolean | void;
 		onOpenCreateSemester: () => void;
 		onOpenSemesters: () => void;
 		onOpenCreateCourse: () => void;
@@ -238,7 +236,6 @@
 						onReschedule={canEditSlot ? onReschedule : undefined}
 						onDeleteComp={canEditSlot ? onDeleteComp : undefined}
 						{onSaveNote}
-						{onUndoActivity}
 					/>
 				</div>
 			{/each}

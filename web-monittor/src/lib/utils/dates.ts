@@ -1,6 +1,7 @@
 import type { DayOfWeek } from './calculations';
 
 export const DAYS_ORDER: DayOfWeek[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+export const DEFAULT_APP_TIMEZONE = 'Asia/Kolkata';
 
 export const DAY_LABELS: Record<DayOfWeek, string> = {
 	MON: 'Mon',

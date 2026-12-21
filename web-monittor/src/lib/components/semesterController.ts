@@ -42,12 +42,6 @@ export interface SemesterSharingApiAdapter {
 }
 
 export interface SemesterControllerCallbacks {
-	onCreate: (payload: SemesterPayload) => void;
-	onJoin: (code: string) => Promise<void>;
-	onUpdate: (id: string, payload: SemesterPayload) => void;
-	onActivate: (id: string) => void;
-	onDelete: (id: string, transferToUserId?: string) => Promise<void> | void;
-	onDuplicate: (id: string) => Promise<void>;
 	onShareStateChange: (semesterId: string, patch: Partial<SemesterDTO>) => void;
 	onToggleCourseHidden: (semesterId: string, courseId: string, hidden: boolean) => Promise<void>;
 }
@@ -130,8 +124,8 @@ export function toggleCourseSelection(list: string[], id: string): string[] {
 }
 
 /**
- * Single controller seam for Semester CRUD, sharing, delegated-admin updates,
- * and cached sharing details so `SemesterModal.svelte` avoids direct API imports.
+ * Controller for Semester sharing, delegated-admin updates, and cached sharing details
+ * so `SemesterModal.svelte` avoids direct sharing API imports.
  */
 export function createSemesterController(options: SemesterControllerOptions) {
 	const api = options.sharingApi ?? defaultSharingApi;
@@ -223,12 +217,6 @@ export function createSemesterController(options: SemesterControllerOptions) {
 	}
 
 	return {
-		create: options.onCreate,
-		join: options.onJoin,
-		update: options.onUpdate,
-		activate: options.onActivate,
-		remove: options.onDelete,
-		duplicate: options.onDuplicate,
 		loadDetails,
 		share,
 		regenerateCode,

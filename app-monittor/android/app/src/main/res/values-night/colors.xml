@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_bg">@color/splash_bg_graphite</color>
+    <color name="splash_bg_daynight_midnight">@color/splash_bg_midnight</color>
+    <color name="splash_bg_daynight_obsidian">@color/splash_bg_obsidian</color>
     <color name="splash_icon_color">@color/brand_dark</color>
 </resources>

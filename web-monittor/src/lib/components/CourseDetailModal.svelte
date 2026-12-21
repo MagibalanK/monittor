@@ -18,7 +18,7 @@
 		AttendanceStatus,
 		TimelinePoint,
 	} from "$lib/utils/calculations";
-	import { projectForecast } from "$lib/forecast";
+	import { clampForecastAttended, projectForecast } from "$lib/forecast";
 	import {
 		applyGuardedNumericInput,
 		commitNumericDraft,
@@ -116,21 +116,13 @@
 	const combinedPoints = $derived([...baseTimeline, ...forecastPoints]);
 
 	function syncAttendedToBounds(nextTotal: number, odDelta = 0) {
-		const nextBasePresent =
-			course.stats.attended + (includeOd ? course.stats.od : 0);
-		const nextBaseConducted =
-			course.stats.attended + course.stats.absent + course.stats.od;
-		const nextUpcoming = Math.max(0, nextTotal - nextBaseConducted);
-		const nextMaxTotal = Math.max(FORECAST_MAX_CLASSES, nextBaseConducted);
-		const nextMaxAttended = Math.min(
-			nextMaxTotal,
-			Math.max(0, nextTotal),
-			nextBasePresent + nextUpcoming,
-		);
-		simAttended = Math.min(
-			nextMaxAttended,
-			Math.max(0, simAttended + odDelta),
-		);
+		simAttended = clampForecastAttended({
+			stats: course.stats,
+			includeOd,
+			simTotal: nextTotal,
+			candidateAttended: simAttended + odDelta,
+			maxTotalCap: FORECAST_MAX_CLASSES,
+		});
 		simAttendedText = String(simAttended);
 	}
 

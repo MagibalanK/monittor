@@ -2,7 +2,6 @@
 	import { tick } from "svelte";
 	import { spring } from "svelte/motion";
 	import {
-		BarChart3,
 		ChevronRight,
 		Donut,
 		ListCollapse,
@@ -17,8 +16,6 @@
 	let {
 		courses,
 		globalStats,
-		sharedStatsHref = null,
-		onOpenSharedStats,
 		onSelectCourse,
 	}: {
 		courses: CourseDTO[];
@@ -27,8 +24,6 @@
 			totalConducted: number;
 			percentage: number;
 		};
-		sharedStatsHref?: string | null;
-		onOpenSharedStats?: () => void;
 		onSelectCourse: (course: CourseDTO) => void;
 	} = $props();
 
@@ -690,41 +685,19 @@
 			Attendance Overview
 		</h2>
 
-		{#if courses.length > 0 || sharedStatsHref}
+		{#if courses.length > 0}
 			<div class="flex items-center gap-2 ml-auto">
-				{#if sharedStatsHref}
-					{#if onOpenSharedStats}
-						<button
-							type="button"
-							onclick={onOpenSharedStats}
-							class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
-						>
-							<BarChart3 class="w-3.5 h-3.5" />
-							<span>Shared Stats</span>
-						</button>
+				<button
+					type="button"
+					onclick={toggleView}
+					class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-forecast-subtle text-[13px] font-extrabold text-ink"
+				>
+					{#if detailedView}
+						<Donut class="w-3.5 h-3.5" /> Donut
 					{:else}
-						<a
-							href={sharedStatsHref}
-							class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
-						>
-							<BarChart3 class="w-3.5 h-3.5" />
-							<span>Shared Stats</span>
-						</a>
+						<ListCollapse class="w-3.5 h-3.5" /> Detailed
 					{/if}
-				{/if}
-				{#if courses.length > 0}
-					<button
-						type="button"
-						onclick={toggleView}
-						class="paper-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-forecast-subtle text-[13px] font-extrabold text-ink"
-					>
-						{#if detailedView}
-							<Donut class="w-3.5 h-3.5" /> Donut
-						{:else}
-							<ListCollapse class="w-3.5 h-3.5" /> Detailed
-						{/if}
-					</button>
-				{/if}
+				</button>
 			</div>
 		{/if}
 	</div>

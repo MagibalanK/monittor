@@ -169,6 +169,28 @@ export function copyCourseZoneMap(map: Record<string, string[]>): Record<string,
 	return out;
 }
 
+export function copyActivitiesState(state: ActivitiesState): ActivitiesState {
+	return {
+		semesters: state.semesters.map((s) => ({ ...s })),
+		activeSemesterId: state.activeSemesterId,
+		courses: state.courses.map((c) => ({ ...c, schedules: c.schedules.map((s) => ({ ...s })) })),
+		records: state.records.map((r) => ({ ...r })),
+		...(state.sharedCancellations !== undefined
+			? { sharedCancellations: state.sharedCancellations.map((sc) => ({ ...sc })) }
+			: {}),
+		...(state.notes !== undefined ? { notes: state.notes.map((n) => ({ ...n })) } : {}),
+		...(state.dayNotes !== undefined
+			? { dayNotes: state.dayNotes.map((n) => ({ ...n })) }
+			: {}),
+		...(state.locationZones !== undefined
+			? { locationZones: state.locationZones.map(copyLocationZone) }
+			: {}),
+		...(state.courseZoneMap !== undefined
+			? { courseZoneMap: copyCourseZoneMap(state.courseZoneMap) }
+			: {})
+	};
+}
+
 function assertId(value: unknown, label: string): asserts value is string {
 	if (typeof value !== 'string' || !UUID.test(value)) {
 		throw new Error(`Invalid ${label}: ${String(value)}`);

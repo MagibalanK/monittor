@@ -14,15 +14,8 @@
 		Sprout,
 		StickyNote,
 		TreePalm,
-		Undo2,
 		X,
 	} from "lucide-svelte";
-	import {
-		recordScopedPush,
-		resolveActiveScopedUndoIds,
-		undoLatestScopedActivity,
-	} from "$lib/activities/scopedUndo";
-	import { activityHistory } from "$lib/stores/history";
 	import { isDesktopHover } from "$lib/stores/inputMode";
 	import { resolvedTheme } from "$lib/stores/preferences";
 	import type {
@@ -94,7 +87,6 @@
 		onBulkMarkDay,
 		onBulkUnmarkDay,
 		onSaveDayNote,
-		onUndoActivity,
 		onSelectCourse,
 	}: {
 		courses: CourseDTO[];
@@ -133,7 +125,6 @@
 		) => void;
 		onBulkUnmarkDay: (date: string, slots: CalendarSlotItem[]) => void;
 		onSaveDayNote: (date: string, note: string) => void;
-		onUndoActivity?: (activityId: string) => boolean | void;
 		onSelectCourse: (course: CourseDTO) => void;
 	} = $props();
 
@@ -208,65 +199,12 @@
 		anchorEl: HTMLElement;
 	} | null>(null);
 	let dayPopup = $state<{ date: string; anchorEl: HTMLElement } | null>(null);
-	let trackedTimetableIds = $state<string[]>([]);
 
-	const activeTimetableIds = $derived(
-		resolveActiveScopedUndoIds(
-			trackedTimetableIds,
-			$activityHistory.undoStack,
-			activeSemester?.id ?? null,
-		),
-	);
-	const canTimetableUndo = $derived(
-		Boolean(onUndoActivity && activeTimetableIds.length > 0),
-	);
-
-	function recordTimetableAction(work: () => void) {
-		trackedTimetableIds = recordScopedPush(trackedTimetableIds, work);
-	}
-
-	const trackedMark = (slot: CalendarSlotItem, status: AttendanceStatus) =>
-		recordTimetableAction(() => onMark(slot, status));
-	const trackedUnmark = (slot: CalendarSlotItem) =>
-		recordTimetableAction(() => onUnmark(slot));
-	const trackedReschedule = (slot: CalendarSlotItem, targetDate: string) =>
-		recordTimetableAction(() => onReschedule(slot, targetDate));
-	const trackedAddComp = (payload: Parameters<typeof onAddComp>[0]) =>
-		recordTimetableAction(() => onAddComp(payload));
-	const trackedDeleteComp = (scheduleId: string) =>
-		recordTimetableAction(() => onDeleteComp(scheduleId));
-	const trackedSaveNote = (slot: CalendarSlotItem, note: string) =>
-		recordTimetableAction(() => onSaveNote(slot, note));
-	const trackedBulkMarkDay = (
-		date: string,
-		slots: CalendarSlotItem[],
-		status: AttendanceStatus,
-	) => recordTimetableAction(() => onBulkMarkDay(date, slots, status));
-	const trackedBulkUnmarkDay = (date: string, slots: CalendarSlotItem[]) =>
-		recordTimetableAction(() => onBulkUnmarkDay(date, slots));
-	const trackedSaveDayNote = (date: string, note: string) =>
-		recordTimetableAction(() => onSaveDayNote(date, note));
-
-	function handleNestedModalUndo(activityId: string): boolean | void {
-		const res = onUndoActivity?.(activityId);
-		if (res !== false) {
-			trackedTimetableIds = trackedTimetableIds.filter(
-				(id) => id !== activityId,
-			);
-		}
-		return res;
-	}
-
-	function handleTimetableUndo() {
+	function closeAllPopups() {
 		singleSlotPopup = null;
 		emptyCellPopup = null;
 		multiCellState = null;
 		dayPopup = null;
-		trackedTimetableIds = undoLatestScopedActivity(
-			trackedTimetableIds,
-			activeTimetableIds,
-			onUndoActivity,
-		);
 	}
 
 	function slotsForDate(date: string): CalendarSlotItem[] {
@@ -479,10 +417,7 @@
 				multiCellKey: multiCellState?.key ?? null,
 			})
 		) {
-			singleSlotPopup = null;
-			emptyCellPopup = null;
-			multiCellState = null;
-			dayPopup = null;
+			closeAllPopups();
 			if (canEditCourseForGrid(course)) {
 				openCompPrompt(course, date);
 			}
@@ -511,7 +446,7 @@
 		const startTime = compStartTime || null;
 		const endTime = compEndTime || null;
 		compTarget = null;
-		trackedAddComp({
+		onAddComp({
 			courseId: target.course.id,
 			specificDate: target.date,
 			startTime,
@@ -524,10 +459,7 @@
 
 	function handleToggleCutoff(date: string) {
 		if (shouldSuppressSwipeClick()) return;
-		singleSlotPopup = null;
-		emptyCellPopup = null;
-		multiCellState = null;
-		dayPopup = null;
+		closeAllPopups();
 		onSelectCutoffDate?.(cutoffDate === date ? null : date);
 	}
 
@@ -685,7 +617,7 @@
 				handleCellPointerDown(targetKey.startsWith("multi:"))}
 			onclick={() => {
 				if (isLocked || popupClickGuard.consumeSuppressedClick()) return;
-				trackedMark(targetSlot, "ATTENDED");
+				onMark(targetSlot, "ATTENDED");
 			}}
 			class="flex items-center justify-center bg-present hover:bg-present-hover text-present-ink font-extrabold leading-none {isCompact
 				? 'text-sm'
@@ -702,7 +634,7 @@
 				handleCellPointerDown(targetKey.startsWith("multi:"))}
 			onclick={() => {
 				if (isLocked || popupClickGuard.consumeSuppressedClick()) return;
-				trackedMark(targetSlot, "ABSENT");
+				onMark(targetSlot, "ABSENT");
 			}}
 			class="flex items-center justify-center bg-absent hover:bg-absent-hover text-absent-ink border-x border-edge-soft font-extrabold leading-none {isCompact
 				? 'text-sm'
@@ -750,10 +682,7 @@
 					type="button"
 					aria-pressed={showWeekends}
 					onclick={() => {
-						singleSlotPopup = null;
-						emptyCellPopup = null;
-						multiCellState = null;
-						dayPopup = null;
+						closeAllPopups();
 						onToggleWeekends?.();
 					}}
 					class="paper-btn shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-[12.5px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer {showWeekends
@@ -776,18 +705,6 @@
 			{/if}
 
 			<div class="flex items-stretch gap-2 ml-auto">
-				{#if canTimetableUndo}
-					<button
-						type="button"
-						onclick={handleTimetableUndo}
-						class="paper-btn px-2 py-1.5 rounded-xl bg-surface hover:bg-surface-muted-hover inline-flex items-center justify-center text-ink"
-						title="Undo"
-						aria-label="Undo last timetable action"
-					>
-						<Undo2 class="w-4 h-4" />
-					</button>
-				{/if}
-
 				<div
 					class="inline-flex items-center rounded-xl border-[1.5px] border-edge bg-surface text-ink overflow-hidden"
 				>
@@ -1145,10 +1062,7 @@
 							onDragStart: clearSlideIn,
 							onSuppressClick: markSwipeClickSuppressed,
 							onSwipeCommit: () => {
-								singleSlotPopup = null;
-								emptyCellPopup = null;
-								multiCellState = null;
-								dayPopup = null;
+								closeAllPopups();
 								kebabMenuOpen = false;
 							},
 							onNavigateWeek: (dir) => {
@@ -1466,12 +1380,11 @@
 			? (multiCellState?.anchorEl ?? null)
 			: menu.popup.anchorEl}
 		onClose={() => (singleSlotPopup = null)}
-		onMark={trackedMark}
-		onUnmark={trackedUnmark}
-		onReschedule={menu.allowEdit ? trackedReschedule : undefined}
-		onDeleteComp={menu.allowEdit ? trackedDeleteComp : undefined}
-		onSaveNote={trackedSaveNote}
-		onUndoActivity={handleNestedModalUndo}
+		{onMark}
+		{onUnmark}
+		onReschedule={menu.allowEdit ? onReschedule : undefined}
+		onDeleteComp={menu.allowEdit ? onDeleteComp : undefined}
+		{onSaveNote}
 	/>
 {/each}
 
@@ -1490,10 +1403,9 @@
 		allowCancel={allowCancelDay}
 		anchorEl={dayPopup.anchorEl}
 		onClose={() => (dayPopup = null)}
-		onBulkMark={trackedBulkMarkDay}
-		onBulkUnmark={trackedBulkUnmarkDay}
-		onSaveNote={trackedSaveDayNote}
-		onUndoActivity={handleNestedModalUndo}
+		onBulkMark={onBulkMarkDay}
+		onBulkUnmark={onBulkUnmarkDay}
+		onSaveNote={onSaveDayNote}
 	/>
 {/if}
 

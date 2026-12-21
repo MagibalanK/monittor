@@ -10,6 +10,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	const body = (await request.json()) as {
 		semesterId?: string;
 		entries?: Array<{ scheduleId?: string; date?: string }>;
+		isSharedCancellation?: boolean;
 		activity?: unknown;
 	};
 

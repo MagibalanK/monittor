@@ -13,6 +13,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		date?: string;
 		scheduleIds?: string[];
 		status?: AttendanceStatus;
+		isSharedCancellation?: boolean;
 		activity?: unknown;
 	};
 

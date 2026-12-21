@@ -17,10 +17,11 @@ class PendingMarksWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val store = LocalStore(applicationContext)
+        val store = LocalStore.getInstance(applicationContext)
         val pending = store.getPendingMarks()
         if (pending.isEmpty()) return Result.success()
 
+        val slotsByKey = store.loadPlan()?.slots?.associateBy { it.slotKey }.orEmpty()
         val api = ApiSyncClient(store)
         var shouldRetry = false
 
@@ -28,6 +29,9 @@ class PendingMarksWorker(
             when (val res = api.postAutoAttendance(item.scheduleId, item.date, item.status)) {
                 is AutoMarkApiResult.Applied -> {
                     store.deletePendingMark(item.slotKey)
+                    val slot = slotsByKey[item.slotKey]
+                    TodayWidgetStore.markDataDirty(applicationContext, true)
+                    TodayWidgetRefreshWorker.enqueue(applicationContext)
                     NotificationHelper.showAutoMarkedNotification(
                         context = applicationContext,
                         scheduleId = item.scheduleId,
@@ -35,7 +39,9 @@ class PendingMarksWorker(
                         courseName = res.courseName,
                         status = item.status,
                         zoneName = item.zoneName,
-                        activityJson = res.activityJson
+                        activityJson = res.activityJson,
+                        courseIcon = slot?.courseIcon,
+                        courseColor = slot?.courseColor
                     )
                 }
 

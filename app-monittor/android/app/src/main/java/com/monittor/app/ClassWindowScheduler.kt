@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
@@ -16,33 +17,21 @@ import androidx.work.WorkManager
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
-import java.text.SimpleDateFormat
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 object ClassWindowScheduler {
-    private const val PROBE_FRACTIONS = 5
-    private val PROBE_FRACTION_STEPS = doubleArrayOf(0.10, 0.30, 0.50, 0.70, 0.90)
-    private const val FINALIZE_GRACE_MS = 3L * 60L * 1000L
-    private const val STALE_WINDOW_GRACE_MS = 30L * 60L * 1000L
+    private const val PROBE_FRACTIONS = AutoAttendanceEngine.PROBE_FRACTIONS
     private const val REFRESH_WORK_NAME = "monittor_refresh_auto_attendance_plan"
 
-    fun parseWindowMillis(dateIso: String, startHm: String, endHm: String): Pair<Long, Long>? {
-        return try {
-            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
-                isLenient = false
-            }
-            val start = fmt.parse("$dateIso $startHm")?.time ?: return null
-            val end = fmt.parse("$dateIso $endHm")?.time ?: return null
-            if (end <= start) return null
-            start to end
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun parseWindowMillis(
+        dateIso: String,
+        startHm: String,
+        endHm: String,
+        timezoneId: String = AutoAttendancePlan.DEFAULT_TIMEZONE
+    ): Pair<Long, Long>? = AutoAttendanceEngine.parseWindowMillis(dateIso, startHm, endHm, timezoneId)
 
     fun rescheduleFromStore(context: Context): Int {
-        val store = LocalStore(context)
+        val store = LocalStore.getInstance(context)
         val plan = store.loadPlan()
         return schedulePlan(context, store, plan)
     }
@@ -51,76 +40,78 @@ object ClassWindowScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         cancelAllGeofences(context)
 
+        val nowMs = System.currentTimeMillis()
+        store.pruneOldSlotStates(nowMs)
+
+        val previousKeys = store.getScheduledSlotKeys()
+        val decision = AutoAttendanceEngine.computeSchedulePlan(
+            plan = plan,
+            getSlotState = { store.getSlotState(it) },
+            nowMs = nowMs,
+            previousSlotKeys = previousKeys
+        )
+
+        for (staleKey in decision.slotKeysToCancel) {
+            cancelSlotAlarms(context, staleKey)
+        }
+
         if (plan == null || !plan.enabled || plan.slots.isEmpty()) {
+            store.saveScheduledSlotKeys(emptySet())
             WorkManager.getInstance(context).cancelUniqueWork(REFRESH_WORK_NAME)
             return 0
         }
 
         schedulePeriodicPlanRefresh(context)
 
-        val nowMs = System.currentTimeMillis()
-        var scheduledSlots = 0
-        val activeZoneIds = mutableSetOf<String>()
+        val scheduledKeys = mutableSetOf<String>()
+        for (slotPlan in decision.slotPlans) {
+            val slotKey = slotPlan.slot.slotKey
+            scheduledKeys.add(slotKey)
 
-        for (slot in plan.slots) {
-            val state = store.getSlotState(slot.slotKey)
-            if (state?.resolvedStatus != null) continue
-
-            val window = parseWindowMillis(slot.date, slot.startTime, slot.endTime) ?: continue
-            val (startMs, endMs) = window
-            val finalizeMs = endMs + FINALIZE_GRACE_MS
-            if (nowMs > finalizeMs + STALE_WINDOW_GRACE_MS) continue
-
-            scheduledSlots += 1
-            activeZoneIds.addAll(slot.zoneIds)
-
-            val duration = endMs - startMs
-            var scheduledAnyProbe = false
-
-            for (i in 0 until PROBE_FRACTIONS) {
-                val triggerAt = startMs + (duration * PROBE_FRACTION_STEPS[i]).toLong()
-                if (triggerAt <= nowMs) continue
-                scheduledAnyProbe = true
+            slotPlan.probeTriggersMs.forEachIndexed { index, triggerAt ->
                 val pending = buildAlarmPendingIntent(
                     context = context,
-                    slotKey = slot.slotKey,
-                    index = i,
+                    slotKey = slotKey,
+                    index = index,
                     action = ProbeAlarmReceiver.ACTION_PROBE
                 )
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             }
 
-            // If we are already inside the class window and no recent probe ran, probe soon
-            if (nowMs in startMs..endMs && (!scheduledAnyProbe || (nowMs - (state?.lastProbeMs ?: 0L)) > 3L * 60_000L)) {
+            slotPlan.immediateProbeAtMs?.let { triggerAt ->
                 val pending = buildAlarmPendingIntent(
                     context = context,
-                    slotKey = slot.slotKey,
+                    slotKey = slotKey,
                     index = PROBE_FRACTIONS + 1,
                     action = ProbeAlarmReceiver.ACTION_PROBE
                 )
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nowMs + 5_000L, pending)
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             }
 
-            val finalizeAt = maxOf(finalizeMs, nowMs + 10_000L)
             val finalizePending = buildAlarmPendingIntent(
                 context = context,
-                slotKey = slot.slotKey,
+                slotKey = slotKey,
                 index = PROBE_FRACTIONS,
                 action = ProbeAlarmReceiver.ACTION_FINALIZE
             )
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, finalizeAt, finalizePending)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, slotPlan.finalizeAtMs, finalizePending)
         }
 
-        val activeZones = plan.zones.filter { activeZoneIds.contains(it.id) }
+        store.saveScheduledSlotKeys(scheduledKeys)
+        val activeZones = plan.zones.filter { decision.activeZoneIds.contains(it.id) }
         registerGeofencesIfPermitted(context, activeZones)
 
-        return scheduledSlots
+        return decision.slotPlans.size
     }
 
     fun cancelSlotAlarms(context: Context, slotKey: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (i in 0..PROBE_FRACTIONS + 1) {
-            val action = if (i == PROBE_FRACTIONS) ProbeAlarmReceiver.ACTION_FINALIZE else ProbeAlarmReceiver.ACTION_PROBE
+            val action = if (i == PROBE_FRACTIONS) {
+                ProbeAlarmReceiver.ACTION_FINALIZE
+            } else {
+                ProbeAlarmReceiver.ACTION_PROBE
+            }
             val pending = buildAlarmPendingIntent(context, slotKey, i, action)
             alarmManager.cancel(pending)
             pending.cancel()
@@ -135,6 +126,13 @@ object ClassWindowScheduler {
     ): PendingIntent {
         val intent = Intent(context, ProbeAlarmReceiver::class.java).apply {
             this.action = action
+            // Unique URI guarantees PendingIntent identity even if two slotKeys hash-collide.
+            data = Uri.Builder()
+                .scheme("monittor")
+                .authority("alarm")
+                .appendPath(slotKey)
+                .appendPath(index.toString())
+                .build()
             putExtra(ProbeAlarmReceiver.EXTRA_SLOT_KEY, slotKey)
         }
         val requestCode = (slotKey.hashCode() * 31) + index

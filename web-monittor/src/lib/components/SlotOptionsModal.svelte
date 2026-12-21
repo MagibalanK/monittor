@@ -10,15 +10,8 @@
 		Sprout,
 		StickyNote,
 		Trash2,
-		Undo2,
 		X,
 	} from "lucide-svelte";
-	import {
-		recordScopedPush,
-		resolveActiveScopedUndoIds,
-		undoLatestScopedActivity,
-	} from "$lib/activities/scopedUndo";
-	import { activityHistory } from "$lib/stores/history";
 	import { resolvedTheme } from "$lib/stores/preferences";
 	import type { CalendarSlotItem } from "$lib/types";
 	import type { AttendanceStatus } from "$lib/utils/calculations";
@@ -50,7 +43,6 @@
 		onReschedule,
 		onDeleteComp,
 		onSaveNote,
-		onUndoActivity,
 	}: {
 		slot: CalendarSlotItem;
 		allowCancel?: boolean;
@@ -61,21 +53,12 @@
 		onReschedule?: (slot: CalendarSlotItem, targetDate: string) => void;
 		onDeleteComp?: (scheduleId: string) => void;
 		onSaveNote?: (slot: CalendarSlotItem, note: string) => void;
-		onUndoActivity?: (activityId: string) => boolean | void;
 	} = $props();
 
 	let noteDraft = $state(untrack(() => slot.note ?? ""));
 	let noteInputEl = $state<HTMLTextAreaElement | null>(null);
 	let rescheduleOpen = $state(false);
 	let rescheduleDate = $state(untrack(() => slot.date));
-	let trackedUndoIds = $state<string[]>([]);
-
-	const activeUndoIds = $derived(
-		resolveActiveScopedUndoIds(trackedUndoIds, $activityHistory.undoStack),
-	);
-	const canLocalUndo = $derived(
-		Boolean(onUndoActivity && activeUndoIds.length > 0),
-	);
 
 	const savedNote = $derived((slot.note ?? "").trim());
 	const trimmedNote = $derived(noteDraft.trim());
@@ -97,22 +80,12 @@
 	function triggerMark(status: AttendanceStatus) {
 		if (attendanceLocked || slot.status === status) return;
 		if (status === "CANCELLED" && !allowCancel) return;
-		trackedUndoIds = recordScopedPush(trackedUndoIds, () =>
-			onMark(slot, status),
-		);
+		onMark(slot, status);
 	}
 
 	function triggerUnmark() {
 		if (attendanceLocked) return;
-		trackedUndoIds = recordScopedPush(trackedUndoIds, () => onUnmark(slot));
-	}
-
-	function handleLocalUndo() {
-		trackedUndoIds = undoLatestScopedActivity(
-			trackedUndoIds,
-			activeUndoIds,
-			onUndoActivity,
-		);
+		onUnmark(slot);
 	}
 
 	function handleDone(e?: SubmitEvent) {
@@ -138,9 +111,7 @@
 		}
 		const nextTargetDate = rescheduleDate;
 		rescheduleOpen = false;
-		trackedUndoIds = recordScopedPush(trackedUndoIds, () =>
-			onReschedule(slot, nextTargetDate),
-		);
+		onReschedule(slot, nextTargetDate);
 	}
 
 	function triggerDeleteComp() {
@@ -231,17 +202,6 @@
 			</div>
 
 			<div class="flex items-center gap-1.5 shrink-0">
-				{#if canLocalUndo}
-					<button
-						type="button"
-						onclick={handleLocalUndo}
-						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
-						title="Undo"
-						aria-label="Undo last change"
-					>
-						<Undo2 class="w-4 h-4" />
-					</button>
-				{/if}
 				<button
 					type="button"
 					onclick={onClose}

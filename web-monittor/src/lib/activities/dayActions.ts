@@ -5,6 +5,7 @@ import {
 	markHolidaysApi,
 	saveDayNoteApi
 } from '$lib/api/client';
+import { triggerAttendanceHaptic } from '$lib/mobile/haptics';
 import type {
 	AttendanceRecordDTO,
 	CalendarSlotItem,
@@ -16,7 +17,12 @@ import type {
 import type { UndoableActivity } from '$lib/types/history';
 import type { AttendanceStatus } from '$lib/utils/calculations';
 import type { HolidayTarget } from '$lib/utils/holidays';
-import { resolveSlotCancellation, type ActionSink } from './actionShared';
+import {
+	planSlotMarkTransition,
+	planSlotUnmarkTransition,
+	resolveSlotCancellation,
+	type ActionSink
+} from './actionShared';
 
 export interface DayActionState {
 	semesterId: string | null;
@@ -59,94 +65,50 @@ export function createDayActions(
 
 		const isSharedCancel = Boolean(activeSemester?.isShared && status === 'CANCELLED');
 		const nowIso = new Date().toISOString();
+		const candidates = isSharedCancel ? slots : slots.filter((slot) => slot.status !== status);
 
-		if (isSharedCancel) {
-			const targets = slots
-				.map((slot) => ({ slot, resolved: resolve(slot) }))
-				.filter(
-					({ resolved }) =>
-						resolved.canEditShared && !(resolved.prevShared && !resolved.prevPersonal)
-				);
-			if (targets.length === 0) return;
-
-			const changes = targets.map(({ slot, resolved }) => ({
-				courseId: slot.courseId,
-				scheduleId: slot.scheduleId,
-				date: slot.date,
-				before: resolved.prevPersonal,
-				after: null,
-				sharedBefore: resolved.prevShared,
-				sharedAfter: {
-					courseId: slot.courseId,
-					scheduleId: slot.scheduleId,
-					date: slot.date,
-					updatedAt: nowIso
-				}
-			}));
-
-			const activity: UndoableActivity = {
-				id: crypto.randomUUID(),
-				type: 'DAY_BULK_ATTENDANCE',
-				semesterId,
-				date,
-				isSharedCancellation: true,
-				changes
-			};
-
-			activities.applyForward(
-				activity,
-				() =>
-					bulkMarkDayAttendanceApi(
-						withActivity(
-							{
-								semesterId,
-								date,
-								scheduleIds: targets.map(({ slot }) => slot.scheduleId),
-								status: 'CANCELLED',
-								isSharedCancellation: true
-							},
-							activity
-						)
-					),
-				{ recordedByPersist: includeActivity }
-			);
-			return;
-		}
-
-		const targets = slots
-			.filter((slot) => slot.status !== status)
-			.map((slot) => ({ slot, resolved: resolve(slot) }))
-			.filter(({ resolved }) => !resolved.isLocked);
-		if (targets.length === 0) return;
-
+		const changes: Extract<UndoableActivity, { type: 'DAY_BULK_ATTENDANCE' }>['changes'] = [];
 		let hasSharedUncancel = false;
-		const changes = targets.map(({ slot, resolved }) => {
-			const after: AttendanceRecordDTO = {
+		for (const slot of candidates) {
+			const planned = planSlotMarkTransition(resolve(slot), {
 				courseId: slot.courseId,
 				scheduleId: slot.scheduleId,
 				date: slot.date,
 				status,
-				updatedAt: nowIso
-			};
-			const prevShared =
-				resolved.isSharedSem && resolved.canEditShared ? resolved.prevShared : null;
-			if (prevShared) hasSharedUncancel = true;
-			return {
-				courseId: slot.courseId,
-				scheduleId: slot.scheduleId,
-				date: slot.date,
-				before: resolved.prevPersonal,
-				after,
-				...(prevShared ? { sharedBefore: prevShared, sharedAfter: null } : {})
-			};
-		});
+				nowIso
+			});
+			if (!planned) continue;
+			if (planned.kind === 'shared_cancel') {
+				changes.push({
+					courseId: slot.courseId,
+					scheduleId: slot.scheduleId,
+					date: slot.date,
+					before: planned.before,
+					after: null,
+					sharedBefore: planned.sharedBefore,
+					sharedAfter: planned.sharedAfter
+				});
+			} else {
+				if (planned.sharedBefore) hasSharedUncancel = true;
+				changes.push({
+					courseId: slot.courseId,
+					scheduleId: slot.scheduleId,
+					date: slot.date,
+					before: planned.before,
+					after: planned.after,
+					...(planned.sharedBefore ? { sharedBefore: planned.sharedBefore, sharedAfter: null } : {})
+				});
+			}
+		}
+		if (changes.length === 0) return;
+		triggerAttendanceHaptic();
 
 		const activity: UndoableActivity = {
 			id: crypto.randomUUID(),
 			type: 'DAY_BULK_ATTENDANCE',
 			semesterId,
 			date,
-			...(hasSharedUncancel ? { isSharedCancellation: true } : {}),
+			...(isSharedCancel || hasSharedUncancel ? { isSharedCancellation: true } : {}),
 			changes
 		};
 
@@ -158,8 +120,9 @@ export function createDayActions(
 						{
 							semesterId,
 							date,
-							scheduleIds: targets.map(({ slot }) => slot.scheduleId),
-							status
+							scheduleIds: changes.map((c) => c.scheduleId),
+							status: isSharedCancel ? 'CANCELLED' : status,
+							...(isSharedCancel ? { isSharedCancellation: true } : {})
 						},
 						activity
 					)
@@ -174,18 +137,18 @@ export function createDayActions(
 
 		const changes: Extract<UndoableActivity, { type: 'DAY_BULK_ATTENDANCE' }>['changes'] = [];
 		for (const slot of slots) {
-			const resolved = resolve(slot);
-			if (resolved.isLocked) continue;
-			if (!resolved.prevPersonal || resolved.prevPersonal.clearedOverride) continue;
+			const planned = planSlotUnmarkTransition(resolve(slot), { allowSharedOnly: false });
+			if (!planned || !planned.before || planned.before.clearedOverride) continue;
 			changes.push({
 				courseId: slot.courseId,
 				scheduleId: slot.scheduleId,
 				date: slot.date,
-				before: resolved.prevPersonal,
+				before: planned.before,
 				after: null
 			});
 		}
 		if (changes.length === 0) return;
+		triggerAttendanceHaptic();
 
 		const activity: UndoableActivity = {
 			id: crypto.randomUUID(),

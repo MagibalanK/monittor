@@ -68,7 +68,6 @@
 		onBulkMarkDay,
 		onBulkUnmarkDay,
 		onSaveDayNote,
-		onUndoActivity,
 	}: {
 		activeSemester: SemesterDTO | null;
 		rawCourses: RawCourseDTO[];
@@ -89,7 +88,6 @@
 		) => void;
 		onBulkUnmarkDay: (date: string, slots: CalendarSlotItem[]) => void;
 		onSaveDayNote: (date: string, note: string) => void;
-		onUndoActivity?: (activityId: string) => boolean | void;
 	} = $props();
 
 	let searchQuery = $state("");
@@ -610,7 +608,6 @@
 		{onUnmark}
 		onReschedule={canEditSlot ? onReschedule : undefined}
 		onDeleteComp={canEditSlot ? onDeleteComp : undefined}
-		{onUndoActivity}
 		onSaveNote={(slot, nextNote) => {
 			const trimmed = nextNote.trim();
 			onSaveNote(slot, nextNote);
@@ -629,7 +626,6 @@
 		onClose={() => (activeModal = null)}
 		onBulkMark={onBulkMarkDay}
 		onBulkUnmark={onBulkUnmarkDay}
-		{onUndoActivity}
 		onSaveNote={(date, nextNote) => {
 			const trimmed = nextNote.trim();
 			onSaveDayNote(date, nextNote);

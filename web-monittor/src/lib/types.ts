@@ -141,6 +141,7 @@ export interface SemesterDTO {
 	memberCount?: number;
 	allowedCourseIds?: string[];
 	syncVersion?: number;
+	timetableImageVersion?: string | null;
 }
 
 export interface ScheduleSlotDTO {

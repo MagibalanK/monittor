@@ -67,6 +67,7 @@ class AutoAttendancePlugin : Plugin() {
         ClassWindowScheduler.schedulePlan(context, store, null)
         TodayWidgetStore.clear(context)
         TodayWidgetProvider.refreshAll(context)
+        TimetableImageCache.clearAll(context)
         call.resolve()
     }
 
@@ -272,6 +273,41 @@ class AutoAttendancePlugin : Plugin() {
         val durationMs = call.getInt("durationMs", HapticHelper.getDurationMs(context))
             ?: HapticHelper.getDurationMs(context)
         HapticHelper.vibrate(context, durationMs)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun getCachedTimetableImage(call: PluginCall) {
+        val semesterId = call.getString("semesterId")?.trim().orEmpty()
+        val version = call.getString("version")?.trim().orEmpty()
+        val cached = TimetableImageCache.get(context, semesterId, version)
+        if (cached == null) {
+            call.resolve(JSObject().apply { put("found", false) })
+            return
+        }
+        call.resolve(
+            JSObject().apply {
+                put("found", true)
+                put("mimeType", cached.mimeType)
+                put("dataBase64", cached.dataBase64)
+            }
+        )
+    }
+
+    @PluginMethod
+    fun saveCachedTimetableImage(call: PluginCall) {
+        val semesterId = call.getString("semesterId")?.trim().orEmpty()
+        val version = call.getString("version")?.trim().orEmpty()
+        val mimeType = call.getString("mimeType")?.trim().orEmpty().ifEmpty { "image/webp" }
+        val dataBase64 = call.getString("dataBase64").orEmpty()
+        val saved = TimetableImageCache.save(context, semesterId, version, mimeType, dataBase64)
+        call.resolve(JSObject().apply { put("saved", saved) })
+    }
+
+    @PluginMethod
+    fun deleteCachedTimetableImage(call: PluginCall) {
+        val semesterId = call.getString("semesterId")?.trim().orEmpty()
+        TimetableImageCache.delete(context, semesterId)
         call.resolve()
     }
 

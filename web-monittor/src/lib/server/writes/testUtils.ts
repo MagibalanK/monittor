@@ -11,6 +11,7 @@ import {
 	semesterAdminCourses,
 	semesterMembers,
 	semesters,
+	semesterTimetableImages,
 	sharedCancellations,
 	userCoursePreferences,
 	userLocationZones,
@@ -21,6 +22,7 @@ import type { Executor } from './shared';
 export type TableKey =
 	| 'users'
 	| 'semesters'
+	| 'semesterTimetableImages'
 	| 'semesterMembers'
 	| 'semesterAdminCourses'
 	| 'courses'
@@ -86,6 +88,7 @@ export function createFakeExecutor(options: {
 	const rows: Record<TableKey, Row[]> = {
 		users: [],
 		semesters: [],
+		semesterTimetableImages: [],
 		semesterMembers: [],
 		semesterAdminCourses: [],
 		courses: [],
@@ -114,7 +117,9 @@ export function createFakeExecutor(options: {
 			? 'users'
 			: table === semesters
 				? 'semesters'
-				: table === semesterMembers
+				: table === semesterTimetableImages
+					? 'semesterTimetableImages'
+					: table === semesterMembers
 					? 'semesterMembers'
 					: table === semesterAdminCourses
 						? 'semesterAdminCourses'

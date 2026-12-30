@@ -2,6 +2,7 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { registerPlugin } from '@capacitor/core';
 import { clearNativeAuthSession, syncNativeAuthSession } from './autoAttendance';
+import { clearWebTimetableImageCache } from './timetableImageCache';
 import {
 	clearMobileSessionToken,
 	getApiBaseUrl,
@@ -133,6 +134,7 @@ export async function exchangeMobileAuthTicket(
 
 export async function logoutMobileSession(): Promise<void> {
 	clearMobileSessionToken();
+	await clearWebTimetableImageCache();
 	if (isNativeAndroid()) {
 		await GoogleAuth.signOut().catch(() => {});
 	}

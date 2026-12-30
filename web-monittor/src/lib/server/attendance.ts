@@ -47,6 +47,7 @@ export async function getOwnedSemesterRawState(
 		end_date?: string;
 		share_code?: string | null;
 		sync_version?: number;
+		timetable_image_version?: string | null;
 		member_count?: number;
 		is_shared: boolean;
 		is_owner: boolean;
@@ -197,6 +198,7 @@ export async function getOwnedSemesterRawState(
 				(SELECT end_date FROM sem) AS end_date,
 				(SELECT share_code FROM sem) AS share_code,
 				(SELECT sync_version FROM sem) AS sync_version,
+				(SELECT version FROM semester_timetable_images WHERE semester_id IN (SELECT id FROM sem) LIMIT 1) AS timetable_image_version,
 				COALESCE((SELECT 1 + count(*)::int FROM semester_members WHERE semester_id IN (SELECT id FROM sem)), 1) AS member_count,
 				COALESCE((SELECT is_shared FROM sem), false) AS is_shared,
 				COALESCE((SELECT user_id = ${userId}::uuid FROM sem), false) AS is_owner,
@@ -329,6 +331,9 @@ export async function getOwnedSemesterRawState(
 						allowedCourseIds: row.is_admin ? [...allowedSet] : undefined,
 						...(typeof row.sync_version === 'number'
 							? { syncVersion: row.sync_version }
+							: {}),
+						...(row.timetable_image_version !== undefined
+							? { timetableImageVersion: row.timetable_image_version }
 							: {})
 					}
 				}

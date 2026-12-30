@@ -53,6 +53,17 @@ interface AutoAttendancePluginInterface {
 	consumeWidgetDataDirty(): Promise<{ dirty?: boolean }>;
 	setHapticsPreference(options: { enabled: boolean; durationMs: number }): Promise<void>;
 	vibrate(options: { durationMs?: number }): Promise<void>;
+	getCachedTimetableImage(options: {
+		semesterId: string;
+		version: string;
+	}): Promise<{ found?: boolean; mimeType?: string; dataBase64?: string }>;
+	saveCachedTimetableImage(options: {
+		semesterId: string;
+		version: string;
+		mimeType: string;
+		dataBase64: string;
+	}): Promise<{ saved?: boolean }>;
+	deleteCachedTimetableImage(options: { semesterId: string }): Promise<void>;
 }
 
 const AutoAttendance = registerPlugin<AutoAttendancePluginInterface>('AutoAttendance');
@@ -246,5 +257,45 @@ export async function triggerNativeHaptic(durationMs: number): Promise<void> {
 		await AutoAttendance.vibrate({ durationMs });
 	} catch {
 		// Ignore if native haptics bridge is unavailable
+	}
+}
+
+export async function getCachedNativeTimetableImage(
+	semesterId: string,
+	version: string
+): Promise<{ mimeType: string; dataBase64: string } | null> {
+	if (!isNativeAndroid()) return null;
+	try {
+		const res = await AutoAttendance.getCachedTimetableImage({ semesterId, version });
+		if (res?.found && res.dataBase64 && res.mimeType) {
+			return { mimeType: res.mimeType, dataBase64: res.dataBase64 };
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+export async function saveCachedNativeTimetableImage(options: {
+	semesterId: string;
+	version: string;
+	mimeType: string;
+	dataBase64: string;
+}): Promise<boolean> {
+	if (!isNativeAndroid()) return false;
+	try {
+		const res = await AutoAttendance.saveCachedTimetableImage(options);
+		return Boolean(res?.saved);
+	} catch {
+		return false;
+	}
+}
+
+export async function deleteCachedNativeTimetableImage(semesterId: string): Promise<void> {
+	if (!isNativeAndroid()) return;
+	try {
+		await AutoAttendance.deleteCachedTimetableImage({ semesterId });
+	} catch {
+		// Ignore if native cache bridge is unavailable
 	}
 }

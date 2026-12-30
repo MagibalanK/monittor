@@ -41,6 +41,7 @@
 	} from "$lib/api/client";
 	import {
 		clearMobileSessionToken,
+		patchCachedMobileSemesterMeta,
 		saveCachedMobileBootstrap,
 		saveCachedMobileUser,
 		updateCachedMobileDashboard,
@@ -77,6 +78,7 @@
 	import { createSharedSemesterSync } from "$lib/components/sharedSemesterSync";
 	import { tabSwipe } from "$lib/components/tabSwipe";
 	import SwipeActionGuide from "$lib/components/SwipeActionGuide.svelte";
+	import TimetableImageCard from "$lib/components/TimetableImageCard.svelte";
 	import TimetableMatrix from "$lib/components/TimetableMatrix.svelte";
 	import TodayClasses from "$lib/components/TodayClasses.svelte";
 	import TopHeader from "$lib/components/TopHeader.svelte";
@@ -1396,6 +1398,18 @@
 		}
 	}
 
+	function handleTimetableImageVersionChange(
+		semesterId: string,
+		nextVersion: string | null,
+	) {
+		activities.patchSemesterMeta(semesterId, {
+			timetableImageVersion: nextVersion,
+		});
+		patchCachedMobileSemesterMeta(semesterId, {
+			timetableImageVersion: nextVersion,
+		});
+	}
+
 	async function handleDeleteAccount(confirmation: string) {
 		await deleteAccountApi(confirmation);
 		await logoutMobileSession();
@@ -2016,6 +2030,18 @@
 	/>
 {/snippet}
 
+{#snippet timetableImageBlock()}
+	{#if activeSemester}
+		<TimetableImageCard
+			semesterId={activeSemester.id}
+			semesterName={activeSemester.name}
+			imageVersion={activeSemester.timetableImageVersion ?? null}
+			canManage={isSemesterOwner(activeSemester)}
+			onVersionChange={handleTimetableImageVersionChange}
+		/>
+	{/if}
+{/snippet}
+
 <div class="min-h-screen flex flex-col">
 	<TopHeader
 		user={mobileUser}
@@ -2156,9 +2182,15 @@
 									{#if !activeSemester}
 										{@render emptySemesterState("timetable")}
 									{:else if view.courses.length === 0}
-										{@render emptyCoursesState("timetable")}
+										<div class="space-y-5">
+											{@render emptyCoursesState("timetable")}
+											{@render timetableImageBlock()}
+										</div>
 									{:else}
-										{@render timetableBlock()}
+										<div class="space-y-5">
+											{@render timetableBlock()}
+											{@render timetableImageBlock()}
+										</div>
 									{/if}
 								{:else if tab === "stats"}
 									<div class="space-y-4">
@@ -2237,11 +2269,15 @@
 		{:else if !activeSemester}
 			{@render emptySemesterState("desktop")}
 		{:else if view.courses.length === 0}
-			{@render emptyCoursesState("desktop")}
+			<div class="space-y-5 pb-6">
+				{@render emptyCoursesState("desktop")}
+				{@render timetableImageBlock()}
+			</div>
 		{:else}
 			{@render todayClassesBlock()}
 			{@render attendanceOverviewBlock()}
 			{@render timetableBlock()}
+			{@render timetableImageBlock()}
 		{/if}
 	</main>
 

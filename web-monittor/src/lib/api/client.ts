@@ -624,3 +624,84 @@ export async function fetchMobileAdminApi(selectedUserId?: string | null) {
 		cache: 'no-store'
 	});
 }
+
+export async function fetchTimetableImageBlobApi(
+	semesterId: string,
+	version: string
+): Promise<Blob | null> {
+	const native = isNativeAndroid();
+	const bearerToken = native ? getMobileSessionToken() : null;
+	const targetUrl = resolveApiUrl(
+		`/api/semesters/${encodeURIComponent(semesterId)}/timetable-image?v=${encodeURIComponent(version)}`
+	);
+	const res = await fetch(targetUrl, {
+		method: 'GET',
+		headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : undefined
+	});
+	if (res.status === 404) return null;
+	if (!res.ok) {
+		if (res.status === 401 && native) {
+			clearMobileSessionToken();
+		}
+		throw new ApiError(`Failed to load timetable image (${res.status})`, res.status);
+	}
+	return res.blob();
+}
+
+export async function uploadTimetableImageApi(
+	semesterId: string,
+	payload: { blob: Blob; mimeType: string; width: number; height: number }
+): Promise<{ ok: boolean; version: string; mimeType: string; sizeBytes: number }> {
+	const native = isNativeAndroid();
+	const bearerToken = native ? getMobileSessionToken() : null;
+	const targetUrl = resolveApiUrl(
+		`/api/semesters/${encodeURIComponent(semesterId)}/timetable-image`
+	);
+	const ext =
+		payload.mimeType === 'image/png'
+			? 'png'
+			: payload.mimeType === 'image/jpeg'
+				? 'jpg'
+				: 'webp';
+	const formData = new FormData();
+	formData.append(
+		'image',
+		new File([payload.blob], `timetable.${ext}`, { type: payload.mimeType })
+	);
+	formData.append('width', String(payload.width));
+	formData.append('height', String(payload.height));
+
+	const res = await fetch(targetUrl, {
+		method: 'PUT',
+		body: formData,
+		headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : undefined
+	});
+	if (!res.ok) {
+		if (res.status === 401 && native) {
+			clearMobileSessionToken();
+		}
+		let message = `Upload failed (${res.status})`;
+		try {
+			const data = (await res.json()) as { message?: string };
+			if (data?.message) message = data.message;
+		} catch {
+			// keep fallback message
+		}
+		throw new ApiError(message, res.status);
+	}
+	return (await res.json()) as {
+		ok: boolean;
+		version: string;
+		mimeType: string;
+		sizeBytes: number;
+	};
+}
+
+export async function deleteTimetableImageApi(semesterId: string): Promise<{ ok: boolean }> {
+	return apiRequest<{ ok: boolean }>(
+		`/api/semesters/${encodeURIComponent(semesterId)}/timetable-image`,
+		{
+			method: 'DELETE'
+		}
+	);
+}

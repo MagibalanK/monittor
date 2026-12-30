@@ -110,6 +110,31 @@ export function updateCachedMobileDashboard(dashboard: DashboardPayload) {
 	};
 }
 
+export function patchCachedMobileSemesterMeta(
+	semesterId: string,
+	patch: Partial<DashboardPayload['semesters'][number]>
+) {
+	if (typeof window === 'undefined') return;
+	const current = inMemoryBootstrap ?? readCachedMobileBootstrap();
+	if (!current) return;
+	const nextSemesters = current.dashboard.semesters.map((sem) =>
+		sem.id === semesterId ? { ...sem, ...patch } : sem
+	);
+	const nextBootstrap: MobileBootstrapPayload = {
+		...current,
+		dashboard: {
+			...current.dashboard,
+			semesters: nextSemesters
+		}
+	};
+	inMemoryBootstrap = nextBootstrap;
+	try {
+		window.localStorage.setItem(MOBILE_BOOTSTRAP_CACHE_KEY, JSON.stringify(nextBootstrap));
+	} catch {
+		// ignore storage quota errors
+	}
+}
+
 export function readCachedMobileBootstrap(): MobileBootstrapPayload | null {
 	if (typeof window === 'undefined') return null;
 	if (inMemoryBootstrap?.user?.id && inMemoryBootstrap?.dashboard) {

@@ -179,6 +179,7 @@ describe('generated migration', () => {
 			dbSchema.users,
 			dbSchema.sessions,
 			dbSchema.semesters,
+			dbSchema.semesterTimetableImages,
 			dbSchema.semesterMembers,
 			dbSchema.semesterAdminCourses,
 			dbSchema.userCoursePreferences,

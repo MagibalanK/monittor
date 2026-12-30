@@ -3,6 +3,7 @@ import { getDb } from '$lib/server/db';
 import {
 	semesterAdminCourses,
 	semesterMembers,
+	semesterTimetableImages,
 	semesters,
 	users,
 	type SemesterRow
@@ -51,6 +52,7 @@ export function toSemesterDTO(row: {
 	memberCount?: number;
 	allowedCourseIds?: string[];
 	syncVersion?: number;
+	timetableImageVersion?: string | null;
 }): SemesterDTO {
 	return {
 		id: row.id,
@@ -63,7 +65,10 @@ export function toSemesterDTO(row: {
 		...(row.shareCode !== undefined ? { shareCode: row.shareCode } : {}),
 		...(row.memberCount !== undefined ? { memberCount: row.memberCount } : {}),
 		...(row.allowedCourseIds !== undefined ? { allowedCourseIds: row.allowedCourseIds } : {}),
-		...(row.syncVersion !== undefined ? { syncVersion: row.syncVersion } : {})
+		...(row.syncVersion !== undefined ? { syncVersion: row.syncVersion } : {}),
+		...(row.timetableImageVersion !== undefined
+			? { timetableImageVersion: row.timetableImageVersion }
+			: {})
 	};
 }
 
@@ -177,9 +182,26 @@ export async function ensureActive(userId: string, executor: Executor = getDb())
 	}
 
 	const sharedIds = candidates.filter((c) => c.isShared).map((c) => c.id);
+	const allCandidateIds = candidates.map((c) => c.id);
+	const imageVersionBySem = new Map<string, string>();
 	const memberCountBySem = new Map<string, number>();
 	const myRoleBySem = new Map<string, 'ADMIN' | 'MEMBER'>();
 	const myAdminCoursesBySem = new Map<string, string[]>();
+
+	if (allCandidateIds.length > 0) {
+		const imageRows = await executor
+			.select({
+				semesterId: semesterTimetableImages.semesterId,
+				version: semesterTimetableImages.version
+			})
+			.from(semesterTimetableImages)
+			.where(inArray(semesterTimetableImages.semesterId, allCandidateIds));
+		for (const img of imageRows) {
+			if (img.semesterId && img.version) {
+				imageVersionBySem.set(img.semesterId, img.version);
+			}
+		}
+	}
 
 	if (sharedIds.length > 0) {
 		const [memberRows, adminCourseRows] = await Promise.all([
@@ -221,9 +243,10 @@ export async function ensureActive(userId: string, executor: Executor = getDb())
 	return {
 		activeSemesterId,
 		semesters: candidates.map((c) => {
+			const timetableImageVersion = imageVersionBySem.get(c.id) ?? null;
 			const isOwner = !c.userId || c.userId === userId;
 			if (!c.isShared && isOwner) {
-				return toSemesterDTO(c);
+				return toSemesterDTO({ ...c, timetableImageVersion });
 			}
 			const isAdmin = !isOwner && myRoleBySem.get(c.id) === 'ADMIN';
 			return toSemesterDTO({
@@ -233,7 +256,8 @@ export async function ensureActive(userId: string, executor: Executor = getDb())
 				isAdmin,
 				shareCode: c.shareCode ?? null,
 				memberCount: 1 + (memberCountBySem.get(c.id) ?? 0),
-				...(isAdmin ? { allowedCourseIds: myAdminCoursesBySem.get(c.id) ?? [] } : {})
+				...(isAdmin ? { allowedCourseIds: myAdminCoursesBySem.get(c.id) ?? [] } : {}),
+				timetableImageVersion
 			});
 		})
 	};

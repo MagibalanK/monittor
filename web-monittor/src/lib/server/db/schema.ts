@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
 	boolean,
 	check,
+	customType,
 	date,
 	doublePrecision,
 	index,
@@ -20,6 +21,18 @@ import {
 } from 'drizzle-orm/pg-core';
 import { DEFAULT_COURSE_COLOR } from '../../theme';
 import type { GeoPointDTO } from '../../types';
+
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+	dataType() {
+		return 'bytea';
+	},
+	toDriver(value: Buffer) {
+		return value;
+	},
+	fromDriver(value: Buffer | Uint8Array) {
+		return Buffer.isBuffer(value) ? value : Buffer.from(value);
+	}
+});
 
 // ==============================================================================
 // 1. ENUMS (Strict Type Safety matching Spec)
@@ -397,8 +410,23 @@ export const activityLogs = pgTable(
 	(table) => [index('idx_activity_logs_user_created').on(table.userId, table.createdAt)]
 );
 
+export const semesterTimetableImages = pgTable('semester_timetable_images', {
+	semesterId: uuid('semester_id')
+		.primaryKey()
+		.references(() => semesters.id, { onDelete: 'cascade' }),
+	mimeType: text('mime_type').notNull(),
+	width: integer('width').notNull().default(0),
+	height: integer('height').notNull().default(0),
+	sizeBytes: integer('size_bytes').notNull(),
+	version: text('version').notNull(),
+	data: bytea('data').notNull(),
+	updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type SemesterRow = typeof semesters.$inferSelect;
+export type SemesterTimetableImageRow = typeof semesterTimetableImages.$inferSelect;
 export type SemesterMemberRow = typeof semesterMembers.$inferSelect;
 export type SemesterAdminCourseRow = typeof semesterAdminCourses.$inferSelect;
 export type UserCoursePreferenceRow = typeof userCoursePreferences.$inferSelect;

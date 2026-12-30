@@ -16,7 +16,7 @@
 	<!-- {#if true} -->
 	<div
 		transition:slide={{ duration: 180 }}
-		class="relative paper-card-sm bg-surface-raised p-3 sm:px-4 sm:py-3 flex flex-col gap-2"
+		class="relative mb-4 sm:mb-5 paper-card-sm bg-surface-raised p-3 sm:px-4 sm:py-3 flex flex-col gap-2"
 		role="region"
 		aria-label="Install Monittor app"
 	>

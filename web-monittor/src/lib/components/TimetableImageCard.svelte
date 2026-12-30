@@ -5,7 +5,6 @@
 	import {
 		Image as ImageIcon,
 		Loader2,
-		Maximize2,
 		MoreVertical,
 		Trash2,
 		Upload,
@@ -24,6 +23,7 @@
 	import { compressTimetableImage } from "$lib/utils/imageCompression";
 	import { dismissOnOutside, portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
+	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import {
 		DOUBLE_TAP_ZOOM_SCALE,
 		clampPanOffset,
@@ -66,6 +66,7 @@
 	let viewerImgEl = $state<HTMLImageElement | null>(null);
 	let zoom = $state<ZoomTransform>({ scale: 1, tx: 0, ty: 0 });
 	let isGesturing = $state(false);
+	let isPinching = $state(false);
 
 	const activePointers = new Map<number, { x: number; y: number }>();
 	let panStart: { pointerX: number; pointerY: number; tx: number; ty: number } | null = null;
@@ -77,6 +78,7 @@
 	} | null = null;
 	let pointerMoved = false;
 	let gestureStartedWithPinch = false;
+	let pendingBackdropClick = false;
 	let lastTapTime = 0;
 	let lastTapPos = { x: 0, y: 0 };
 
@@ -226,11 +228,24 @@
 	function resetViewerState() {
 		zoom = { scale: 1, tx: 0, ty: 0 };
 		isGesturing = false;
+		isPinching = false;
 		activePointers.clear();
 		panStart = null;
 		pinchStart = null;
 		pointerMoved = false;
 		gestureStartedWithPinch = false;
+		pendingBackdropClick = false;
+	}
+
+	function handleWindowKeydown(e: KeyboardEvent) {
+		if (e.key !== "Escape") return;
+		if (showViewer) {
+			e.stopPropagation();
+			closeViewer();
+		} else if (showRemoveConfirm && !isBusy) {
+			e.stopPropagation();
+			showRemoveConfirm = false;
+		}
 	}
 
 	function openViewer() {
@@ -271,6 +286,7 @@
 
 	function handleViewerPointerDown(e: PointerEvent) {
 		if (e.pointerType === "mouse" && e.button !== 0) return;
+		if ((e.target as Element | null)?.closest("button")) return;
 		const viewport = e.currentTarget as HTMLDivElement;
 		try {
 			viewport.setPointerCapture(e.pointerId);
@@ -282,6 +298,7 @@
 		if (activePointers.size === 1) {
 			pointerMoved = false;
 			gestureStartedWithPinch = false;
+			pendingBackdropClick = false;
 			isGesturing = true;
 			pinchStart = null;
 			panStart = {
@@ -293,6 +310,7 @@
 		} else if (activePointers.size === 2) {
 			const pair = readTwoPointers();
 			if (pair) {
+				isPinching = true;
 				gestureStartedWithPinch = true;
 				pointerMoved = true;
 				isGesturing = true;
@@ -346,6 +364,7 @@
 	}
 
 	function handleViewerPointerUp(e: PointerEvent) {
+		if (!activePointers.has(e.pointerId)) return;
 		const wasSingleTap =
 			activePointers.size === 1 && !pointerMoved && !gestureStartedWithPinch;
 		const imgRect = viewerImgEl?.getBoundingClientRect();
@@ -372,6 +391,7 @@
 
 		if (activePointers.size === 0) {
 			isGesturing = false;
+			isPinching = false;
 			panStart = null;
 			pinchStart = null;
 			if (zoom.scale <= 1.02) {
@@ -382,7 +402,8 @@
 		if (!wasSingleTap) return;
 
 		if (hitBackdrop && zoom.scale <= 1.02) {
-			closeViewer();
+			// Defer closing until the trailing click event fires so it cannot pass through to elements behind the modal.
+			pendingBackdropClick = true;
 			return;
 		}
 
@@ -411,11 +432,21 @@
 		activePointers.delete(e.pointerId);
 		if (activePointers.size === 0) {
 			isGesturing = false;
+			isPinching = false;
 			panStart = null;
 			pinchStart = null;
 			if (zoom.scale <= 1.02) {
 				zoom = { scale: 1, tx: 0, ty: 0 };
 			}
+		}
+	}
+
+	function handleViewerClick(e: MouseEvent) {
+		e.stopPropagation();
+		if ((e.target as Element | null)?.closest("button")) return;
+		if (pendingBackdropClick) {
+			pendingBackdropClick = false;
+			closeViewer();
 		}
 	}
 
@@ -432,6 +463,8 @@
 		});
 	}
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <input
 	bind:this={fileInputEl}
@@ -581,29 +614,18 @@
 		</div>
 	{:else if objectUrl}
 		<div class="w-full max-w-3xl mx-auto flex justify-center">
-			<div class="relative inline-block max-w-full">
-				<button
-					type="button"
-					onclick={openViewer}
-					class="block rounded-xl overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-ring"
-					aria-label="View full timetable picture"
-				>
-					<img
-						src={objectUrl}
-						alt={`${semesterName} timetable`}
-						class="block max-w-full h-auto max-h-[520px] rounded-xl"
-					/>
-				</button>
-				<button
-					type="button"
-					onclick={openViewer}
-					class="paper-btn absolute bottom-3 right-3 p-2 rounded-xl bg-surface-raised text-ink opacity-90 hover:opacity-100"
-					aria-label="Expand timetable picture"
-					title="Expand"
-				>
-					<Maximize2 class="w-4 h-4" />
-				</button>
-			</div>
+			<button
+				type="button"
+				onclick={openViewer}
+				class="block max-w-full rounded-xl overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-ring"
+				aria-label="View full timetable picture"
+			>
+				<img
+					src={objectUrl}
+					alt={`${semesterName} timetable`}
+					class="block max-w-full h-auto max-h-[520px] rounded-xl"
+				/>
+			</button>
 		</div>
 	{/if}
 </section>
@@ -687,27 +709,35 @@
 		aria-modal="true"
 		tabindex="-1"
 		aria-label={`${semesterName} timetable picture viewer`}
+		onclick={(e) => e.stopPropagation()}
 	>
-		<button
-			type="button"
-			onclick={closeViewer}
-			class="paper-btn fixed z-20 p-2 rounded-xl bg-surface-raised text-ink"
-			style="top: calc(1rem + env(safe-area-inset-top, 0px)); right: calc(1rem + env(safe-area-inset-right, 0px));"
-			aria-label="Close viewer"
-		>
-			<X class="w-4 h-4" />
-		</button>
-
 		<div
 			bind:this={viewerViewportEl}
+			use:modalSwipeClose={{
+				onClose: closeViewer,
+				enabled: zoom.scale <= 1.02 && !isPinching,
+			}}
+			in:scale={{ start: 0.94, duration: 180, opacity: 0, easing: cubicOut }}
+			out:modalExitTransition
 			role="presentation"
-			class="w-full h-full flex items-center justify-center touch-none select-none overflow-hidden"
+			class="relative w-full h-full flex items-center justify-center touch-none select-none overflow-hidden"
 			onpointerdown={handleViewerPointerDown}
 			onpointermove={handleViewerPointerMove}
 			onpointerup={handleViewerPointerUp}
 			onpointercancel={handleViewerPointerCancel}
+			onclick={handleViewerClick}
 			onwheel={handleViewerWheel}
 		>
+			<button
+				type="button"
+				onclick={closeViewer}
+				class="paper-btn absolute z-20 p-2 rounded-xl bg-surface-raised text-ink"
+				style="top: calc(1rem + env(safe-area-inset-top, 0px)); right: calc(1rem + env(safe-area-inset-right, 0px));"
+				aria-label="Close viewer"
+			>
+				<X class="w-4 h-4" />
+			</button>
+
 			<img
 				bind:this={viewerImgEl}
 				src={objectUrl}

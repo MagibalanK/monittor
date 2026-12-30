@@ -9,6 +9,7 @@ import {
 	dayNotes,
 	semesterAdminCourses,
 	semesterMembers,
+	semesterTimetableImages,
 	semesters,
 	sharedCancellations,
 	userCoursePreferences,
@@ -616,9 +617,10 @@ export async function duplicateSemester(
 
 	const newSemId = crypto.randomUUID();
 	const newSemName = `${sourceSem.name} copy`;
+	let copiedImageVersion: string | null = null;
 
 	await transact(executor, async (tx) => {
-		const [sourceCourses, sourceDayNotes] = await Promise.all([
+		const [sourceCourses, sourceDayNotes, sourceTimetableImages] = await Promise.all([
 			tx
 				.select()
 				.from(courses)
@@ -633,7 +635,12 @@ export async function duplicateSemester(
 						eq(dayNotes.semesterId, semesterId),
 						isNull(dayNotes.deletedAt)
 					)
-				)
+				),
+			tx
+				.select()
+				.from(semesterTimetableImages)
+				.where(eq(semesterTimetableImages.semesterId, semesterId))
+				.limit(1)
 		]);
 
 		const sourceCourseIds = sourceCourses.map((c) => c.id);
@@ -821,6 +828,21 @@ export async function duplicateSemester(
 			);
 		}
 
+		const sourceImage = sourceTimetableImages[0];
+		if (sourceImage) {
+			copiedImageVersion = sourceImage.version;
+			await tx.insert(semesterTimetableImages).values({
+				semesterId: newSemId,
+				mimeType: sourceImage.mimeType,
+				width: sourceImage.width,
+				height: sourceImage.height,
+				sizeBytes: sourceImage.sizeBytes,
+				version: sourceImage.version,
+				data: sourceImage.data,
+				updatedBy: userId
+			});
+		}
+
 		await tx.update(users).set({ activeSemesterId: newSemId }).where(eq(users.id, userId));
 	});
 
@@ -833,7 +855,8 @@ export async function duplicateSemester(
 			isShared: false,
 			isOwner: true,
 			isAdmin: false,
-			shareCode: null
+			shareCode: null,
+			timetableImageVersion: copiedImageVersion
 		}),
 		activeSemesterId: newSemId
 	};

@@ -38,6 +38,7 @@
 		updateCoursePreferencesApi,
 		updatePreferencesApi,
 		updateSemesterApi,
+		uploadTimetableImageApi,
 	} from "$lib/api/client";
 	import {
 		clearMobileSessionToken,
@@ -47,6 +48,8 @@
 		updateCachedMobileDashboard,
 		type MobileBootstrapPayload,
 	} from "$lib/mobile/platform";
+	import { saveCachedTimetableImage } from "$lib/mobile/timetableImageCache";
+	import type { CompressedTimetableImage } from "$lib/utils/imageCompression";
 	import { createClientActivitiesAdapter } from "$lib/activities/client";
 	import { createDayActions } from "$lib/activities/dayActions";
 	import { createLocationActions } from "$lib/activities/locationActions";
@@ -1099,9 +1102,17 @@
 		}
 	}
 
-	function handleImportCourses(courses: RawCourseDTO[]) {
+	function handleImportCourses(
+		courses: RawCourseDTO[],
+		timetableImage?: CompressedTimetableImage | null,
+	) {
 		if (!activeSemester || courses.length === 0) return;
 		const semesterId = activeSemester.id;
+		const shouldSaveTimetableImage = Boolean(
+			timetableImage &&
+				isSemesterOwner(activeSemester) &&
+				!activeSemester.timetableImageVersion,
+		);
 		const activity: UndoableActivity = {
 			id: crypto.randomUUID(),
 			type: "COURSES_IMPORT",
@@ -1139,6 +1150,20 @@
 			{ recordedByPersist: true },
 		);
 		showImportCoursesModal = false;
+		if (shouldSaveTimetableImage && timetableImage) {
+			void uploadTimetableImageApi(semesterId, timetableImage)
+				.then(async (res) => {
+					await saveCachedTimetableImage({
+						semesterId,
+						version: res.version,
+						blob: timetableImage.blob,
+					});
+					handleTimetableImageVersionChange(semesterId, res.version);
+				})
+				.catch((err) => {
+					console.warn("Could not save timetable picture:", err);
+				});
+		}
 	}
 
 	async function handleResetCoursePersonal(courseId: string) {
@@ -1989,6 +2014,7 @@
 	<AttendanceDonut
 		courses={view.courses}
 		globalStats={view.globalStats}
+		thisWeekStats={view.thisWeekStats}
 		onSelectCourse={(course) => (selectedDetailCourseId = course.id)}
 	/>
 {/snippet}
@@ -2182,10 +2208,7 @@
 									{#if !activeSemester}
 										{@render emptySemesterState("timetable")}
 									{:else if view.courses.length === 0}
-										<div class="space-y-5">
-											{@render emptyCoursesState("timetable")}
-											{@render timetableImageBlock()}
-										</div>
+										{@render emptyCoursesState("timetable")}
 									{:else}
 										<div class="space-y-5">
 											{@render timetableBlock()}
@@ -2269,10 +2292,7 @@
 		{:else if !activeSemester}
 			{@render emptySemesterState("desktop")}
 		{:else if view.courses.length === 0}
-			<div class="space-y-5 pb-6">
-				{@render emptyCoursesState("desktop")}
-				{@render timetableImageBlock()}
-			</div>
+			{@render emptyCoursesState("desktop")}
 		{:else}
 			{@render todayClassesBlock()}
 			{@render attendanceOverviewBlock()}

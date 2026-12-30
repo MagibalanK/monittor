@@ -519,3 +519,114 @@ describe('resolveDefaultWeekAnchorIso', () => {
 		).toBe('2026-05-11');
 	});
 });
+
+describe('thisWeekStats', () => {
+	it('counts only conducted classes in the current week and excludes cancelled, unmarked, and other weeks', () => {
+		const sem = {
+			id: 'sem-1',
+			name: 'Odd 2026',
+			startDate: '2026-08-01',
+			endDate: '2026-12-30'
+		};
+		const c1 = {
+			id: 'c-1',
+			semesterId: 'sem-1',
+			name: 'OS',
+			color: '#86EFAC',
+			iconSvg: 'cpu',
+			threshold: 75,
+			odIsPresent: true,
+			schedules: [
+				{
+					id: 's-mon',
+					courseId: 'c-1',
+					scheduleType: 'REPEATING' as const,
+					day: 'MON' as const,
+					specificDate: null,
+					startTime: '09:00',
+					endTime: '09:50'
+				},
+				{
+					id: 's-tue',
+					courseId: 'c-1',
+					scheduleType: 'REPEATING' as const,
+					day: 'TUE' as const,
+					specificDate: null,
+					startTime: '09:00',
+					endTime: '09:50'
+				},
+				{
+					id: 's-wed',
+					courseId: 'c-1',
+					scheduleType: 'REPEATING' as const,
+					day: 'WED' as const,
+					specificDate: null,
+					startTime: '09:00',
+					endTime: '09:50'
+				},
+				{
+					id: 's-thu',
+					courseId: 'c-1',
+					scheduleType: 'REPEATING' as const,
+					day: 'THU' as const,
+					specificDate: null,
+					startTime: '09:00',
+					endTime: '09:50'
+				}
+			]
+		};
+
+		// todayIso is Wednesday 2026-12-02 -> current week is 2026-11-30..2026-12-06
+		// weekAnchorIso is shifted to an earlier week to verify thisWeekStats stays on todayIso's week.
+		const view = computeDashboardView({
+			activeSemester: sem,
+			rawCourses: [c1],
+			records: [
+				{
+					courseId: 'c-1',
+					scheduleId: 's-mon',
+					date: '2026-11-23',
+					status: 'ATTENDED',
+					updatedAt: '2026-11-23T09:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-mon',
+					date: '2026-11-30',
+					status: 'ATTENDED',
+					updatedAt: '2026-11-30T09:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-tue',
+					date: '2026-12-01',
+					status: 'ABSENT',
+					updatedAt: '2026-12-01T09:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-wed',
+					date: '2026-12-02',
+					status: 'OD',
+					updatedAt: '2026-12-02T09:00:00Z'
+				},
+				{
+					courseId: 'c-1',
+					scheduleId: 's-thu',
+					date: '2026-12-03',
+					status: 'CANCELLED',
+					updatedAt: '2026-12-03T09:00:00Z'
+				}
+			],
+			todayIso: '2026-12-02',
+			weekAnchorIso: '2026-11-23',
+			excludeWeekends: true
+		});
+
+		expect(view.thisWeekStats).toEqual({
+			conducted: 3,
+			attended: 2,
+			missed: 1
+		});
+	});
+});

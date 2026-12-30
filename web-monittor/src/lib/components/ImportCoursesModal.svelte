@@ -1,7 +1,19 @@
 <script lang="ts">
-	import { Check, CircleAlert, Copy, Pencil, Upload, X } from "lucide-svelte";
-	import { fade, scale } from "svelte/transition";
+	import { onDestroy } from "svelte";
+	import {
+		Check,
+		ChevronDown,
+		CircleAlert,
+		Copy,
+		Image as ImageIcon,
+		Loader2,
+		Pencil,
+		Upload,
+		X,
+	} from "lucide-svelte";
+	import { fade, scale, slide } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
+	import { parseTimetableImageApi } from "$lib/api/client";
 	import type { CourseIconKey } from "$lib/utils/constants";
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import { resolvedTheme } from "$lib/stores/preferences";
@@ -12,6 +24,10 @@
 		type CourseImportResult,
 	} from "$lib/utils/courseImport";
 	import type { RawCourseDTO } from "$lib/types";
+	import {
+		compressTimetableImage,
+		type CompressedTimetableImage,
+	} from "$lib/utils/imageCompression";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
 	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
@@ -31,13 +47,74 @@
 		defaultThreshold?: number;
 		defaultOdIsPresent?: boolean;
 		onClose: () => void;
-		onImport: (courses: RawCourseDTO[]) => void;
+		onImport: (
+			courses: RawCourseDTO[],
+			timetableImage?: CompressedTimetableImage | null,
+		) => void;
 	} = $props();
 
 	let input = $state("");
 	let copied = $state(false);
+	let showManual = $state(false);
+	let fileInputEl = $state<HTMLInputElement | null>(null);
+	let previewUrl = $state<string | null>(null);
+	let compressedImage = $state<CompressedTimetableImage | null>(null);
+	let scanning = $state(false);
+	let scanError = $state<string | null>(null);
+	let scanSeq = 0;
 	let promptEl = $state<HTMLTextAreaElement | null>(null);
 	let editedNames = $state<Record<string, string>>({});
+
+	function setPreviewUrl(blob: Blob | null) {
+		if (previewUrl) {
+			URL.revokeObjectURL(previewUrl);
+		}
+		previewUrl = blob ? URL.createObjectURL(blob) : null;
+	}
+
+	onDestroy(() => {
+		scanSeq += 1;
+		setPreviewUrl(null);
+	});
+
+	function openFilePicker() {
+		if (scanning) return;
+		scanError = null;
+		fileInputEl?.click();
+	}
+
+	async function handleFileSelected(e: Event & { currentTarget: HTMLInputElement }) {
+		const file = e.currentTarget.files?.[0];
+		e.currentTarget.value = "";
+		if (!file || scanning) return;
+
+		const seq = ++scanSeq;
+		scanning = true;
+		scanError = null;
+		editedNames = {};
+		input = "";
+		compressedImage = null;
+		setPreviewUrl(file);
+
+		try {
+			const compressed = await compressTimetableImage(file);
+			if (seq !== scanSeq) return;
+			const result = await parseTimetableImageApi(compressed);
+			if (seq !== scanSeq) return;
+			compressedImage = compressed;
+			input = result.rawText;
+		} catch (cause) {
+			if (seq !== scanSeq) return;
+			scanError =
+				cause instanceof Error
+					? cause.message
+					: "Could not read timetable photo.";
+		} finally {
+			if (seq === scanSeq) {
+				scanning = false;
+			}
+		}
+	}
 
 	const parsed = $derived.by<{
 		result: CourseImportResult | null;
@@ -84,7 +161,7 @@
 
 	function handleImport() {
 		if (!resolved || resolved.courses.length === 0 || hasBlankNames) return;
-		onImport(resolved.courses);
+		onImport(resolved.courses, compressedImage);
 		onClose();
 	}
 </script>
@@ -141,73 +218,166 @@
 		</div>
 
 		<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4">
-		<div class="rounded-xl border border-edge-subtle bg-surface-muted p-3">
-			<p class="text-[13px] font-extrabold text-ink">Instructions:</p>
+			<input
+				bind:this={fileInputEl}
+				type="file"
+				accept="image/*"
+				class="hidden"
+				onchange={handleFileSelected}
+			/>
 
-			<div class="mt-3 space-y-2.5">
-				<ol
-					class="list-decimal pl-5 space-y-1 text-[12.5px] text-ink-secondary font-semibold"
+			{#if !previewUrl}
+				<div
+					class="rounded-xl border border-dashed border-edge-subtle bg-surface-muted p-6 flex flex-col items-center text-center gap-3"
 				>
-					<li>
-						Upload a clear photo/screenshot of your timetable to any
-						AI chat (ChatGPT, Gemini, Claude, etc.).
-					</li>
-					<li>
-						Copy the prompt below and send it as the message with
-						that photo.
-					</li>
-					<li>
-						Use the <strong>Copy</strong> button on the AI's code block
-						and paste it below and press Import.
-					</li>
-				</ol>
-
-				<div class="flex items-center justify-between gap-2">
-					<span
-						class="text-[11.5px] font-extrabold uppercase tracking-wide text-ink-subtle"
+					<div
+						class="w-11 h-11 rounded-2xl bg-surface border-[1.5px] border-edge-subtle flex items-center justify-center text-ink-muted"
 					>
-						Prompt:
-					</span>
+						<ImageIcon class="w-5 h-5" />
+					</div>
+					<p class="text-[13.5px] font-extrabold text-ink">
+						Upload your timetable to preview courses
+					</p>
 					<button
 						type="button"
-						onclick={copyPrompt}
-						class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[12.5px] font-extrabold text-ink"
+						disabled={scanning}
+						onclick={openFilePicker}
+						class="paper-btn px-4 py-2 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5 disabled:opacity-60"
 					>
-						{#if copied}
-							<Check class="w-3 h-3" /> Copied!
+						<Upload class="w-4 h-4" />
+						<span>Upload timetable</span>
+					</button>
+				</div>
+			{:else}
+				<div
+					class="rounded-xl border border-edge-subtle bg-surface-muted p-3 flex items-center justify-between gap-3"
+				>
+					<div class="flex items-center gap-3 min-w-0">
+						<img
+							src={previewUrl}
+							alt="Uploaded timetable"
+							class="w-14 h-14 rounded-lg object-cover border border-edge-subtle shrink-0"
+						/>
+						<p class="text-[13px] font-extrabold text-ink truncate">
+							{scanning ? "Reading timetable..." : "Timetable uploaded"}
+						</p>
+					</div>
+					<button
+						type="button"
+						disabled={scanning}
+						onclick={openFilePicker}
+						class="paper-btn px-3 py-1.5 rounded-xl bg-surface hover:bg-surface-muted-hover text-[12.5px] font-bold text-ink shrink-0 inline-flex items-center gap-1.5 disabled:opacity-50"
+					>
+						{#if scanning}
+							<Loader2 class="w-3.5 h-3.5 animate-spin" />
+							<span>Scanning</span>
 						{:else}
-							<Copy class="w-3 h-3" /> Copy prompt
+							<Upload class="w-3.5 h-3.5" />
+							<span>Change photo</span>
 						{/if}
 					</button>
 				</div>
-				<textarea
-					bind:this={promptEl}
-					readonly
-					rows="5"
-					value={TIMETABLE_IMPORT_PROMPT}
-					class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge-subtle bg-surface text-[12.5px] leading-relaxed text-ink-secondary font-mono resize-y"
-					aria-label="Prompt to copy"></textarea>
-			</div>
-		</div>
+			{/if}
 
-		<div>
-			<label
-				for="import-json"
-				class="block text-[13px] font-extrabold text-ink-strong mb-1"
-			>
-				Paste the AI's JSON
-			</label>
-			<textarea
-				id="import-json"
-				bind:value={input}
-				oninput={() => {
-					editedNames = {};
-				}}
-				rows="8"
-				placeholder={'{ "courses": [ { "name": "POR", "description": "Probability and Operations Research (MAIR31)", "schedules": [ { "day": "MON", "startTime": "09:20", "endTime": "10:10" } ] } ] }'}
-				class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-focus-halo resize-y"
-			></textarea>
-		</div>
+			{#if scanError}
+				<div
+					class="flex items-start gap-2 p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
+				>
+					<CircleAlert class="w-4 h-4 shrink-0 mt-0.5" />
+					<span>{scanError}</span>
+				</div>
+			{/if}
+
+			<div class="space-y-2.5">
+				<button
+					type="button"
+					aria-expanded={showManual}
+					onclick={() => (showManual = !showManual)}
+					class="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-ink-muted hover:text-ink transition-colors"
+				>
+					<span>Paste JSON manually</span>
+					<ChevronDown
+						class="w-3.5 h-3.5 transition-transform duration-150 {showManual
+							? 'rotate-180'
+							: ''}"
+					/>
+				</button>
+
+				{#if showManual}
+					<div
+						transition:slide={{ duration: 150, easing: cubicOut }}
+						class="space-y-3"
+					>
+						<div class="rounded-xl border border-edge-subtle bg-surface-muted p-3">
+							<p class="text-[13px] font-extrabold text-ink">Instructions:</p>
+
+							<div class="mt-3 space-y-2.5">
+								<ol
+									class="list-decimal pl-5 space-y-1 text-[12.5px] text-ink-secondary font-semibold"
+								>
+									<li>
+										Upload a clear photo/screenshot of your timetable to any
+										AI chat (ChatGPT, Gemini, Claude, etc.).
+									</li>
+									<li>
+										Copy the prompt below and send it as the message with
+										that photo.
+									</li>
+									<li>
+										Use the <strong>Copy</strong> button on the AI's code block
+										and paste it below and press Import.
+									</li>
+								</ol>
+
+								<div class="flex items-center justify-between gap-2">
+									<span
+										class="text-[11.5px] font-extrabold uppercase tracking-wide text-ink-subtle"
+									>
+										Prompt:
+									</span>
+									<button
+										type="button"
+										onclick={copyPrompt}
+										class="paper-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-subtle-hover text-[12.5px] font-extrabold text-ink"
+									>
+										{#if copied}
+											<Check class="w-3 h-3" /> Copied!
+										{:else}
+											<Copy class="w-3 h-3" /> Copy prompt
+										{/if}
+									</button>
+								</div>
+								<textarea
+									bind:this={promptEl}
+									readonly
+									rows="5"
+									value={TIMETABLE_IMPORT_PROMPT}
+									class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge-subtle bg-surface text-[12.5px] leading-relaxed text-ink-secondary font-mono resize-y"
+									aria-label="Prompt to copy"></textarea>
+							</div>
+						</div>
+
+						<div>
+							<label
+								for="import-json"
+								class="block text-[13px] font-extrabold text-ink-strong mb-1"
+							>
+								Paste the AI's JSON
+							</label>
+							<textarea
+								id="import-json"
+								bind:value={input}
+								oninput={() => {
+									editedNames = {};
+								}}
+								rows="8"
+								placeholder={'{ "courses": [ { "name": "POR", "description": "Probability and Operations Research (MAIR31)", "schedules": [ { "day": "MON", "startTime": "09:20", "endTime": "10:10" } ] } ] }'}
+								class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-focus-halo resize-y"
+							></textarea>
+						</div>
+					</div>
+				{/if}
+			</div>
 
 		{#if parsed.error}
 			<div
@@ -244,7 +414,7 @@
 						Click a name to edit
 					</span>
 				</div>
-				<div class="max-h-52 overflow-y-auto space-y-1.5 p-0.5 pr-1">
+				<div class="space-y-1.5">
 					{#each parsed.result.courses as course, idx (course.id)}
 						{@const draftName = Object.hasOwn(
 							editedNames,

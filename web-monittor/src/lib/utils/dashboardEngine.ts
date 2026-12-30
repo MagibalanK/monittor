@@ -166,6 +166,11 @@ export interface ComputedDashboardView {
 		totalConducted: number;
 		percentage: number;
 	};
+	thisWeekStats: {
+		conducted: number;
+		attended: number;
+		missed: number;
+	};
 }
 
 /**
@@ -246,6 +251,11 @@ export function computeDashboardView(params: {
 				totalPresent: 0,
 				totalConducted: 0,
 				percentage: 0
+			},
+			thisWeekStats: {
+				conducted: 0,
+				attended: 0,
+				missed: 0
 			}
 		};
 	}
@@ -284,8 +294,14 @@ export function computeDashboardView(params: {
 		noteLookup.set(`${entry.scheduleId}:${entry.date}`, entry);
 	}
 
+	const currentWeekMondayIso = getWeekStartMonday(todayIso);
+	const currentWeekSundayIso = getWeekDays(currentWeekMondayIso)[6]!.date;
+
 	let globalPresent = 0;
 	let globalConducted = 0;
+	let thisWeekConducted = 0;
+	let thisWeekAttended = 0;
+	let thisWeekMissed = 0;
 
 	const courses: CourseDTO[] = shownRawCourses.map((course) => {
 		const courseRecords = recordsByCourse.get(course.id) ?? [];
@@ -294,12 +310,27 @@ export function computeDashboardView(params: {
 		let absent = 0;
 		let od = 0;
 		let cancelled = 0;
+		let weekAttended = 0;
+		let weekAbsent = 0;
+		let weekOd = 0;
+		let weekCancelled = 0;
 
 		for (const rec of courseRecords) {
-			if (rec.status === 'ATTENDED') attended += 1;
-			else if (rec.status === 'ABSENT') absent += 1;
-			else if (rec.status === 'OD') od += 1;
-			else if (rec.status === 'CANCELLED') cancelled += 1;
+			const inThisWeek =
+				rec.date >= currentWeekMondayIso && rec.date <= currentWeekSundayIso;
+			if (rec.status === 'ATTENDED') {
+				attended += 1;
+				if (inThisWeek) weekAttended += 1;
+			} else if (rec.status === 'ABSENT') {
+				absent += 1;
+				if (inThisWeek) weekAbsent += 1;
+			} else if (rec.status === 'OD') {
+				od += 1;
+				if (inThisWeek) weekOd += 1;
+			} else if (rec.status === 'CANCELLED') {
+				cancelled += 1;
+				if (inThisWeek) weekCancelled += 1;
+			}
 		}
 
 		const stats = computeCourseStats(
@@ -307,9 +338,22 @@ export function computeDashboardView(params: {
 			course.threshold,
 			course.odIsPresent
 		);
+		const weekStats = computeCourseStats(
+			{
+				attended: weekAttended,
+				absent: weekAbsent,
+				od: weekOd,
+				cancelled: weekCancelled
+			},
+			course.threshold,
+			course.odIsPresent
+		);
 
 		globalPresent += stats.totalPresent;
 		globalConducted += stats.totalConducted;
+		thisWeekConducted += weekStats.totalConducted;
+		thisWeekAttended += weekStats.totalPresent;
+		thisWeekMissed += weekStats.totalConducted - weekStats.totalPresent;
 
 		const timeline = buildCumulativeTimeline(
 			courseRecords.map((r) => ({
@@ -392,6 +436,11 @@ export function computeDashboardView(params: {
 			totalPresent: globalPresent,
 			totalConducted: globalConducted,
 			percentage: calculatePercentage(globalPresent, globalConducted)
+		},
+		thisWeekStats: {
+			conducted: thisWeekConducted,
+			attended: thisWeekAttended,
+			missed: thisWeekMissed
 		}
 	};
 }

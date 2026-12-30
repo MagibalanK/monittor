@@ -705,3 +705,43 @@ export async function deleteTimetableImageApi(semesterId: string): Promise<{ ok:
 		}
 	);
 }
+
+export async function parseTimetableImageApi(payload: {
+	blob: Blob;
+	mimeType: string;
+}): Promise<{ ok: boolean; rawText: string }> {
+	const native = isNativeAndroid();
+	const bearerToken = native ? getMobileSessionToken() : null;
+	const targetUrl = resolveApiUrl('/api/courses/parse-timetable');
+	const ext =
+		payload.mimeType === 'image/png'
+			? 'png'
+			: payload.mimeType === 'image/jpeg'
+				? 'jpg'
+				: 'webp';
+	const formData = new FormData();
+	formData.append(
+		'image',
+		new File([payload.blob], `timetable.${ext}`, { type: payload.mimeType })
+	);
+
+	const res = await fetch(targetUrl, {
+		method: 'POST',
+		body: formData,
+		headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : undefined
+	});
+	if (!res.ok) {
+		if (res.status === 401 && native) {
+			clearMobileSessionToken();
+		}
+		let message = `Could not read timetable (${res.status})`;
+		try {
+			const data = (await res.json()) as { message?: string };
+			if (data?.message) message = data.message;
+		} catch {
+			// keep fallback message
+		}
+		throw new ApiError(message, res.status);
+	}
+	return (await res.json()) as { ok: boolean; rawText: string };
+}

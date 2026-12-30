@@ -47,6 +47,7 @@
 		validateSemesterDates,
 	} from "./semesterController";
 	import DateInput from "./DateInput.svelte";
+	import SharedSemesterPitch from "./SharedSemesterPitch.svelte";
 
 	const DEFAULT_SEMESTER_DURATION_DAYS = 180;
 
@@ -163,6 +164,12 @@
 	} | null>(null);
 	const hasChildModal = $derived(
 		Boolean(confirmShareSem || membersModalSem || confirmRemoveAdmin),
+	);
+	const hasSharedSemester = $derived(
+		semesters.some((s) => Boolean(s.isShared)),
+	);
+	const hasOwnedSemester = $derived(
+		semesters.some((s) => isSemesterOwner(s)),
 	);
 
 	let addingAdminForSemId = $state<string | null>(null);
@@ -1299,6 +1306,25 @@
 						{/if}
 					</div>
 				{/each}
+			{/if}
+
+			{#if !hasSharedSemester && !showCreateForm}
+				<div class="pt-1.5">
+					<SharedSemesterPitch
+						{hasOwnedSemester}
+						onJoinClick={() => {
+							const start = defaultStartDate();
+							newStart = start;
+							newEnd = defaultEndDate(start);
+							addMode = "join";
+							joinCode = "";
+							showCreateForm = true;
+							confirmDeleteId = null;
+							confirmShareId = null;
+							errorMessage = null;
+						}}
+					/>
+				</div>
 			{/if}
 		</div>
 

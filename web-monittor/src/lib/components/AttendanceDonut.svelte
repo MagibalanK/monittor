@@ -12,10 +12,26 @@
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import CourseDayPills from "./CourseDayPills.svelte";
 	import CourseIcon from "./CourseIcon.svelte";
+	import {
+		clamp01,
+		interpolateBoxMetric,
+		interpolateTextMetric,
+		lerp,
+		measureBoxMetric,
+		measureTextMetric,
+		readRelativeRect,
+		type CardMetric,
+		type OverallMetric,
+		type Rect,
+		type WeekStatMetric,
+	} from "./donutMorph";
+
+	type WeekStatKey = "conducted" | "attended" | "missed";
 
 	let {
 		courses,
 		globalStats,
+		thisWeekStats = { conducted: 0, attended: 0, missed: 0 },
 		onSelectCourse,
 	}: {
 		courses: CourseDTO[];
@@ -23,6 +39,11 @@
 			totalPresent: number;
 			totalConducted: number;
 			percentage: number;
+		};
+		thisWeekStats?: {
+			conducted: number;
+			attended: number;
+			missed: number;
 		};
 		onSelectCourse: (course: CourseDTO) => void;
 	} = $props();
@@ -57,127 +78,211 @@
 
 	let isMorphing = $state(false);
 
+	const weekStatItems = $derived.by(
+		(): ReadonlyArray<{
+			key: WeekStatKey;
+			label: string;
+			value: number;
+			valueClass: string;
+		}> => [
+			{
+				key: "conducted",
+				label: "This Week",
+				value: thisWeekStats.conducted,
+				valueClass: "text-ink",
+			},
+			{
+				key: "attended",
+				label: "Attended",
+				value: thisWeekStats.attended,
+				valueClass: "text-present-text",
+			},
+			{
+				key: "missed",
+				label: "Missed",
+				value: thisWeekStats.missed,
+				valueClass: "text-absent-text",
+			},
+		],
+	);
+
 	let containerEl = $state<HTMLDivElement | null>(null);
 	let donutWrapperEl = $state<HTMLDivElement | null>(null);
 	let donutViewEl = $state<HTMLDivElement | null>(null);
-	let detailedViewEl = $state<HTMLDivElement | null>(null);
+	let detailedWrapperEl = $state<HTMLDivElement | null>(null);
 	let headerOverallEl = $state<HTMLDivElement | null>(null);
+
+	let donutOverallLabelEl = $state<HTMLElement | null>(null);
+	let donutOverallPctEl = $state<HTMLElement | null>(null);
+	let donutOverallFracEl = $state<HTMLElement | null>(null);
+	let detailOverallLabelEl = $state<HTMLElement | null>(null);
+	let detailOverallPctEl = $state<HTMLElement | null>(null);
+	let detailOverallFracEl = $state<HTMLElement | null>(null);
+
+	let donutWeekLabelEls = $state<Partial<Record<WeekStatKey, HTMLElement | null>>>({});
+	let donutWeekValueEls = $state<Partial<Record<WeekStatKey, HTMLElement | null>>>({});
+	let detailWeekLabelEls = $state<Partial<Record<WeekStatKey, HTMLElement | null>>>({});
+	let detailWeekValueEls = $state<Partial<Record<WeekStatKey, HTMLElement | null>>>({});
+
 	let barRefs = $state<Record<string, HTMLDivElement | null>>({});
 	let cardRefs = $state<Record<string, HTMLDivElement | null>>({});
-	let legendRefs = $state<Record<string, HTMLElement | null>>({});
+	let cardHeaderRefs = $state<Record<string, HTMLElement | null>>({});
+	let cardIconRefs = $state<Record<string, HTMLElement | null>>({});
+	let cardNameRefs = $state<Record<string, HTMLElement | null>>({});
 
-	interface Rect {
-		x: number;
-		y: number;
-		w: number;
-		h: number;
-	}
+	let legendRefs = $state<Record<string, HTMLElement | null>>({});
+	let legendHeaderRefs = $state<Record<string, HTMLElement | null>>({});
+	let legendIconRefs = $state<Record<string, HTMLElement | null>>({});
+	let legendNameRefs = $state<Record<string, HTMLElement | null>>({});
 
 	let donutOrigin = $state<Rect>({ x: 0, y: 0, w: 260, h: 260 });
 	let headerTarget = $state<Rect>({ x: 0, y: 0, w: 180, h: 52 });
+	let overallOrigin = $state<OverallMetric>({ label: null, pct: null, frac: null });
+	let overallTarget = $state<OverallMetric>({ label: null, pct: null, frac: null });
+	let weekStatOrigins = $state<Partial<Record<WeekStatKey, WeekStatMetric>>>({});
+	let weekStatTargets = $state<Partial<Record<WeekStatKey, WeekStatMetric>>>({});
 	let barTargets = $state<Record<string, Rect>>({});
-	let cardTargets = $state<Record<string, Rect>>({});
-	let legendTargets = $state<Record<string, Rect>>({});
+	let barBorderW = $state(1.5);
+	let cardMetrics = $state<Record<string, CardMetric>>({});
+	let legendMetrics = $state<Record<string, CardMetric>>({});
 	let donutBoxH = $state(0);
 	let detailedBoxH = $state(0);
-	let cardPadTarget = $state<{ top: number; left: number }>({
-		top: 16,
-		left: 16,
-	});
 
-	function measureMorphTargets() {
+	function measureCardMetric(
+		boxEl: Element,
+		headerEl: Element | null | undefined,
+		iconEl: Element | null | undefined,
+		nameEl: Element | null | undefined,
+		cRect: DOMRectReadOnly,
+	): CardMetric {
+		const box = measureBoxMetric(boxEl, cRect);
+		return {
+			box,
+			headerHeight: headerEl ? headerEl.getBoundingClientRect().height : 0,
+			icon: iconEl ? measureBoxMetric(iconEl, cRect) : null,
+			name: nameEl ? measureTextMetric(nameEl, cRect) : null,
+		};
+	}
+
+	function measureView(view: "donut" | "detailed") {
 		if (!containerEl) return;
 		const cRect = containerEl.getBoundingClientRect();
 
-		if (donutViewEl) {
-			const h = donutViewEl.getBoundingClientRect().height;
-			if (h > 0) donutBoxH = h;
+		if (view === "donut") {
+			if (donutViewEl) {
+				const h = donutViewEl.getBoundingClientRect().height;
+				if (h > 0) donutBoxH = h;
+			}
+			if (donutWrapperEl) {
+				donutOrigin = readRelativeRect(donutWrapperEl, cRect);
+			}
+			overallOrigin = {
+				label: donutOverallLabelEl ? measureTextMetric(donutOverallLabelEl, cRect) : null,
+				pct: donutOverallPctEl ? measureTextMetric(donutOverallPctEl, cRect) : null,
+				frac: donutOverallFracEl ? measureTextMetric(donutOverallFracEl, cRect) : null,
+			};
+			const nextWeekOrigins: Partial<Record<WeekStatKey, WeekStatMetric>> = {};
+			for (const stat of weekStatItems) {
+				const lEl = donutWeekLabelEls[stat.key];
+				const vEl = donutWeekValueEls[stat.key];
+				if (lEl && vEl) {
+					nextWeekOrigins[stat.key] = {
+						label: measureTextMetric(lEl, cRect),
+						value: measureTextMetric(vEl, cRect),
+					};
+				}
+			}
+			if (Object.keys(nextWeekOrigins).length > 0) {
+				weekStatOrigins = nextWeekOrigins;
+			}
+			const nextLegends: Record<string, CardMetric> = {};
+			for (const c of courses) {
+				const lEl = legendRefs[c.id];
+				if (lEl) {
+					nextLegends[c.id] = measureCardMetric(
+						lEl,
+						legendHeaderRefs[c.id],
+						legendIconRefs[c.id],
+						legendNameRefs[c.id],
+						cRect,
+					);
+				}
+			}
+			if (Object.keys(nextLegends).length > 0) legendMetrics = nextLegends;
+			return;
 		}
-		if (detailedViewEl) {
-			const headerH = headerOverallEl
-				? headerOverallEl.getBoundingClientRect().height + 16
-				: 0;
-			const h = headerH + detailedViewEl.getBoundingClientRect().height;
+
+		if (detailedWrapperEl) {
+			const h = detailedWrapperEl.getBoundingClientRect().height;
 			if (h > 0) detailedBoxH = h;
 		}
-
-		if (donutWrapperEl) {
-			const dRect = donutWrapperEl.getBoundingClientRect();
-			donutOrigin = {
-				x: dRect.left - cRect.left,
-				y: dRect.top - cRect.top,
-				w: dRect.width,
-				h: dRect.height,
-			};
-		}
-
 		if (headerOverallEl) {
-			const hRect = headerOverallEl.getBoundingClientRect();
-			headerTarget = {
-				x: hRect.left - cRect.left,
-				y: hRect.top - cRect.top,
-				w: hRect.width,
-				h: hRect.height,
-			};
+			headerTarget = readRelativeRect(headerOverallEl, cRect);
 		}
-
+		overallTarget = {
+			label: detailOverallLabelEl ? measureTextMetric(detailOverallLabelEl, cRect) : null,
+			pct: detailOverallPctEl ? measureTextMetric(detailOverallPctEl, cRect) : null,
+			frac: detailOverallFracEl ? measureTextMetric(detailOverallFracEl, cRect) : null,
+		};
+		const nextWeekTargets: Partial<Record<WeekStatKey, WeekStatMetric>> = {};
+		for (const stat of weekStatItems) {
+			const lEl = detailWeekLabelEls[stat.key];
+			const vEl = detailWeekValueEls[stat.key];
+			if (lEl && vEl) {
+				nextWeekTargets[stat.key] = {
+					label: measureTextMetric(lEl, cRect),
+					value: measureTextMetric(vEl, cRect),
+				};
+			}
+		}
+		if (Object.keys(nextWeekTargets).length > 0) {
+			weekStatTargets = nextWeekTargets;
+		}
 		const nextBars: Record<string, Rect> = {};
-		const nextCards: Record<string, Rect> = {};
-		const nextLegends: Record<string, Rect> = {};
+		const nextCards: Record<string, CardMetric> = {};
+		let measuredBarBorder = false;
 		for (const c of courses) {
 			const bEl = barRefs[c.id];
 			if (bEl) {
-				const r = bEl.getBoundingClientRect();
-				nextBars[c.id] = {
-					x: r.left - cRect.left,
-					y: r.top - cRect.top,
-					w: r.width,
-					h: r.height,
-				};
+				nextBars[c.id] = readRelativeRect(bEl, cRect);
+				if (!measuredBarBorder && typeof window !== "undefined") {
+					barBorderW = parseFloat(getComputedStyle(bEl).borderTopWidth) || 1.5;
+					measuredBarBorder = true;
+				}
 			}
 			const cardEl = cardRefs[c.id];
 			if (cardEl) {
-				const r = cardEl.getBoundingClientRect();
-				if (Object.keys(nextCards).length === 0 && typeof window !== "undefined") {
-					const cs = getComputedStyle(cardEl);
-					cardPadTarget = {
-						top: parseFloat(cs.paddingTop) || 14,
-						left: parseFloat(cs.paddingLeft) || 14,
-					};
-				}
-				nextCards[c.id] = {
-					x: r.left - cRect.left,
-					y: r.top - cRect.top,
-					w: r.width,
-					h: r.height,
-				};
-			}
-			const lEl = legendRefs[c.id];
-			if (lEl) {
-				const r = lEl.getBoundingClientRect();
-				nextLegends[c.id] = {
-					x: r.left - cRect.left,
-					y: r.top - cRect.top,
-					w: r.width,
-					h: r.height,
-				};
+				nextCards[c.id] = measureCardMetric(
+					cardEl,
+					cardHeaderRefs[c.id],
+					cardIconRefs[c.id],
+					cardNameRefs[c.id],
+					cRect,
+				);
 			}
 		}
 		if (Object.keys(nextBars).length > 0) barTargets = nextBars;
-		if (Object.keys(nextCards).length > 0) cardTargets = nextCards;
-		if (Object.keys(nextLegends).length > 0) legendTargets = nextLegends;
+		if (Object.keys(nextCards).length > 0) cardMetrics = nextCards;
 	}
 
 	let morphToken = 0;
 
 	async function toggleView() {
 		const token = ++morphToken;
+		const wasMorphing = isMorphing;
+		const hadActiveCourse = Boolean(lockedCourseId || hoveredCourseId);
 		hoveredCourseId = null;
-		measureMorphTargets();
+		if (!detailedView && hadActiveCourse) {
+			lockedCourseId = null;
+			await tick();
+		}
+		if (!wasMorphing) {
+			measureView(detailedView ? "detailed" : "donut");
+		}
 		detailedView = !detailedView;
 		isMorphing = true;
 		await tick();
-		measureMorphTargets();
+		measureView(detailedView ? "detailed" : "donut");
 		await morphSpring.set(detailedView ? 1 : 0);
 		if (token === morphToken) {
 			isMorphing = false;
@@ -269,18 +374,19 @@
 			return { full: "", wrapClip: "" };
 		}
 
-		const STEPS = 16;
-		const CLIP_START_STEP = 7;
-		// Inset by half the target stroke width (1.5 / 2 = 0.75) so centered SVG stroke aligns with CSS border-box (bar.h)
-		const barCapR = Math.max(1, (bar.h - 1.5) / 2);
-		const h = (STROKE_W / 2) * (1 - t) + barCapR * t;
+		const STEPS = Math.max(16, Math.round((span0 / (Math.PI * 2)) * 48));
+		const CLIP_START_STEP = Math.floor(STEPS * 0.44);
+		// Inset by half the measured bar border width so centered SVG stroke aligns with CSS border-box (bar.h)
+		const ds = donutOrigin.w > 0 ? donutOrigin.w / SIZE : 1;
+		const barCapR = Math.max(1, (bar.h - barBorderW) / 2);
+		const h = ((STROKE_W * ds) / 2) * (1 - t) + barCapR * t;
 		const midAngle = (startAngle + endAngle) / 2;
 		// Wrap midpoint tangent angle into [-π, π] so every arc rotates smoothly to horizontal (0) without flipping
 		let wrappedMid = ((midAngle + Math.PI) % (Math.PI * 2)) - Math.PI;
 		if (wrappedMid < -Math.PI) wrappedMid += Math.PI * 2;
 
-		const midX0 = donutOrigin.x + CX + R * Math.sin(midAngle);
-		const midY0 = donutOrigin.y + CY - R * Math.cos(midAngle);
+		const midX0 = donutOrigin.x + (CX + R * Math.sin(midAngle)) * ds;
+		const midY0 = donutOrigin.y + (CY - R * Math.cos(midAngle)) * ds;
 		const midX1 = bar.x + bar.w / 2;
 		const midY1 = bar.y + bar.h / 2;
 
@@ -299,7 +405,7 @@
 				? Math.max(0, (maxFraction * bar.w - bar.h) / barCenterLen)
 				: 0;
 		const effectiveFrac = maxFraction * (1 - t) + targetBarFrac * t;
-		const len0 = R * span0;
+		const len0 = R * ds * span0;
 		const curLen = len0 * (1 - t) + barCenterLen * t;
 		const curSpan = span0 * (1 - t);
 
@@ -708,57 +814,88 @@
 		style={curHeight !== null ? `height: ${curHeight.toFixed(1)}px;` : ""}
 	>
 		{#if isMorphing && courses.length > 0}
-			{@const t = Math.min(1, Math.max(0, $morphSpring))}
-			{@const startCx = donutOrigin.x + CX}
-			{@const startCy = donutOrigin.y + CY}
-			{@const ox = startCx * (1 - t) + headerTarget.x * t}
-			{@const oy = startCy * (1 - t) + headerTarget.y * t}
-			{@const borderW = ARC_BORDER_W * (1 - t) + 1.5 * t}
-
-			<!-- Morphing Overall % Display (Donut Center <-> Detailed Header) -->
-			<div
-				class="absolute z-30 pointer-events-none whitespace-nowrap"
-				style="left: {ox}px; top: {oy}px; transform: translate({-50 *
-					(1 - t)}%, {-50 * (1 - t)}%);"
-			>
-				<div class="relative h-4">
-					<p
-						class="text-xs font-bold uppercase tracking-wider text-ink-subtle absolute top-0 whitespace-nowrap"
-						style="left: {(1 - t) *
-							50}%; transform: translateX({-50 * (1 - t)}%);"
-					>
-						{t < 0.5 ? "Overall" : "Overall Attendance"}
-					</p>
-				</div>
-				<div class="relative inline-flex items-baseline">
-					<span
-						class="text-3xl font-extrabold font-mono-num text-ink"
-					>
-						{globalStats.percentage.toFixed(1)}%
-					</span>
-					<span
-						class="text-[13.5px] font-mono-num font-bold text-ink-muted absolute left-full bottom-1 ml-2 whitespace-nowrap"
-						style="opacity: {Math.max(0, (t - 0.45) / 0.45)};"
-					>
-						{globalStats.totalPresent} / {globalStats.totalConducted}
-						classes
-					</span>
-				</div>
-				<p
-					class="text-xs font-mono-num font-bold text-ink-muted text-center"
-					style="opacity: {Math.max(0, 1 - t * 2.2)};"
-				>
-					{globalStats.totalPresent} / {globalStats.totalConducted}
-				</p>
-			</div>
-
-			<!-- Morphing Course Cards (Legend Pill <-> Detailed View Box) -->
+			{@const t = clamp01($morphSpring)}
+			{@const ds = donutOrigin.w > 0 ? donutOrigin.w / SIZE : 1}
+			{@const borderW = lerp(ARC_BORDER_W * ds, barBorderW, t)}
 			{@const morphDetailOpacity = Math.max(0, (t - 0.35) / 0.65)}
 			{@const legendFadeOut = Math.max(0, 1 - t * 2.4)}
+
+			<!-- Morphing Overall % Display (Donut Center <-> Detailed Header) -->
+			{#if overallOrigin.label && overallTarget.label}
+				{@const m = interpolateTextMetric(overallOrigin.label, overallTarget.label, t)}
+				<span
+					class="absolute z-30 pointer-events-none font-bold uppercase tracking-wider text-ink-subtle whitespace-nowrap"
+					style="left: {m.rect.x}px; top: {m.rect.y}px; font-size: {m.fontSize}px; line-height: {m.lineHeight}px; opacity: {legendFadeOut};"
+				>
+					Overall
+				</span>
+				<span
+					class="absolute z-30 pointer-events-none font-bold uppercase tracking-wider text-ink-subtle whitespace-nowrap"
+					style="left: {m.rect.x}px; top: {m.rect.y}px; font-size: {m.fontSize}px; line-height: {m.lineHeight}px; opacity: {morphDetailOpacity};"
+				>
+					Overall Attendance
+				</span>
+			{/if}
+			{#if overallOrigin.pct && overallTarget.pct}
+				{@const m = interpolateTextMetric(overallOrigin.pct, overallTarget.pct, t)}
+				<span
+					class="absolute z-30 pointer-events-none font-extrabold font-mono-num text-ink whitespace-nowrap"
+					style="left: {m.rect.x}px; top: {m.rect.y}px; font-size: {m.fontSize}px; line-height: {m.lineHeight}px;"
+				>
+					{globalStats.percentage.toFixed(1)}%
+				</span>
+			{/if}
+			{#if overallOrigin.frac && overallTarget.frac}
+				{@const m = interpolateTextMetric(overallOrigin.frac, overallTarget.frac, t)}
+				<span
+					class="absolute z-30 pointer-events-none font-mono-num font-bold text-ink-muted whitespace-nowrap"
+					style="left: {m.rect.x}px; top: {m.rect.y}px; font-size: {m.fontSize}px; line-height: {m.lineHeight}px; opacity: {legendFadeOut};"
+				>
+					{globalStats.totalPresent} / {globalStats.totalConducted}
+				</span>
+				<span
+					class="absolute z-30 pointer-events-none font-mono-num font-bold text-ink-muted whitespace-nowrap"
+					style="left: {m.rect.x}px; top: {m.rect.y}px; font-size: {m.fontSize}px; line-height: {m.lineHeight}px; opacity: {morphDetailOpacity};"
+				>
+					{globalStats.totalPresent} / {globalStats.totalConducted} classes
+				</span>
+			{/if}
+
+			<!-- Morphing This Week Stats (Vertical beside Donut <-> Horizontal in Detailed Header) -->
+			{#each weekStatItems as stat (stat.key)}
+				{@const wFrom = weekStatOrigins[stat.key]}
+				{@const wTo = weekStatTargets[stat.key]}
+				{#if wFrom && wTo}
+					{@const lm = interpolateTextMetric(wFrom.label, wTo.label, t)}
+					{@const vm = interpolateTextMetric(wFrom.value, wTo.value, t)}
+					<span
+						class="absolute z-30 pointer-events-none font-bold uppercase tracking-wider text-ink-subtle whitespace-nowrap"
+						style="left: {lm.rect.x}px; top: {lm.rect.y}px; font-size: {lm.fontSize}px; line-height: {lm.lineHeight}px;"
+					>
+						{stat.label}
+					</span>
+					<span
+						class="absolute z-30 pointer-events-none font-extrabold font-mono-num whitespace-nowrap {stat.valueClass}"
+						style="left: {vm.rect.x}px; top: {vm.rect.y}px; font-size: {vm.fontSize}px; line-height: {vm.lineHeight}px;"
+					>
+						{stat.value}
+					</span>
+				{/if}
+			{/each}
+
+			<!-- Morphing Detailed Header Dashed Divider -->
+			{#if headerTarget.w > 0}
+				<div
+					class="absolute z-20 pointer-events-none border-b border-dashed border-edge-subtle"
+					style="left: {headerTarget.x}px; top: {headerTarget.y + headerTarget.h - 1}px; width: {headerTarget.w}px; opacity: {t};"
+				></div>
+			{/if}
+
+			<!-- Morphing Course Cards (Legend Pill <-> Detailed View Box, self-measured) -->
 			{#each courses as course (course.id)}
-				{@const lRect = legendTargets[course.id]}
-				{@const cRect = cardTargets[course.id]}
-				{#if lRect && cRect}
+				{@const lMetric = legendMetrics[course.id]}
+				{@const cMetric = cardMetrics[course.id]}
+				{#if lMetric && cMetric}
 					{@const courseColor = getThemedCourseColor(
 						course.color,
 						isDark,
@@ -768,23 +905,29 @@
 					)}
 					{@const { attendedPct, odTotalPct } =
 						getBarPercents(course)}
-					{@const cx = lRect.x * (1 - t) + cRect.x * t}
-					{@const cy = lRect.y * (1 - t) + cRect.y * t}
-					{@const cw = lRect.w * (1 - t) + cRect.w * t}
-					{@const ch = lRect.h * (1 - t) + cRect.h * t}
-					{@const padTop = 8 * (1 - t) + cardPadTarget.top * t}
-					{@const padBottom = 10 * (1 - t) + cardPadTarget.top * t}
-					{@const padX = 12 * (1 - t) + cardPadTarget.left * t}
-					{@const iconSz = 14 + 14 * t}
-					{@const iconRad = 6 + 2 * t}
+					{@const b = interpolateBoxMetric(lMetric.box, cMetric.box, t)}
+					{@const iconBox =
+						lMetric.icon && cMetric.icon
+							? interpolateBoxMetric(lMetric.icon, cMetric.icon, t)
+							: null}
+					{@const nameStyle =
+						lMetric.name && cMetric.name
+							? interpolateTextMetric(lMetric.name, cMetric.name, t)
+							: null}
+					{@const headerH = lerp(
+						lMetric.headerHeight || 18,
+						cMetric.headerHeight || 28,
+						t,
+					)}
+					{@const iconSz = iconBox ? iconBox.rect.w : lerp(14, 28, t)}
+					{@const iconRad = iconBox ? iconBox.borderRadius : lerp(6, 8, t)}
 					<div
 						class="paper-card-sm absolute z-10 pointer-events-none overflow-hidden flex flex-col justify-start"
-						style="left: {cx}px; top: {cy}px; width: {cw}px; height: {ch}px; padding: {padTop}px {padX}px {padBottom}px; gap: {8 *
-							t}px;"
+						style="left: {b.rect.x}px; top: {b.rect.y}px; width: {b.rect.w}px; height: {b.rect.h}px; padding: {b.padTop}px {b.padRight}px {b.padBottom}px {b.padLeft}px; gap: {b.gap}px; border-radius: {b.borderRadius}px; border-width: {b.borderWidth}px;"
 					>
 						<div
 							class="flex items-center justify-between gap-2 w-full shrink-0 relative"
-							style="height: {18 + 10 * t}px;"
+							style="height: {headerH}px;"
 						>
 							<div
 								class="flex items-center gap-2 min-w-0 flex-1"
@@ -807,11 +950,13 @@
 								</span>
 								<span
 									class="text-ink truncate min-w-0"
-									style="font-size: {13.5 +
-										0.5 * t}px; line-height: {18 +
-										2 * t}px; font-weight: {Math.round(
-										700 + 100 * t,
-									)};"
+									style="font-size: {nameStyle
+										? nameStyle.fontSize
+										: lerp(13.5, 14, t)}px; line-height: {nameStyle
+										? nameStyle.lineHeight
+										: lerp(18, 20, t)}px; font-weight: {nameStyle
+										? nameStyle.fontWeight
+										: Math.round(lerp(700, 800, t))};"
 								>
 									{course.name}
 								</span>
@@ -847,7 +992,14 @@
 										style="padding-left: {iconSz + 8}px;"
 									>
 										<span
-											class="text-[13.5px] font-bold text-transparent truncate select-none"
+											class="text-transparent truncate select-none"
+											style="font-size: {nameStyle
+												? nameStyle.fontSize
+												: lerp(13.5, 14, t)}px; line-height: {nameStyle
+												? nameStyle.lineHeight
+												: lerp(18, 20, t)}px; font-weight: {nameStyle
+												? nameStyle.fontWeight
+												: Math.round(lerp(700, 800, t))};"
 											>{course.name}</span
 										>
 										<span
@@ -981,12 +1133,12 @@
 				{#if thresholdOpacity > 0.001}
 					<rect
 						x={item.bar.x +
-							1.5 +
+							barBorderW +
 							(item.seg.course.threshold / 100) *
-								Math.max(0, item.bar.w - 3)}
-						y={item.bar.y + 1.5}
+								Math.max(0, item.bar.w - barBorderW * 2)}
+						y={item.bar.y + barBorderW}
 						width="2"
-						height={Math.max(0, item.bar.h - 3)}
+						height={Math.max(0, item.bar.h - barBorderW * 2)}
 						fill="var(--t-chart-threshold-tick)"
 						opacity={thresholdOpacity}
 					/>
@@ -1025,40 +1177,6 @@
 			</svg>
 		{/if}
 
-		{#if detailedView && courses.length > 0}
-			<div
-				bind:this={headerOverallEl}
-				class="mb-4 pb-3 border-b border-dashed border-edge-subtle"
-				style="opacity: {isMorphing ? 0 : 1};"
-			>
-				<button
-					type="button"
-					onclick={toggleView}
-					class="block w-full text-left cursor-pointer focus:outline-none"
-					aria-label="Switch back to donut chart"
-				>
-					<p
-						class="text-xs font-bold uppercase tracking-wider text-ink-subtle"
-					>
-						Overall Attendance
-					</p>
-					<div class="flex items-baseline gap-2">
-						<span
-							class="text-3xl font-extrabold font-mono-num text-ink"
-						>
-							{globalStats.percentage.toFixed(1)}%
-						</span>
-						<span
-							class="text-[13.5px] font-mono-num font-bold text-ink-muted"
-						>
-							{globalStats.totalPresent} / {globalStats.totalConducted}
-							classes
-						</span>
-					</div>
-				</button>
-			</div>
-		{/if}
-
 		{#if courses.length === 0}
 			<div
 				class="rounded-xl border border-dashed border-edge-subtle bg-surface-muted p-8 text-center"
@@ -1071,12 +1189,13 @@
 			<!-- Single-Circle Donut Chart -->
 			<div
 				bind:this={donutViewEl}
-				class="flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-10 py-2"
+				class="flex flex-col md:flex-row items-center justify-center gap-3 md:gap-10 py-2"
 				style="opacity: {isMorphing ? 0 : 1};"
 			>
+				<div class="flex items-center justify-center gap-4 sm:gap-6 shrink-0">
 				<div
 					bind:this={donutWrapperEl}
-					class="relative group focus:outline-none"
+					class="relative group focus:outline-none w-[200px] h-[200px] min-[430px]:w-[228px] min-[430px]:h-[228px] sm:w-[260px] sm:h-[260px] shrink-0"
 				>
 					{#snippet unlockedDonutSegment(seg: DonutSegment)}
 						{@const segColor = getThemedCourseColor(
@@ -1093,10 +1212,8 @@
 						/>
 					{/snippet}
 					<svg
-						width={SIZE}
-						height={SIZE}
 						viewBox="0 0 {SIZE} {SIZE}"
-						class="overflow-visible"
+						class="w-full h-full overflow-visible"
 					>
 						{#if wrapLastSegment}
 							<defs>
@@ -1222,20 +1339,20 @@
 					>
 						{#if activeCourse}
 							<div
-								class="flex flex-col items-center justify-center px-8"
+								class="flex flex-col items-center justify-center px-3 w-[58%] h-[58%]"
 							>
 								<span
-									class="text-xs font-bold uppercase tracking-wider text-ink-subtle truncate max-w-30"
+									class="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-ink-subtle truncate max-w-full"
 								>
 									{activeCourse.name}
 								</span>
 								<span
-									class="text-3xl font-extrabold font-mono-num text-ink leading-tight"
+									class="text-2xl sm:text-3xl font-extrabold font-mono-num text-ink leading-tight whitespace-nowrap"
 								>
 									{activeCourse.stats.percentage.toFixed(1)}%
 								</span>
 								<span
-									class="text-xs font-mono-num font-bold text-ink-muted"
+									class="text-xs font-mono-num font-bold text-ink-muted whitespace-nowrap"
 								>
 									{activeCourse.stats.totalPresent} / {activeCourse
 										.stats.totalConducted}
@@ -1245,28 +1362,50 @@
 							<button
 								type="button"
 								onclick={toggleView}
-								class="pointer-events-auto rounded-full flex flex-col items-center justify-center cursor-pointer focus:outline-none px-4"
-								style="width: {(R_IN - 1) * 2}px; height: {(R_IN - 1) * 2}px;"
+								class="pointer-events-auto rounded-full flex flex-col items-center justify-center cursor-pointer focus:outline-none px-2 w-[60%] h-[60%]"
 								aria-label="Expand donut chart to detailed course breakdown"
 							>
 								<span
-									class="text-xs font-bold uppercase tracking-wider text-ink-subtle"
+									bind:this={donutOverallLabelEl}
+									class="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-ink-subtle inline-block"
 								>
 									Overall
 								</span>
 								<span
-									class="text-3xl font-extrabold font-mono-num text-ink leading-tight"
+									bind:this={donutOverallPctEl}
+									class="text-2xl sm:text-3xl font-extrabold font-mono-num text-ink leading-tight whitespace-nowrap inline-block"
 								>
 									{globalStats.percentage.toFixed(1)}%
 								</span>
 								<span
-									class="text-xs font-mono-num font-bold text-ink-muted"
+									bind:this={donutOverallFracEl}
+									class="text-xs font-mono-num font-bold text-ink-muted whitespace-nowrap inline-block"
 								>
 									{globalStats.totalPresent} / {globalStats.totalConducted}
 								</span>
 							</button>
 						{/if}
 					</div>
+				</div>
+
+				<div class="flex flex-col gap-3 sm:gap-3.5 shrink-0 text-left">
+					{#each weekStatItems as stat (stat.key)}
+						<div class="flex flex-col items-start">
+							<span
+								bind:this={donutWeekLabelEls[stat.key]}
+								class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle leading-tight whitespace-nowrap inline-block"
+							>
+								{stat.label}
+							</span>
+							<span
+								bind:this={donutWeekValueEls[stat.key]}
+								class="text-xl sm:text-2xl font-extrabold font-mono-num leading-tight inline-block {stat.valueClass}"
+							>
+								{stat.value}
+							</span>
+						</div>
+					{/each}
+				</div>
 				</div>
 
 				<!-- Legend -->
@@ -1299,9 +1438,11 @@
 										: ''}"
 								>
 									<span
+										bind:this={legendHeaderRefs[course.id]}
 										class="flex items-center gap-2 min-w-0"
 									>
 										<span
+											bind:this={legendIconRefs[course.id]}
 											class="w-3.5 h-3.5 rounded-md border border-edge shrink-0"
 											style="background-color: {getThemedCourseColor(
 												course.color,
@@ -1309,6 +1450,7 @@
 											)};"
 										></span>
 										<span
+											bind:this={legendNameRefs[course.id]}
 											class="text-[13.5px] font-bold text-ink truncate"
 											>{course.name}</span
 										>
@@ -1360,14 +1502,67 @@
 		{:else}
 			<!-- Detailed Morphed Horizontal Bars View -->
 			<div
-				bind:this={detailedViewEl}
-				class="grid grid-cols-1 gap-4 w-full mx-auto {courses.length > 1
-					? 'max-w-md md:max-w-[57rem] md:grid-cols-2'
-					: 'max-w-md'}"
-				style={isMorphing
-					? "opacity: 0; pointer-events: none;"
-					: undefined}
+				bind:this={detailedWrapperEl}
+				style={isMorphing ? "opacity: 0; pointer-events: none;" : undefined}
 			>
+				<div
+					bind:this={headerOverallEl}
+					class="mb-4 pb-3 border-b border-dashed border-edge-subtle flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+				>
+					<button
+						type="button"
+						onclick={toggleView}
+						class="block text-left cursor-pointer focus:outline-none shrink-0 max-w-full"
+						aria-label="Switch back to donut chart"
+					>
+						<p
+							bind:this={detailOverallLabelEl}
+							class="text-xs font-bold uppercase tracking-wider text-ink-subtle inline-block"
+						>
+							Overall Attendance
+						</p>
+						<div class="flex items-baseline gap-2">
+							<span
+								bind:this={detailOverallPctEl}
+								class="text-3xl font-extrabold font-mono-num text-ink leading-tight inline-block"
+							>
+								{globalStats.percentage.toFixed(1)}%
+							</span>
+							<span
+								bind:this={detailOverallFracEl}
+								class="text-[13.5px] font-mono-num font-bold text-ink-muted inline-block"
+							>
+								{globalStats.totalPresent} / {globalStats.totalConducted}
+								classes
+							</span>
+						</div>
+					</button>
+
+					<div class="flex flex-wrap items-center gap-x-6 gap-y-2 sm:gap-x-8 md:gap-x-10 shrink-0 max-w-full">
+						{#each weekStatItems as stat (stat.key)}
+							<div class="flex flex-col items-start">
+								<span
+									bind:this={detailWeekLabelEls[stat.key]}
+									class="text-[11px] font-bold uppercase tracking-wider text-ink-subtle leading-tight whitespace-nowrap inline-block"
+								>
+									{stat.label}
+								</span>
+								<span
+									bind:this={detailWeekValueEls[stat.key]}
+									class="text-xl sm:text-2xl font-extrabold font-mono-num leading-tight inline-block {stat.valueClass}"
+								>
+									{stat.value}
+								</span>
+							</div>
+						{/each}
+					</div>
+				</div>
+
+				<div
+					class="grid grid-cols-1 gap-4 w-full mx-auto {courses.length > 1
+						? 'max-w-md md:max-w-[57rem] md:grid-cols-2'
+						: 'max-w-md'}"
+				>
 				{#each courses as course (course.id)}
 					{@const courseColor = getThemedCourseColor(
 						course.color,
@@ -1388,11 +1583,15 @@
 						class="paper-card-sm w-full max-w-md p-3.5 sm:p-4 hover:bg-surface-muted-hover cursor-pointer flex flex-col justify-start gap-2 relative"
 					>
 						<!-- Above Bar: Course Name & Percentage (Left) | Attended / Conducted (Right) -->
-						<div class="flex items-center justify-between gap-2">
+						<div
+							bind:this={cardHeaderRefs[course.id]}
+							class="flex items-center justify-between gap-2"
+						>
 							<div
 								class="flex items-center gap-2 min-w-0 flex-1"
 							>
 								<span
+									bind:this={cardIconRefs[course.id]}
 									class="w-7 h-7 rounded-lg border border-edge flex items-center justify-center shrink-0"
 									style="background-color: {courseColor};"
 								>
@@ -1402,6 +1601,7 @@
 									/>
 								</span>
 								<span
+									bind:this={cardNameRefs[course.id]}
 									class="text-sm font-extrabold text-ink truncate min-w-0"
 									>{course.name}</span
 								>
@@ -1464,6 +1664,7 @@
 						</div>
 					</div>
 				{/each}
+			</div>
 			</div>
 		{/if}
 	</div>

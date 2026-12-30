@@ -248,6 +248,18 @@ describe('semester sharing server actions', () => {
 			],
 			// sourceDayNotes
 			[],
+			// sourceTimetableImages
+			[
+				{
+					semesterId: SEM,
+					mimeType: 'image/webp',
+					width: 1200,
+					height: 800,
+					sizeBytes: 1234,
+					version: 'abc123def4567890',
+					data: Buffer.from('img')
+				}
+			],
 			// prefRows
 			[
 				{
@@ -269,6 +281,7 @@ describe('semester sharing server actions', () => {
 
 		const res = await duplicateSemester(SEM, OWNER, db.executor);
 		expect(res.semester.name).toBe('Odd 2026 copy');
+		expect(res.semester.timetableImageVersion).toBe('abc123def4567890');
 		expect(db.inserts[1]).toEqual([
 			expect.objectContaining({
 				name: 'My Math',
@@ -278,6 +291,14 @@ describe('semester sharing server actions', () => {
 			})
 		]);
 		expect(db.inserts[2]).toEqual([expect.objectContaining({ hidden: true, userId: OWNER })]);
+		expect(db.inserts[3]).toEqual(
+			expect.objectContaining({
+				semesterId: res.semester.id,
+				mimeType: 'image/webp',
+				version: 'abc123def4567890',
+				updatedBy: OWNER
+			})
+		);
 	});
 
 	it('getSemesterSharingDetails includes owner separately from delegated admins', async () => {

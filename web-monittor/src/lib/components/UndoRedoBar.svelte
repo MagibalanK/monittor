@@ -1,7 +1,6 @@
 <script lang="ts">
 	import {
 		ChevronRight,
-		History,
 		MoreVertical,
 		Redo2,
 		Undo2,
@@ -103,7 +102,6 @@
 					class={menuItemClass}
 					role="menuitem"
 				>
-					<History class="w-3.5 h-3.5 shrink-0" />
 					<span>History</span>
 					<ChevronRight
 						class="w-3.5 h-3.5 shrink-0 text-ink-subtle ml-auto"
@@ -140,7 +138,7 @@
 		<button
 			type="button"
 			onclick={() => (menuOpen = !menuOpen)}
-			class="px-1 py-1.5 rounded-xl text-ink-secondary hover:bg-surface-muted-hover transition-colors"
+			class="px-2.5 py-1.5 rounded-xl text-ink-secondary hover:bg-surface-muted-hover transition-colors inline-flex items-center justify-center"
 			title="More undo options"
 			aria-label="More undo options"
 			aria-expanded={menuOpen}

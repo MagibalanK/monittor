@@ -3,7 +3,6 @@
 	import { fade, scale } from "svelte/transition";
 	import { X } from "lucide-svelte";
 	import { portal } from "$lib/utils/portal";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
 	let {
@@ -34,14 +33,12 @@
 	role="presentation"
 >
 	<div
-		use:modalSwipeClose={{ onClose }}
-		in:scale={{
+		transition:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
-		out:modalExitTransition
 		class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 		role="dialog"
 		aria-modal="true"
@@ -56,7 +53,7 @@
 				<div>
 					<h3
 						id="undo-today-title"
-						class="text-base font-extrabold text-ink leading-tight"
+						class="text-lg font-semibold text-ink leading-tight"
 					>
 						Undo all of today's changes?
 					</h3>

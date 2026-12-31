@@ -26,7 +26,6 @@
 		stepNumericValue,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseDayPills from "./CourseDayPills.svelte";
@@ -46,6 +45,7 @@
 		onEditCourse: (course: CourseDTO) => void;
 	} = $props();
 
+	let detailsExpanded = $state(false);
 	let forecastMode = $state(false);
 	let simTotal = $state(0);
 	let simTotalText = $state("0");
@@ -219,14 +219,12 @@
 	tabindex="-1"
 >
 	<div
-		use:modalSwipeClose={{ onClose }}
-		in:scale={{
+		transition:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
-		out:modalExitTransition
 		class="modal-card paper-card w-full bg-surface-raised p-5 sm:p-6 overflow-hidden transition-[max-width] duration-300 {forecastMode
 			? 'modal-card-full max-w-4xl'
 			: 'max-w-2xl'}"
@@ -234,63 +232,91 @@
 		<!-- Modal Header -->
 		<div
 			data-modal-titlebar
-			class="shrink-0 flex items-start justify-between gap-3 pb-4 border-b border-dashed border-edge-subtle"
+			class="shrink-0 flex items-start gap-3 pb-4 border-b border-dashed border-edge-subtle"
 		>
-			<div class="flex items-start gap-3 min-w-0 flex-1">
-				<span
-					class="w-11 h-11 rounded-xl border-[1.5px] border-edge flex items-center justify-center shrink-0"
-					style="background-color: {getThemedCourseColor(
-						course.color,
-						isDark,
-					)};"
-				>
-					<CourseIcon
-						name={course.iconSvg}
-						class="w-5 h-5 text-ink"
-					/>
-				</span>
-				<div class="min-w-0">
-					<div class="flex flex-wrap items-center gap-2">
+			<span
+				class="w-11 h-11 rounded-xl border-[1.5px] border-edge flex items-center justify-center shrink-0"
+				style="background-color: {getThemedCourseColor(
+					course.color,
+					isDark,
+				)};"
+			>
+				<CourseIcon
+					name={course.iconSvg}
+					class="w-5 h-5 text-ink"
+				/>
+			</span>
+
+			<div class="flex-1 min-w-0">
+				<div class="flex items-start justify-between gap-2">
+					<button
+						type="button"
+						onclick={() => (detailsExpanded = !detailsExpanded)}
+						aria-expanded={detailsExpanded}
+						aria-label={detailsExpanded
+							? `Hide details for ${course.name}`
+							: `Show details for ${course.name}`}
+						class="flex items-center gap-1 min-w-0 flex-1 text-left cursor-pointer rounded-lg -mx-1 px-1 hover:bg-surface-subtle-hover/60 transition-colors"
+					>
 						<h2
-							class="text-lg sm:text-xl font-extrabold text-ink truncate"
+							class="text-xl font-semibold tracking-tight text-ink leading-tight truncate min-w-0"
 						>
 							{course.name}
 						</h2>
-					</div>
-					{#if course.description}
-						<p
-							class="text-[13px] font-semibold text-ink-secondary mt-0.5 leading-snug"
+						<ChevronDown
+							class="w-4 h-4 text-ink-muted shrink-0 transition-transform duration-150 {detailsExpanded
+								? 'rotate-180'
+								: ''}"
+						/>
+					</button>
+
+					<div class="flex items-center gap-1.5 shrink-0 -mt-1.5">
+						<button
+							type="button"
+							onclick={() => {
+								const targetCourse = course;
+								onClose();
+								onEditCourse(targetCourse);
+							}}
+							class="paper-btn w-8 h-8 rounded-xl bg-surface hover:bg-surface-subtle-hover text-ink flex items-center justify-center"
+							title="Edit course"
+							aria-label="Edit course"
 						>
-							{course.description}
-						</p>
-					{/if}
-					<div class="flex flex-wrap items-center gap-2 mt-1.5">
-						<CourseDayPills schedules={course.schedules} showEmpty />
+							<Pencil class="w-3.5 h-3.5" />
+						</button>
+						<button
+							type="button"
+							onclick={onClose}
+							class="paper-btn w-8 h-8 rounded-xl bg-surface hover:bg-surface-subtle-hover text-ink flex items-center justify-center"
+							aria-label="Close course modal"
+						>
+							<X class="w-4 h-4" />
+						</button>
 					</div>
 				</div>
-			</div>
 
-			<div class="flex items-center gap-1 shrink-0">
+				{#if detailsExpanded && course.description}
+					<p
+						transition:slide={{ duration: 150, easing: cubicOut }}
+						class="text-[13px] font-semibold text-ink-secondary leading-snug mt-0.5"
+					>
+						{course.description}
+					</p>
+				{/if}
 				<button
 					type="button"
-					onclick={() => {
-						const targetCourse = course;
-						onClose();
-						onEditCourse(targetCourse);
-					}}
-					class="p-1.5 rounded-lg text-ink-muted hover:text-ink-hover hover:bg-surface-subtle-hover transition-colors"
-					title="Edit course"
-					aria-label="Edit course"
+					onclick={() => (detailsExpanded = !detailsExpanded)}
+					aria-expanded={detailsExpanded}
+					aria-label={detailsExpanded
+						? "Hide course timings"
+						: "Show course timings"}
+					class="flex flex-wrap items-center gap-2 mt-1.5 text-left cursor-pointer"
 				>
-					<Pencil class="w-4 h-4" />
-				</button>
-				<button
-					type="button"
-					onclick={onClose}
-					class="p-1.5 rounded-lg text-ink-muted hover:text-ink-hover hover:bg-surface-subtle-hover transition-colors"
-					aria-label="Close course modal"
-				>
-					<X class="w-4 h-4" />
+					<CourseDayPills
+						schedules={course.schedules}
+						showEmpty
+						showTimings={detailsExpanded}
+					/>
 				</button>
 			</div>
 		</div>

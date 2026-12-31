@@ -27,7 +27,6 @@
 		isValidIsoDate,
 	} from "$lib/utils/dates";
 	import { slotStatusBadge } from "$lib/utils/notesView";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
@@ -144,14 +143,12 @@
 	role="presentation"
 >
 	<div
-		use:modalSwipeClose={{ onClose }}
-		in:scale={{
+		transition:scale={{
 			start: 0.94,
 			duration: 180,
 			opacity: 0,
 			easing: cubicOut,
 		}}
-		out:modalExitTransition={{ duration: 180 }}
 		class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 		role="dialog"
 		aria-modal="true"
@@ -177,7 +174,7 @@
 					<div class="flex flex-wrap items-center gap-1.5">
 						<h3
 							id="slot-options-title"
-							class="text-sm font-extrabold text-ink truncate"
+							class="text-base font-semibold text-ink truncate"
 						>
 							{slot.courseName}
 						</h3>

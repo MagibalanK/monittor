@@ -45,7 +45,6 @@
 		type DayNoteEntry,
 		type NoteListItem,
 	} from "$lib/utils/notesView";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
@@ -234,14 +233,12 @@
 	role="presentation"
 >
 	<div
-		use:modalSwipeClose={{ onClose, enabled: !hasChildModal }}
-		in:scale={{
+		transition:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
-		out:modalExitTransition
 		class="modal-card modal-card-full paper-card w-full max-w-2xl bg-surface-raised p-4 sm:p-6 overflow-hidden"
 		role="dialog"
 		aria-modal="true"
@@ -256,7 +253,7 @@
 			<div class="min-w-0">
 				<h2
 					id="notes-modal-title"
-					class="text-lg font-extrabold text-ink leading-tight truncate"
+					class="text-xl font-semibold tracking-tight text-ink leading-tight truncate"
 				>
 					Notes
 				</h2>
@@ -665,7 +662,7 @@
 				<div class="min-w-0">
 					<h3
 						id="delete-note-title"
-						class="text-base font-extrabold text-ink leading-tight"
+						class="text-lg font-semibold text-ink leading-tight"
 					>
 						{pendingDeleteEntry.kind === "day"
 							? "Delete day note?"

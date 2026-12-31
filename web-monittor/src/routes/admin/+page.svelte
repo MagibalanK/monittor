@@ -256,7 +256,7 @@
 				<div class="min-w-0">
 					<div class="flex items-center gap-2">
 						<Shield class="w-4 h-4 text-ink-strong shrink-0" />
-						<h1 class="text-base sm:text-lg font-extrabold text-ink truncate">
+						<h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink truncate">
 							Internal Admin
 						</h1>
 					</div>
@@ -318,7 +318,7 @@
 					<AlertCircle class="w-6 h-6 text-absent-text" />
 				</div>
 				<div class="space-y-1">
-					<h2 class="text-base font-extrabold text-ink">Couldn't Load Admin</h2>
+					<h2 class="text-lg font-semibold text-ink">Couldn't Load Admin</h2>
 					<p class="text-[13px] text-ink-muted leading-relaxed">
 						{loadError}
 					</p>

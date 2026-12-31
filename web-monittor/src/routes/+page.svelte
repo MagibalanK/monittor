@@ -1474,6 +1474,13 @@
 		mode: "create" | "join";
 	} | null>(null);
 	let openSemestersAddSeq = 0;
+	let semesterSwitchRequestSeq = $state(0);
+	let semesterMenuRequest = $state<{
+		seq: number;
+		anchorEl: HTMLElement | null;
+	} | null>(null);
+	let semesterMenuOpen = $state(false);
+	let semesterMenuSeq = 0;
 
 	let navDragOffsetPx = $state(0);
 	let navDragging = $state(false);
@@ -1502,8 +1509,47 @@
 		navDragOriginTab ? navTabs.indexOf(navDragOriginTab) : activeNavIndex,
 	);
 	const showCutoffNotch = $derived(
-		activeNavTab === "home" || activeNavTab === "timetable",
+		activeNavTab === "home" ||
+			activeNavTab === "timetable" ||
+			((navDragging || navSettling) &&
+				(navDragOriginTab === "home" ||
+					navDragOriginTab === "timetable")),
 	);
+	const headerTabItems = $derived.by(() => [
+		...(showStatsTab
+			? [
+					{
+						key: "stats",
+						title: "Statistics",
+						badge:
+							inlineStats?.semester.name ??
+							activeSemester?.name ??
+							null,
+					},
+				]
+			: []),
+		{ key: "settings", title: "Settings" },
+		{
+			key: "semesters",
+			title: activeSemester?.name ?? "Semester",
+			subtitle: activeSemester
+				? `${formatDateDDMMYYYY(activeSemester.startDate)} → ${formatDateDDMMYYYY(activeSemester.endDate)}`
+				: null,
+			showGlobe: Boolean(activeSemester?.isShared),
+			onSwitchSemester: activeSemester
+				? () => {
+						semesterSwitchRequestSeq += 1;
+					}
+				: undefined,
+			onOpenMenu: activeSemester
+				? (anchorEl: HTMLElement) => {
+						semesterMenuSeq += 1;
+						semesterMenuRequest = { seq: semesterMenuSeq, anchorEl };
+					}
+				: undefined,
+			menuOpen: semesterMenuOpen,
+		},
+	]);
 
 	$effect(() => {
 		const resolved = resolveVisibleMobileNavTab(activeNavTab, showStatsTab);
@@ -2097,6 +2143,12 @@
 		hasSharedSemester={semesters.some((s) => Boolean(s.isShared))}
 		canManageCourses={isSemesterOwner(activeSemester)}
 		hideNavLinks={true}
+		tabHeaders={headerTabItems}
+		{activeNavIndex}
+		{navDragOriginIndex}
+		{navDragOffsetPx}
+		{navDragging}
+		{navSettling}
 		cutoffDate={showCutoffNotch ? cutoffDate : null}
 		onGoHome={() => selectNavTab("home")}
 		onResetCutoff={clearCutoff}
@@ -2153,7 +2205,7 @@
 			</div>
 		{:else if !dashboardReady}
 			<div class="w-full max-w-6xl mx-auto px-4 sm:px-6">
-				<DashboardSkeleton />
+				<DashboardSkeleton {showBottomNav} />
 			</div>
 		{:else}
 			<div
@@ -2226,34 +2278,25 @@
 										</div>
 									{/if}
 								{:else if tab === "stats"}
-									<div class="space-y-4">
-										<div class="px-0.5">
-											<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
-												{activeSemester?.name ?? "Shared Stats"}
-											</h2>
-											{#if activeSemester}
-												<p class="text-xs text-ink-muted font-mono-num">
-													{formatDateDDMMYYYY(activeSemester.startDate)} → {formatDateDDMMYYYY(activeSemester.endDate)}
-												</p>
-											{/if}
-										</div>
-										<SharedStatsPanel
-											isLoading={inlineStatsLoading}
-											loadError={inlineStatsError}
-											stats={inlineStats}
-											onRetry={() => {
-												if (activeSemester?.isShared) {
-													void loadInlineStats(activeSemester.id);
-												}
-											}}
-											onBackToDashboard={() => selectNavTab("home")}
-										/>
-									</div>
+									<SharedStatsPanel
+										hideTitle
+										isLoading={inlineStatsLoading}
+										loadError={inlineStatsError}
+										stats={inlineStats}
+										semesterName={activeSemester?.name ?? null}
+										onRetry={() => {
+											if (activeSemester?.isShared) {
+												void loadInlineStats(activeSemester.id);
+											}
+										}}
+										onBackToDashboard={() => selectNavTab("home")}
+									/>
 								{:else if tab === "settings"}
 									<div class="flex-1 flex flex-col gap-6">
 										<PreferencesModal
 											embedded
 											active={activeNavTab === "settings"}
+											userEmail={mobileUser.email}
 											courses={view.courses}
 											{locationPresets}
 											customZones={locationZones}
@@ -2278,13 +2321,17 @@
 									</div>
 								{:else if tab === "semesters"}
 									<SemesterModal
-										embedded
+										active={activeNavTab === "semesters"}
 										{semesters}
 										{activeSemester}
+										courses={rawCourses}
 										{todayIso}
-										initialShowCreate={false}
 										initialAddMode={semesterModalInitialMode}
 										openAddRequest={openSemestersAddRequest}
+										switchRequestSeq={semesterSwitchRequestSeq}
+										menuRequest={semesterMenuRequest}
+										onActionMenuOpenChange={(open) =>
+											(semesterMenuOpen = open)}
 										onCreate={handleCreateSemester}
 										onJoin={handleJoinSemester}
 										onUpdate={handleUpdateSemester}

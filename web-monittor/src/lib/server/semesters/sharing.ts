@@ -345,6 +345,7 @@ async function loadSharingDetailsForSemester(
 		isOwner,
 		isAdmin,
 		shareCode: semester.isShared ? semester.shareCode : null,
+		shareCodeLocked: semester.isShared ? Boolean(semester.shareCodeLocked) : false,
 		memberCount: 1 + memberRows.length,
 		owner,
 		admins,
@@ -406,6 +407,22 @@ export async function regenerateSemesterShareCode(
 	return { shareCode };
 }
 
+export async function setSemesterShareCodeLocked(
+	semesterId: string,
+	userId: string,
+	locked: boolean,
+	executor: Executor = getDb()
+): Promise<{ shareCodeLocked: boolean }> {
+	if (!isValidUuid(semesterId)) throw notFound('Semester not found');
+	const sem = await requireOwnedSemester(userId, semesterId, executor);
+	if (!sem.isShared) throw invalid('Semester is not shared yet.');
+	await executor
+		.update(semesters)
+		.set({ shareCodeLocked: locked })
+		.where(and(eq(semesters.id, semesterId), eq(semesters.userId, userId)));
+	return { shareCodeLocked: locked };
+}
+
 export async function joinSharedSemester(
 	rawCode: string,
 	userId: string,
@@ -441,6 +458,9 @@ export async function joinSharedSemester(
 
 	if (existingMember) {
 		throw invalid('You are already using this semester.');
+	}
+	if (sem.shareCodeLocked) {
+		throw invalid('This semester is currently locked and not accepting new members.');
 	}
 
 	await transact(executor, async (tx) => {
@@ -703,7 +723,8 @@ export async function duplicateSemester(
 			startDate: sourceSem.startDate,
 			endDate: sourceSem.endDate,
 			isShared: false,
-			shareCode: null
+			shareCode: null,
+			shareCodeLocked: false
 		});
 
 		const prefByCourse = new Map(prefRows.map((p) => [p.courseId, p]));

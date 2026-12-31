@@ -40,7 +40,6 @@
 		formatWeekRange,
 		getWeekStartMonday,
 	} from "$lib/utils/dates";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import {
 		createAnchoredPopup,
 		dismissOnOutside,
@@ -667,9 +666,9 @@
 	<div class="space-y-2 px-0.5">
 		<div class="flex items-baseline justify-between gap-2">
 			<h2
-				class="text-lg font-extrabold tracking-tight text-ink leading-tight shrink-0"
+				class="text-xl font-semibold tracking-tight text-ink leading-tight shrink-0"
 			>
-				Time Table
+				Attendance Chart
 			</h2>
 			<p class="text-[13px] text-ink-muted font-mono-num text-right whitespace-nowrap shrink-0">
 				{weekLabel}
@@ -696,9 +695,9 @@
 						: "Show weekends in timetable"}
 				>
 					{#if showWeekends}
-						<Eye class="w-3.5 h-3.5 shrink-0" />
-					{:else}
 						<EyeOff class="w-3.5 h-3.5 shrink-0" />
+					{:else}
+						<Eye class="w-3.5 h-3.5 shrink-0" />
 					{/if}
 					<span>Weekends</span>
 				</button>
@@ -1559,19 +1558,17 @@
 	>
 		<form
 			onsubmit={submitComp}
-			use:modalSwipeClose={{ onClose: () => (compTarget = null) }}
-			in:scale={{
+			transition:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			out:modalExitTransition
 			class="paper-card w-full max-w-sm p-5 space-y-4 bg-surface-raised"
 		>
 			<div data-modal-titlebar class="flex items-start justify-between gap-2">
 				<div>
-					<h3 class="text-base font-extrabold text-ink mt-1.5">
+					<h3 class="text-lg font-semibold text-ink mt-1.5">
 						{compTarget.course.name}
 					</h3>
 					<p class="text-[13px] text-ink-muted font-mono-num">

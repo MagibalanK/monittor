@@ -46,6 +46,7 @@ export async function getOwnedSemesterRawState(
 		start_date?: string;
 		end_date?: string;
 		share_code?: string | null;
+		share_code_locked?: boolean;
 		sync_version?: number;
 		timetable_image_version?: string | null;
 		member_count?: number;
@@ -109,7 +110,7 @@ export async function getOwnedSemesterRawState(
 		db,
 		sql`
 			WITH sem AS (
-				SELECT id, user_id, name, start_date, end_date, is_shared, share_code, sync_version
+				SELECT id, user_id, name, start_date, end_date, is_shared, share_code, share_code_locked, sync_version
 				FROM semesters
 				WHERE id = ${semesterId}::uuid
 					AND ${hasSemesterAccessSql(sql`semesters.user_id`, sql`semesters.id`, userId)}
@@ -197,6 +198,7 @@ export async function getOwnedSemesterRawState(
 				(SELECT start_date FROM sem) AS start_date,
 				(SELECT end_date FROM sem) AS end_date,
 				(SELECT share_code FROM sem) AS share_code,
+				COALESCE((SELECT share_code_locked FROM sem), false) AS share_code_locked,
 				(SELECT sync_version FROM sem) AS sync_version,
 				(SELECT version FROM semester_timetable_images WHERE semester_id IN (SELECT id FROM sem) LIMIT 1) AS timetable_image_version,
 				COALESCE((SELECT 1 + count(*)::int FROM semester_members WHERE semester_id IN (SELECT id FROM sem)), 1) AS member_count,
@@ -325,6 +327,7 @@ export async function getOwnedSemesterRawState(
 						isOwner: Boolean(row.is_owner),
 						isAdmin: Boolean(row.is_admin),
 						shareCode: row.share_code ?? null,
+						shareCodeLocked: Boolean(row.share_code_locked),
 						...(typeof row.member_count === 'number'
 							? { memberCount: row.member_count }
 							: {}),

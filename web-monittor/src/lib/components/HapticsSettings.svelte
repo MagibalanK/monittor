@@ -141,7 +141,7 @@
 		>
 			<h3
 				id="haptic-strength-title"
-				class="text-base font-extrabold text-ink leading-tight"
+				class="text-lg font-semibold text-ink leading-tight"
 			>
 				Vibration strength
 			</h3>

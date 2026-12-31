@@ -3,6 +3,7 @@ import type { SemesterDTO, SemesterSharingDetailsDTO } from '$lib/types';
 import {
 	createSemesterController,
 	getOrderedAdminEntries,
+	getOrderedMemberEntries,
 	resolveDeleteTransfer,
 	toggleCourseSelection,
 	validateSemesterDates
@@ -98,6 +99,26 @@ describe('semesterController pure helpers', () => {
 			'owner',
 			ADMIN_1
 		]);
+		const members = getOrderedMemberEntries(
+			makeDetails({
+				members: [
+					{ userId: 'm1', email: 'm1@nitt.edu', name: 'Member One', role: 'MEMBER' },
+					{ userId: OWNER, email: 'owner@nitt.edu', name: 'Owner', role: 'OWNER' },
+					{ userId: ADMIN_1, email: 'a1@nitt.edu', name: 'Alpha', role: 'ADMIN' },
+					{
+						userId: ADMIN_2,
+						email: 'a2@nitt.edu',
+						name: 'Zeta',
+						role: 'ADMIN',
+						isSelf: true
+					}
+				]
+			}),
+			false,
+			true
+		);
+		expect(members.map((m) => m.userId)).toEqual([ADMIN_2, OWNER, ADMIN_1, 'm1']);
+		expect(members[2].allowedCourseIds).toEqual(['c1']);
 		expect(toggleCourseSelection(['c1'], 'c2')).toEqual(['c1', 'c2']);
 		expect(toggleCourseSelection(['c1', 'c2'], 'c1')).toEqual(['c2']);
 	});
@@ -116,6 +137,9 @@ describe('createSemesterController', () => {
 			fetchSharing: vi.fn(async () => initial),
 			share: vi.fn(async () => ({ shareCode: 'ABC234' })),
 			regenerateCode: vi.fn(async () => regenerated),
+			setShareCodeLocked: vi.fn(async (_id: string, locked: boolean) => ({
+				shareCodeLocked: locked
+			})),
 			addAdmin: vi.fn(async () => afterAdmin),
 			updateAdminCourses: vi.fn(async () => afterAdmin),
 			removeAdmin: vi.fn(async () => initial)
@@ -138,12 +162,17 @@ describe('createSemesterController', () => {
 			isOwner: true,
 			isAdmin: false,
 			shareCode: 'ABC234',
+			shareCodeLocked: false,
 			memberCount: 3
 		});
 
 		await controller.regenerateCode(SEM);
 		expect(cache[SEM].shareCode).toBe('NEW789');
 		expect(onShareStateChange).toHaveBeenCalledWith(SEM, { shareCode: 'NEW789' });
+
+		await controller.setShareCodeLocked(SEM, true);
+		expect(cache[SEM].shareCodeLocked).toBe(true);
+		expect(onShareStateChange).toHaveBeenCalledWith(SEM, { shareCodeLocked: true });
 
 		await controller.addAdmin(SEM, ' new@nitt.edu ', ['c1']);
 		expect(sharingApi.addAdmin).toHaveBeenCalledWith(SEM, {

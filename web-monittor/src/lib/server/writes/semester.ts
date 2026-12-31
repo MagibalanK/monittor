@@ -49,6 +49,7 @@ export function toSemesterDTO(row: {
 	isOwner?: boolean;
 	isAdmin?: boolean;
 	shareCode?: string | null;
+	shareCodeLocked?: boolean;
 	memberCount?: number;
 	allowedCourseIds?: string[];
 	syncVersion?: number;
@@ -63,6 +64,7 @@ export function toSemesterDTO(row: {
 		...(row.isOwner !== undefined ? { isOwner: row.isOwner } : {}),
 		...(row.isAdmin !== undefined ? { isAdmin: row.isAdmin } : {}),
 		...(row.shareCode !== undefined ? { shareCode: row.shareCode } : {}),
+		...(row.shareCodeLocked !== undefined ? { shareCodeLocked: row.shareCodeLocked } : {}),
 		...(row.memberCount !== undefined ? { memberCount: row.memberCount } : {}),
 		...(row.allowedCourseIds !== undefined ? { allowedCourseIds: row.allowedCourseIds } : {}),
 		...(row.syncVersion !== undefined ? { syncVersion: row.syncVersion } : {}),
@@ -118,7 +120,12 @@ interface RawSemesterJson {
 }
 
 function toSemesterRow(
-	raw: RawSemesterJson & { is_shared?: boolean; share_code?: string | null; sync_version?: number }
+	raw: RawSemesterJson & {
+		is_shared?: boolean;
+		share_code?: string | null;
+		share_code_locked?: boolean;
+		sync_version?: number;
+	}
 ): SemesterRow {
 	return {
 		id: raw.id,
@@ -128,6 +135,7 @@ function toSemesterRow(
 		endDate: raw.end_date,
 		isShared: raw.is_shared ?? false,
 		shareCode: raw.share_code ?? null,
+		shareCodeLocked: raw.share_code_locked ?? false,
 		syncVersion: raw.sync_version ?? 1,
 		deletedAt: raw.deleted_at ? new Date(raw.deleted_at) : null,
 		createdAt: new Date(raw.created_at)
@@ -163,6 +171,7 @@ export async function ensureActive(userId: string, executor: Executor = getDb())
 			endDate: semesters.endDate,
 			isShared: semesters.isShared,
 			shareCode: semesters.shareCode,
+			shareCodeLocked: semesters.shareCodeLocked,
 			syncVersion: semesters.syncVersion,
 			createdAt: semesters.createdAt
 		})
@@ -255,6 +264,7 @@ export async function ensureActive(userId: string, executor: Executor = getDb())
 				isOwner,
 				isAdmin,
 				shareCode: c.shareCode ?? null,
+				shareCodeLocked: Boolean(c.shareCodeLocked),
 				memberCount: 1 + (memberCountBySem.get(c.id) ?? 0),
 				...(isAdmin ? { allowedCourseIds: myAdminCoursesBySem.get(c.id) ?? [] } : {}),
 				timetableImageVersion

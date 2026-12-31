@@ -9,9 +9,12 @@
 		RotateCcw,
 		Users,
 	} from "lucide-svelte";
+	import { fetchSemesterSharingApi } from "$lib/api/client";
 	import CourseIcon from "$lib/components/CourseIcon.svelte";
+	import SemesterMembersModal from "$lib/components/SemesterMembersModal.svelte";
 	import SharedDistributionChart from "$lib/components/SharedDistributionChart.svelte";
 	import { resolvedTheme } from "$lib/stores/preferences";
+	import type { SemesterMemberDTO } from "$lib/types";
 	import { getThemedCourseColor } from "$lib/utils/constants";
 	import type {
 		SharedSemesterStatsDTO,
@@ -22,12 +25,16 @@
 		isLoading = false,
 		loadError = null,
 		stats = null,
+		semesterName = null,
+		hideTitle = false,
 		onRetry,
 		onBackToDashboard,
 	}: {
 		isLoading?: boolean;
 		loadError?: string | null;
 		stats?: SharedSemesterStatsDTO | null;
+		semesterName?: string | null;
+		hideTitle?: boolean;
 		onRetry: () => void;
 		onBackToDashboard?: () => void;
 	} = $props();
@@ -37,8 +44,14 @@
 	let chartStyle = $state<ChartStyleOption>("bars5");
 	let selectedSubjectId = $state<string | null>(null);
 	let showHiddenSubjects = $state(false);
+	let showMembersModal = $state(false);
+	let membersBySem = $state<Record<string, SemesterMemberDTO[]>>({});
+	let membersLoading = $state(false);
+	let membersError = $state<string | null>(null);
+	let membersRequestSeq = 0;
 
 	const isDark = $derived($resolvedTheme === "dark");
+	const displaySemesterName = $derived(stats?.semester.name ?? semesterName);
 	const chartMode = $derived<"bars" | "curve">(
 		chartStyle === "curve5" ? "curve" : "bars",
 	);
@@ -109,51 +122,164 @@
 		const el = document.getElementById("subject-stats-section");
 		el?.scrollIntoView({ behavior: "smooth", block: "start" });
 	}
+
+	async function openMembersModal() {
+		if (!stats) return;
+		const semesterId = stats.semester.id;
+		const expectedCount = stats.overview.totalMemberCount;
+		showMembersModal = true;
+		membersError = null;
+		const cached = membersBySem[semesterId];
+		if (cached && cached.length === expectedCount) {
+			membersLoading = false;
+			return;
+		}
+		const seq = ++membersRequestSeq;
+		membersLoading = true;
+		try {
+			const details = await fetchSemesterSharingApi(semesterId);
+			if (seq !== membersRequestSeq) return;
+			membersBySem = { ...membersBySem, [semesterId]: details.members ?? [] };
+		} catch (err) {
+			if (seq !== membersRequestSeq) return;
+			membersError =
+				err instanceof Error && err.message
+					? err.message
+					: "Unable to load members.";
+		} finally {
+			if (seq === membersRequestSeq) {
+				membersLoading = false;
+			}
+		}
+	}
 </script>
 
 		{#if isLoading}
-			<div class="space-y-5" aria-busy="true" aria-live="polite">
+			<div class="space-y-5 animate-pulse" aria-busy="true" aria-live="polite">
 				<span class="sr-only">Loading shared semester stats…</span>
 
 				<section class="space-y-2.5">
-					<div class="h-6 w-28 rounded-lg bg-surface-muted animate-pulse mx-0.5"></div>
-					<div class="grid grid-cols-2 gap-3">
-						<div class="paper-card-sm p-3.5 bg-surface-raised space-y-2.5">
-							<div class="h-3.5 w-20 rounded bg-surface-muted animate-pulse"></div>
-							<div class="h-7 w-14 rounded-lg bg-surface-muted animate-pulse"></div>
+					{#if !hideTitle}
+						<div class="flex flex-wrap items-center gap-2 px-0.5">
+							<div class="h-6 w-24 rounded-lg bg-surface-track"></div>
+							<div class="h-5 w-16 rounded-full bg-surface-muted"></div>
 						</div>
-						<div class="paper-card-sm p-3.5 bg-surface-raised space-y-2.5">
-							<div class="h-3.5 w-20 rounded bg-surface-muted animate-pulse"></div>
-							<div class="h-7 w-20 rounded-lg bg-surface-muted animate-pulse"></div>
+					{/if}
+					<div class="grid grid-cols-2 gap-3">
+						<div class="paper-card-sm p-3.5 bg-surface-raised space-y-2">
+							<div class="flex items-center justify-between">
+								<div class="h-3 w-16 rounded bg-surface-muted"></div>
+								<div class="w-4 h-4 rounded bg-surface-muted"></div>
+							</div>
+							<div class="h-7 w-12 rounded-lg bg-surface-track"></div>
+						</div>
+						<div class="paper-card-sm p-3.5 bg-surface-raised space-y-2">
+							<div class="flex items-center justify-between">
+								<div class="h-3 w-20 rounded bg-surface-muted"></div>
+								<div class="w-4 h-4 rounded bg-surface-muted"></div>
+							</div>
+							<div class="h-7 w-20 rounded-lg bg-surface-track"></div>
 						</div>
 					</div>
 				</section>
 
 				<section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-					<div class="lg:col-span-7 paper-card bg-surface-raised p-4 sm:p-5 space-y-4">
-						<div class="h-4 w-44 rounded bg-surface-muted animate-pulse"></div>
-						<div class="h-44 rounded-xl bg-surface-muted animate-pulse"></div>
-						<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+					<div class="lg:col-span-7 paper-card bg-surface-raised p-4 sm:p-5 flex flex-col justify-between gap-3">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="h-4 w-44 rounded bg-surface-track"></div>
+							<div class="h-8 w-44 rounded-xl border-[1.5px] border-edge-subtle bg-surface-muted"></div>
+						</div>
+						<div class="h-44 rounded-xl bg-surface-muted"></div>
+						<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
 							{#each [0, 1, 2, 3] as idx (idx)}
-								<div class="h-14 rounded-xl bg-surface-muted animate-pulse"></div>
+								<div class="h-14 rounded-xl border border-edge-subtle bg-surface-muted"></div>
 							{/each}
 						</div>
 					</div>
-					<div class="lg:col-span-5 paper-card bg-surface-raised p-4 sm:p-5 space-y-3">
-						<div class="h-4 w-36 rounded bg-surface-muted animate-pulse"></div>
-						{#each [0, 1, 2, 3, 4] as idx (idx)}
-							<div class="h-5 rounded-full bg-surface-muted animate-pulse"></div>
-						{/each}
-						<div class="h-10 rounded-xl bg-surface-muted animate-pulse mt-2"></div>
+					<div class="lg:col-span-5 paper-card bg-surface-raised p-4 sm:p-5 flex flex-col justify-between gap-4">
+						<div class="space-y-2.5">
+							<div class="flex items-center justify-between gap-2">
+								<div class="h-4 w-36 rounded bg-surface-track"></div>
+								<div class="h-3 w-24 rounded bg-surface-muted"></div>
+							</div>
+							<div class="space-y-1.5">
+								{#each [0, 1, 2, 3, 4] as idx (idx)}
+									<div class="flex items-center gap-2">
+										<div class="w-8 h-3 rounded bg-surface-muted shrink-0"></div>
+										<div class="flex-1 h-3 rounded-full bg-surface-muted"></div>
+										<div class="w-10 h-3 rounded bg-surface-muted shrink-0"></div>
+									</div>
+								{/each}
+							</div>
+						</div>
+						<div class="space-y-2 pt-2 border-t border-dashed border-edge-subtle">
+							<div class="flex items-center justify-between">
+								<div class="h-3 w-32 rounded bg-surface-track"></div>
+								<div class="h-3 w-14 rounded bg-surface-muted"></div>
+							</div>
+							<div class="h-3 w-full rounded-full bg-surface-muted"></div>
+						</div>
+						<div class="grid grid-cols-2 gap-2 pt-2 border-t border-dashed border-edge-subtle">
+							<div class="h-16 rounded-xl border border-edge-subtle bg-surface-muted"></div>
+							<div class="h-16 rounded-xl border border-edge-subtle bg-surface-muted"></div>
+						</div>
 					</div>
 				</section>
 
-				<section class="paper-card bg-surface-raised p-4 sm:p-5 space-y-3">
-					<div class="h-5 w-40 rounded-lg bg-surface-muted animate-pulse"></div>
-					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-						<div class="h-24 rounded-xl bg-surface-muted animate-pulse"></div>
-						<div class="h-24 rounded-xl bg-surface-muted animate-pulse"></div>
+				<section class="space-y-3">
+					<div class="h-6 w-40 rounded-lg bg-surface-track mx-0.5"></div>
+					<div class="flex flex-wrap gap-1.5">
+						{#each [0, 1, 2, 3, 4] as idx (idx)}
+							<div class="h-7 w-16 rounded-full border-[1.5px] border-edge-subtle {idx === 0 ? 'bg-present-soft' : 'bg-surface-muted'}"></div>
+						{/each}
 					</div>
+					<article class="paper-card bg-surface-raised p-4 sm:p-5 space-y-4">
+						<div class="flex items-start justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle">
+							<div class="flex items-center gap-3 min-w-0">
+								<div class="w-10 h-10 rounded-xl bg-surface-track shrink-0"></div>
+								<div class="h-5 w-24 rounded-lg bg-surface-track"></div>
+							</div>
+							<div class="flex flex-col items-end gap-1.5 shrink-0">
+								<div class="h-6 w-20 rounded-lg bg-surface-track"></div>
+								<div class="h-3 w-28 rounded bg-surface-muted"></div>
+							</div>
+						</div>
+						<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+							<div class="lg:col-span-7 flex flex-col justify-between gap-3">
+								<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+									{#each [0, 1, 2, 3] as idx (idx)}
+										<div class="h-14 rounded-xl border border-edge-subtle bg-surface-muted"></div>
+									{/each}
+								</div>
+								<div class="h-44 rounded-xl bg-surface-muted"></div>
+							</div>
+							<div class="lg:col-span-5 flex flex-col justify-between gap-3">
+								<div class="space-y-2">
+									<div class="h-3 w-24 rounded bg-surface-track"></div>
+									<div class="grid grid-cols-3 gap-2">
+										{#each [0, 1, 2] as idx (idx)}
+											<div class="h-14 rounded-xl border border-edge-subtle bg-surface-muted"></div>
+										{/each}
+									</div>
+								</div>
+								<div class="space-y-1.5 pt-2 border-t border-dashed border-edge-subtle">
+									<div class="flex items-center justify-between">
+										<div class="h-3 w-24 rounded bg-surface-track"></div>
+										<div class="h-3 w-28 rounded bg-surface-muted"></div>
+									</div>
+									<div class="h-2.5 w-full rounded-full bg-surface-muted"></div>
+								</div>
+								<div class="space-y-2 pt-2 border-t border-dashed border-edge-subtle">
+									{#each [0, 1, 2] as idx (idx)}
+										<div class="flex items-center justify-between">
+											<div class="h-3 w-28 rounded bg-surface-muted"></div>
+											<div class="h-3 w-16 rounded bg-surface-track"></div>
+										</div>
+									{/each}
+								</div>
+							</div>
+						</div>
+					</article>
 				</section>
 			</div>
 		{:else if loadError}
@@ -164,7 +290,7 @@
 					<AlertCircle class="w-6 h-6 text-absent-text" />
 				</div>
 				<div class="space-y-1">
-					<h2 class="text-base font-extrabold text-ink">Couldn't Load Stats</h2>
+					<h2 class="text-lg font-semibold text-ink">Couldn't Load Stats</h2>
 					<p class="text-[13px] text-ink-muted leading-relaxed">
 						{loadError}
 					</p>
@@ -206,7 +332,7 @@
 					<Globe class="w-6 h-6 text-ink-strong" />
 				</div>
 				<div class="space-y-1">
-					<h2 class="text-base font-extrabold text-ink">No Shared Semesters Yet</h2>
+					<h2 class="text-lg font-semibold text-ink">No Shared Semesters Yet</h2>
 					<p class="text-[13px] text-ink-muted leading-relaxed">
 						Stats appear once you share one of your semesters or join a classmate's shared semester using a 6-character code.
 					</p>
@@ -235,14 +361,31 @@
 		{:else}
 			{@const overview = stats.overview}
 
+			<div class="space-y-5">
 			<!-- Cohort KPI Strip -->
 			<section class="space-y-2.5">
-				<h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-ink leading-tight px-0.5">
-					Statistics
-				</h2>
+				{#if !hideTitle}
+					<div class="flex flex-wrap items-center gap-2 px-0.5">
+						<h2 class="text-xl font-semibold tracking-tight text-ink leading-tight">
+							Statistics
+						</h2>
+						{#if displaySemesterName}
+							<span
+								class="inline-flex items-center px-2.5 py-0.5 rounded-full border border-edge-subtle bg-surface-subtle text-[12px] font-bold text-ink-secondary truncate max-w-full"
+							>
+								{displaySemesterName}
+							</span>
+						{/if}
+					</div>
+				{/if}
 
 				<div class="grid grid-cols-2 gap-3">
-					<div class="paper-card-sm p-3.5 bg-surface-raised">
+					<button
+						type="button"
+						onclick={() => void openMembersModal()}
+						class="paper-card-sm p-3.5 bg-surface-raised hover:bg-surface-muted-hover transition-colors text-left cursor-pointer"
+						aria-label="View {overview.totalMemberCount} members"
+					>
 						<div class="flex items-center justify-between text-ink-subtle">
 							<span class="text-xs font-bold uppercase tracking-wider">Members</span>
 							<Users class="w-4 h-4" />
@@ -250,7 +393,7 @@
 						<p class="text-2xl font-extrabold font-mono-num text-ink mt-1">
 							{overview.totalMemberCount}
 						</p>
-					</div>
+					</button>
 
 					<div class="paper-card-sm p-3.5 bg-surface-raised">
 						<div class="flex items-center justify-between text-ink-subtle">
@@ -513,14 +656,9 @@
 			<!-- Per-Subject Selectable Number vs Percentage Section -->
 			<section id="subject-stats-section" class="space-y-3 scroll-mt-20">
 				<div class="flex flex-wrap items-center justify-between gap-2.5 px-0.5">
-					<div>
-						<h2 class="text-lg font-extrabold tracking-tight text-ink">
-							Subject Stats
-						</h2>
-						<p class="text-xs text-ink-muted">
-							Select a subject to inspect its student distribution & breakdown
-						</p>
-					</div>
+					<h2 class="text-xl font-semibold tracking-tight text-ink">
+						Subject Wise Stats
+					</h2>
 
 					{#if hiddenCount > 0}
 						<button
@@ -553,29 +691,21 @@
 				{:else}
 					<!-- Selectable Subject Pills -->
 					<div
-						class="flex flex-wrap items-center gap-2"
+						class="flex flex-wrap gap-1.5"
 						role="group"
 						aria-label="Select subject"
 					>
 						{#each selectableSubjects as subj (subj.courseId)}
-							{@const pillColor = getThemedCourseColor(subj.color, isDark)}
 							{@const isSelected = selectedSubject?.courseId === subj.courseId}
 							<button
 								type="button"
 								aria-pressed={isSelected}
 								onclick={() => (selectedSubjectId = subj.courseId)}
-								class="paper-btn px-3 py-1.5 rounded-xl inline-flex items-center gap-2 text-[12.5px] font-extrabold transition-colors cursor-pointer {isSelected
-									? 'bg-surface-muted text-ink ring-2 ring-focus-halo'
-									: 'bg-surface hover:bg-surface-subtle-hover text-ink-secondary'}"
+								class="inline-flex items-center px-3 py-1 rounded-full border-[1.5px] text-[12.5px] font-bold transition-colors cursor-pointer select-none max-w-full {isSelected
+									? 'border-edge bg-present text-present-ink'
+									: 'border-edge-subtle bg-surface-muted text-ink-muted hover:text-ink'}"
 							>
-								<span
-									class="w-3 h-3 rounded-full border border-edge shrink-0"
-									style="background-color: {pillColor};"
-								></span>
-								<span class="truncate max-w-44">{subj.name}</span>
-								<span class="font-mono-num text-[11px] font-bold text-ink-muted">
-									{subj.activeStudentCount > 0 ? `${subj.average.toFixed(0)}%` : "—"}
-								</span>
+								<span class="truncate">{subj.name}</span>
 							</button>
 						{/each}
 					</div>
@@ -714,7 +844,7 @@
 								</div>
 
 								<!-- Subject Breakdown Panel -->
-								<div class="lg:col-span-5 paper-card-sm p-3.5 bg-surface-muted flex flex-col justify-between gap-3">
+								<div class="lg:col-span-5 flex flex-col justify-between gap-3">
 									<!-- Bunk Standing Across Cohort -->
 									<div class="space-y-2">
 										<p class="text-xs font-extrabold text-ink">Peer Standing</p>
@@ -821,4 +951,18 @@
 					{/if}
 				{/if}
 			</section>
+			</div>
+
+			{#if showMembersModal}
+				{@const modalMembers = membersBySem[stats.semester.id] ?? []}
+				<SemesterMembersModal
+					members={modalMembers}
+					memberCount={modalMembers.length > 0
+						? modalMembers.length
+						: overview.totalMemberCount}
+					loading={membersLoading}
+					error={membersError}
+					onClose={() => (showMembersModal = false)}
+				/>
+			{/if}
 		{/if}

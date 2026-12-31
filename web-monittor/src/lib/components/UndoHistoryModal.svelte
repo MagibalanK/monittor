@@ -2,12 +2,11 @@
 	import { onMount, tick } from "svelte";
 	import { fade, scale } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
-	import { History, Redo2, Undo2, X } from "lucide-svelte";
+	import { Redo2, Undo2, X } from "lucide-svelte";
 	import type { ActivitiesState } from "$lib/activities";
 	import { buildHistoryTimeline } from "$lib/activities/timeline";
 	import type { HistoryState } from "$lib/stores/history";
 	import { portal } from "$lib/utils/portal";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
 	let {
@@ -61,14 +60,12 @@
 	role="presentation"
 >
 	<div
-		use:modalSwipeClose={{ onClose }}
-		in:scale={{
+		transition:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
-		out:modalExitTransition
 		class="modal-card paper-card w-full max-w-lg bg-surface-raised p-5 sm:p-6 space-y-4"
 		role="dialog"
 		aria-modal="true"
@@ -78,15 +75,12 @@
 			data-modal-titlebar
 			class="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
 		>
-			<div class="flex items-center gap-2">
-				<History class="w-4 h-4 text-ink-strong" />
-				<h2
-					id="undo-history-title"
-					class="text-lg font-extrabold text-ink"
-				>
-					History
-				</h2>
-			</div>
+			<h2
+				id="undo-history-title"
+				class="text-xl font-semibold tracking-tight text-ink"
+			>
+				History
+			</h2>
 			<button
 				type="button"
 				onclick={onClose}

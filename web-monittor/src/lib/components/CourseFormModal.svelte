@@ -16,7 +16,6 @@
 		stripLeadingWhitespace,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
@@ -207,6 +206,7 @@
 
 	function handleDelete() {
 		if (!course || !onDelete) return;
+		confirmDelete = false;
 		onDelete(course.id);
 		onClose();
 	}
@@ -220,7 +220,13 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (e.key === "Escape") onClose();
+		if (e.key === "Escape") {
+			if (confirmDelete) {
+				confirmDelete = false;
+			} else {
+				onClose();
+			}
+		}
 	}}
 />
 
@@ -230,10 +236,10 @@
 	transition:fade={{ duration: 160 }}
 	class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 	onclick={(e) => {
-		if (e.target === e.currentTarget) onClose();
+		if (e.target === e.currentTarget && !confirmDelete) onClose();
 	}}
 	onkeydown={(e) => {
-		if (e.key === "Escape") onClose();
+		if (e.key === "Escape" && !confirmDelete) onClose();
 	}}
 	role="dialog"
 	aria-modal="true"
@@ -241,16 +247,14 @@
 >
 	<form
 		onsubmit={handleSubmit}
-		use:modalSwipeClose={{ onClose }}
-		in:scale={{ start: 0.94, duration: 200, opacity: 0, easing: cubicOut }}
-		out:modalExitTransition
+		transition:scale={{ start: 0.94, duration: 200, opacity: 0, easing: cubicOut }}
 		class="modal-card modal-card-full paper-card w-full max-w-lg bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
 	>
 		<div
 			data-modal-titlebar
 			class="shrink-0 flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
 		>
-			<h2 class="text-lg font-extrabold text-ink">
+			<h2 class="text-xl font-semibold tracking-tight text-ink">
 				{personalMode
 					? "Customize Course"
 					: course
@@ -549,32 +553,13 @@
 					<span></span>
 				{/if}
 			{:else if course && canDelete && onDelete}
-				{#if !confirmDelete}
-					<button
-						type="button"
-						onclick={() => (confirmDelete = true)}
-						class="px-3 py-2 rounded-xl border border-absent-border-soft text-[13px] font-bold text-absent-text hover:bg-absent-subtle inline-flex items-center gap-1"
-					>
-						<Trash2 class="w-3.5 h-3.5" /> Delete Course
-					</button>
-				{:else}
-					<div class="flex items-center gap-1.5">
-						<button
-							type="button"
-							onclick={handleDelete}
-							class="paper-btn px-3 py-1.5 rounded-xl bg-absent text-[13px] font-extrabold text-absent-ink"
-						>
-							Confirm Delete
-						</button>
-						<button
-							type="button"
-							onclick={() => (confirmDelete = false)}
-							class="text-[13px] font-bold text-ink-muted px-2"
-						>
-							Keep
-						</button>
-					</div>
-				{/if}
+				<button
+					type="button"
+					onclick={() => (confirmDelete = true)}
+					class="px-3 py-2 rounded-xl border border-absent-border-soft text-[13px] font-bold text-absent-text hover:bg-absent-subtle inline-flex items-center gap-1"
+				>
+					<Trash2 class="w-3.5 h-3.5" /> Delete Course
+				</button>
 			{:else}
 				<span></span>
 			{/if}
@@ -597,3 +582,76 @@
 		</div>
 	</form>
 </div>
+
+{#if confirmDelete && course && canDelete && onDelete}
+	<div
+		use:portal
+		use:lockScroll
+		transition:fade={{ duration: 160 }}
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+		onclick={(e) => {
+			if (e.target === e.currentTarget) confirmDelete = false;
+		}}
+		role="presentation"
+	>
+		<div
+			transition:scale={{
+				start: 0.94,
+				duration: 200,
+				opacity: 0,
+				easing: cubicOut,
+			}}
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			aria-labelledby="delete-course-title"
+		>
+			<div
+				data-modal-titlebar
+				class="flex items-start justify-between gap-3"
+			>
+				<div class="min-w-0">
+					<h3
+						id="delete-course-title"
+						class="text-lg font-semibold text-ink leading-tight"
+					>
+						Delete course?
+					</h3>
+					<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
+						This will remove
+						<span class="font-bold text-ink-strong break-words"
+							>{course.name}</span
+						>
+						along with its schedule, attendance records, and notes.
+					</p>
+				</div>
+				<button
+					type="button"
+					onclick={() => (confirmDelete = false)}
+					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0"
+					aria-label="Close delete course dialog"
+				>
+					<X class="w-4 h-4" />
+				</button>
+			</div>
+
+			<div class="flex items-center justify-end gap-2 pt-1">
+				<button
+					type="button"
+					onclick={() => (confirmDelete = false)}
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-[13px] font-bold text-ink-strong"
+				>
+					Cancel
+				</button>
+				<button
+					type="button"
+					onclick={handleDelete}
+					class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink"
+				>
+					Delete
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}

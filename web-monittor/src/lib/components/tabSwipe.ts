@@ -45,7 +45,7 @@ export function resolveTabSwipeStep(params: {
 }
 
 const INTERACTIVE_SKIP_SELECTOR =
-	'input, textarea, select, [contenteditable="true"], [data-no-tab-swipe], [data-no-modal-swipe], [data-bottom-nav]';
+	'input, textarea, select, [contenteditable="true"], [data-no-tab-swipe], [data-bottom-nav]';
 
 function hasScrollableAncestorForDirection(target: Element, dx: number): boolean {
 	let el: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;

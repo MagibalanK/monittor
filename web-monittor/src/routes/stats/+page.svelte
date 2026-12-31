@@ -4,7 +4,6 @@
 	import { ApiError, fetchMobileStatsApi } from "$lib/api/client";
 	import SharedStatsPanel from "$lib/components/SharedStatsPanel.svelte";
 	import { clearMobileSessionToken } from "$lib/mobile/platform";
-	import { formatDateDDMMYYYY } from "$lib/utils/dates";
 	import type {
 		SharedSemesterStatsDTO,
 		SharedSemesterSummaryOption,
@@ -129,16 +128,9 @@
 					<span class="hidden sm:inline">Dashboard</span>
 				</a>
 				<div class="min-w-0">
-					<h1 class="text-base sm:text-lg font-extrabold text-ink truncate">
-						{stats ? stats.semester.name : "Shared Stats"}
+					<h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink truncate">
+						Shared Stats
 					</h1>
-					{#if stats}
-						<p class="text-xs text-ink-muted font-mono-num truncate">
-							{formatDateDDMMYYYY(stats.semester.startDate)} → {formatDateDDMMYYYY(stats.semester.endDate)}
-						</p>
-					{:else if isLoading}
-						<div class="h-3 w-36 mt-1 rounded-full bg-surface-muted animate-pulse"></div>
-					{/if}
 				</div>
 			</div>
 

@@ -29,7 +29,6 @@
 		type CompressedTimetableImage,
 	} from "$lib/utils/imageCompression";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import CourseIcon from "./CourseIcon.svelte";
@@ -188,14 +187,12 @@
 	tabindex="-1"
 >
 	<div
-		use:modalSwipeClose={{ onClose }}
-		in:scale={{
+		transition:scale={{
 			start: 0.94,
 			duration: 200,
 			opacity: 0,
 			easing: cubicOut,
 		}}
-		out:modalExitTransition
 		class="modal-card modal-card-full paper-card w-full max-w-2xl bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
 	>
 		<div
@@ -203,7 +200,7 @@
 			class="shrink-0 flex items-center justify-between gap-3 pb-3 border-b border-dashed border-edge-subtle"
 		>
 			<div>
-				<h2 class="text-lg font-extrabold text-ink">
+				<h2 class="text-xl font-semibold tracking-tight text-ink">
 					Import Courses
 				</h2>
 			</div>

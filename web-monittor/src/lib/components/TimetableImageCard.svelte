@@ -23,7 +23,6 @@
 	import { compressTimetableImage } from "$lib/utils/imageCompression";
 	import { dismissOnOutside, portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import {
 		DOUBLE_TAP_ZOOM_SCALE,
 		clampPanOffset,
@@ -66,7 +65,6 @@
 	let viewerImgEl = $state<HTMLImageElement | null>(null);
 	let zoom = $state<ZoomTransform>({ scale: 1, tx: 0, ty: 0 });
 	let isGesturing = $state(false);
-	let isPinching = $state(false);
 
 	const activePointers = new Map<number, { x: number; y: number }>();
 	let panStart: { pointerX: number; pointerY: number; tx: number; ty: number } | null = null;
@@ -228,7 +226,6 @@
 	function resetViewerState() {
 		zoom = { scale: 1, tx: 0, ty: 0 };
 		isGesturing = false;
-		isPinching = false;
 		activePointers.clear();
 		panStart = null;
 		pinchStart = null;
@@ -310,7 +307,6 @@
 		} else if (activePointers.size === 2) {
 			const pair = readTwoPointers();
 			if (pair) {
-				isPinching = true;
 				gestureStartedWithPinch = true;
 				pointerMoved = true;
 				isGesturing = true;
@@ -391,7 +387,6 @@
 
 		if (activePointers.size === 0) {
 			isGesturing = false;
-			isPinching = false;
 			panStart = null;
 			pinchStart = null;
 			if (zoom.scale <= 1.02) {
@@ -432,7 +427,6 @@
 		activePointers.delete(e.pointerId);
 		if (activePointers.size === 0) {
 			isGesturing = false;
-			isPinching = false;
 			panStart = null;
 			pinchStart = null;
 			if (zoom.scale <= 1.02) {
@@ -477,9 +471,9 @@
 <section class="space-y-2.5">
 	<div class="flex items-center justify-between gap-2 px-0.5">
 		<h2
-			class="text-lg font-extrabold tracking-tight text-ink leading-tight shrink-0"
+			class="text-xl font-semibold tracking-tight text-ink leading-tight shrink-0"
 		>
-			Time Table Picture
+			Time Table
 		</h2>
 
 		{#if canManage && currentKey}
@@ -657,7 +651,7 @@
 			<div class="space-y-1.5">
 				<h3
 					id="remove-timetable-image-title"
-					class="text-base font-extrabold text-ink leading-tight"
+					class="text-lg font-semibold text-ink leading-tight"
 				>
 					Remove timetable picture?
 				</h3>
@@ -713,12 +707,7 @@
 	>
 		<div
 			bind:this={viewerViewportEl}
-			use:modalSwipeClose={{
-				onClose: closeViewer,
-				enabled: zoom.scale <= 1.02 && !isPinching,
-			}}
-			in:scale={{ start: 0.94, duration: 180, opacity: 0, easing: cubicOut }}
-			out:modalExitTransition
+			transition:scale={{ start: 0.94, duration: 180, opacity: 0, easing: cubicOut }}
 			role="presentation"
 			class="relative w-full h-full flex items-center justify-center touch-none select-none overflow-hidden"
 			onpointerdown={handleViewerPointerDown}

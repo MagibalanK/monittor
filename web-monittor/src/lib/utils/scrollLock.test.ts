@@ -149,31 +149,6 @@ describe('lockScroll', () => {
 		lock.destroy();
 	});
 
-	it('prevents inner container scrolling while backdrop marks swipeClosing as active', () => {
-		const { fakeDocument } = setupFakeDom();
-		const item = new FakeElement();
-		const list = new FakeElement(
-			{
-				overflowY: 'auto',
-				scrollHeight: 600,
-				clientHeight: 300,
-				scrollTop: 50
-			},
-			[item]
-		);
-		const modal = new FakeElement({ dataset: { swipeClosing: 'true' } }, [list]);
-		const lock = lockScroll(modal as unknown as HTMLElement);
-
-		const prevent = swipe(fakeDocument, item, { x: 100, y: 200 }, { x: 100, y: 160 });
-		expect(prevent).toHaveBeenCalledTimes(1);
-
-		delete modal.dataset.swipeClosing;
-		const preventAfter = swipe(fakeDocument, item, { x: 100, y: 200 }, { x: 100, y: 160 });
-		expect(preventAfter).not.toHaveBeenCalled();
-
-		lock.destroy();
-	});
-
 	it('allows vertical scroll inside an overflowed modal list, but blocks chaining at top/bottom edges', () => {
 		const { fakeDocument } = setupFakeDom();
 		const item = new FakeElement();

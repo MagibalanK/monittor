@@ -286,7 +286,7 @@
 </script>
 
 <div
-	data-no-modal-swipe
+	data-no-tab-swipe
 	class="relative rounded-xl overflow-hidden border border-edge bg-surface-muted"
 >
 	<div bind:this={mapContainer} class="w-full h-56 sm:h-64 z-0"></div>

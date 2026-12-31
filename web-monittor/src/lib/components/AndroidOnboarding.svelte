@@ -442,7 +442,7 @@
 						<p class="text-[11px] font-extrabold uppercase tracking-widest text-ink-subtle">
 							Shared Semesters
 						</p>
-						<h2 class="text-2xl font-extrabold tracking-tight text-ink leading-tight">
+						<h2 class="text-[26px] font-semibold tracking-tight text-ink leading-tight">
 							One timetable, everyone in sync.
 						</h2>
 						<p class="text-[13.5px] text-ink-muted leading-relaxed">
@@ -521,7 +521,7 @@
 							<p class="text-[11px] font-extrabold uppercase tracking-widest text-ink-subtle">
 								Auto Attendance
 							</p>
-							<h2 class="text-2xl font-extrabold tracking-tight text-ink leading-tight">
+							<h2 class="text-[26px] font-semibold tracking-tight text-ink leading-tight">
 								Marked automatically in class.
 							</h2>
 							<p class="text-[13px] text-ink-muted leading-relaxed">

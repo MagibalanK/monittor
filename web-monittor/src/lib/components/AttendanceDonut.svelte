@@ -786,7 +786,7 @@
 <section class="space-y-2.5">
 	<div class="flex flex-wrap items-center justify-between gap-3 px-0.5">
 		<h2
-			class="text-lg font-extrabold tracking-tight text-ink leading-tight"
+			class="text-xl font-semibold tracking-tight text-ink leading-tight"
 		>
 			Attendance Overview
 		</h2>

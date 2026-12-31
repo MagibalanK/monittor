@@ -120,6 +120,13 @@
       "when": 1798700788852,
       "tag": "0016_auto_attendance_default_on",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798738498113,
+      "tag": "0017_share_code_locked",
+      "breakpoints": true
     }
   ]
 }

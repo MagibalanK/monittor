@@ -18,7 +18,6 @@
 		canEditCourseShared,
 		visibleCourses,
 	} from "$lib/utils/sharedSemester";
-	import { modalExitTransition, modalSwipeClose } from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import DateInput from "./DateInput.svelte";
@@ -133,14 +132,12 @@
 	role="presentation"
 >
 	<div
-		use:modalSwipeClose={{ onClose }}
-		in:scale={{
+		transition:scale={{
 			start: 0.94,
 			duration: 180,
 			opacity: 0,
 			easing: cubicOut,
 		}}
-		out:modalExitTransition={{ duration: 180 }}
 		class="modal-card paper-card w-full max-w-md bg-surface-raised p-5"
 		role="dialog"
 		aria-modal="true"
@@ -155,7 +152,7 @@
 			<div class="min-w-0">
 				<h2
 					id="add-holidays-title"
-					class="text-base font-extrabold text-ink leading-tight"
+					class="text-xl font-semibold tracking-tight text-ink leading-tight"
 				>
 					Add Holidays
 				</h2>
@@ -243,19 +240,19 @@
 				<span class="block text-[13px] font-extrabold text-ink-strong">
 					Subjects
 				</span>
-				<div class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+				<div class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-0.5">
 					{#each eligibleCourses as course (course.id)}
 						{@const checked = !deselectedCourseIds.has(course.id)}
 						<label
-							class="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl border-[1.5px] border-edge bg-surface-muted cursor-pointer select-none"
+							class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-edge bg-surface text-[12px] font-bold text-ink cursor-pointer select-none"
 						>
 							<input
 								type="checkbox"
 								{checked}
 								onchange={() => toggleCourse(course.id)}
-								class="w-4 h-4 accent-present-accent shrink-0"
+								class="w-3.5 h-3.5 accent-present-accent"
 							/>
-							<span class="text-[13px] font-bold text-ink truncate">
+							<span class="truncate max-w-32">
 								{course.name}
 							</span>
 						</label>

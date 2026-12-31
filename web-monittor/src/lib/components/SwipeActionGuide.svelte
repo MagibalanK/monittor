@@ -246,7 +246,7 @@
 			<div class="min-w-0">
 				<h3
 					id="gesture-guide-title"
-					class="text-sm font-extrabold text-ink mt-1.5 leading-snug"
+					class="text-base font-semibold text-ink mt-1.5 leading-snug"
 				>
 					Quick Touch Actions on Cards
 				</h3>

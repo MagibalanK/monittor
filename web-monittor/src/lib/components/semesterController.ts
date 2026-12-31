@@ -3,12 +3,14 @@ import {
 	fetchSemesterSharingApi,
 	regenerateShareCodeApi,
 	removeSemesterAdminApi,
+	setShareCodeLockedApi,
 	shareSemesterApi,
 	updateSemesterAdminCoursesApi
 } from '$lib/api/client';
 import type {
 	SemesterAdminDTO,
 	SemesterDTO,
+	SemesterMemberDTO,
 	SemesterOwnerDTO,
 	SemesterSharingDetailsDTO
 } from '$lib/types';
@@ -29,6 +31,7 @@ export interface SemesterSharingApiAdapter {
 	fetchSharing(semesterId: string): Promise<SemesterSharingDetailsDTO>;
 	share(semesterId: string): Promise<{ shareCode: string }>;
 	regenerateCode(semesterId: string): Promise<{ shareCode: string }>;
+	setShareCodeLocked(semesterId: string, locked: boolean): Promise<{ shareCodeLocked: boolean }>;
 	addAdmin(
 		semesterId: string,
 		payload: { email: string; courseIds: string[] }
@@ -55,6 +58,7 @@ const defaultSharingApi: SemesterSharingApiAdapter = {
 	fetchSharing: fetchSemesterSharingApi,
 	share: shareSemesterApi,
 	regenerateCode: regenerateShareCodeApi,
+	setShareCodeLocked: setShareCodeLockedApi,
 	addAdmin: addSemesterAdminApi,
 	updateAdminCourses: updateSemesterAdminCoursesApi,
 	removeAdmin: removeSemesterAdminApi
@@ -119,6 +123,67 @@ export function getOrderedAdminEntries(
 	return entries;
 }
 
+export interface MemberListEntry {
+	userId: string;
+	email: string;
+	name: string | null;
+	role: 'OWNER' | 'ADMIN' | 'MEMBER';
+	allowedCourseIds: string[];
+	isSelf?: boolean;
+}
+
+export function getOrderedMemberEntries(
+	details: SemesterSharingDetailsDTO | undefined,
+	semOwner: boolean,
+	semAdmin: boolean
+): MemberListEntry[] {
+	const adminByUserId = new Map((details?.admins ?? []).map((a) => [a.userId, a]));
+	const orderedTop = getOrderedAdminEntries(details, semOwner, semAdmin);
+	const seen = new Set<string>();
+	const entries: MemberListEntry[] = [];
+
+	for (const top of orderedTop) {
+		if (top.kind === 'owner') {
+			seen.add(top.owner.userId);
+			entries.push({
+				userId: top.owner.userId,
+				email: top.owner.email,
+				name: top.owner.name,
+				role: 'OWNER',
+				allowedCourseIds: [],
+				...(semOwner ? { isSelf: true } : {})
+			});
+		} else {
+			seen.add(top.admin.userId);
+			entries.push({
+				userId: top.admin.userId,
+				email: top.admin.email,
+				name: top.admin.name,
+				role: 'ADMIN',
+				allowedCourseIds: top.admin.allowedCourseIds,
+				...(top.admin.isSelf ? { isSelf: true } : {})
+			});
+		}
+	}
+
+	const rawMembers: readonly SemesterMemberDTO[] = details?.members ?? [];
+	for (const member of rawMembers) {
+		if (seen.has(member.userId)) continue;
+		seen.add(member.userId);
+		const adminMeta = adminByUserId.get(member.userId);
+		entries.push({
+			userId: member.userId,
+			email: member.email,
+			name: member.name,
+			role: member.role,
+			allowedCourseIds: adminMeta?.allowedCourseIds ?? [],
+			...(member.isSelf ? { isSelf: true } : {})
+		});
+	}
+
+	return entries;
+}
+
 export function toggleCourseSelection(list: string[], id: string): string[] {
 	return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 }
@@ -146,6 +211,7 @@ export function createSemesterController(options: SemesterControllerOptions) {
 				isOwner: details.isOwner,
 				isAdmin: details.isAdmin,
 				shareCode: details.shareCode,
+				shareCodeLocked: Boolean(details.shareCodeLocked),
 				memberCount: details.memberCount
 			});
 		}
@@ -171,6 +237,15 @@ export function createSemesterController(options: SemesterControllerOptions) {
 			setDetails(semId, { ...detailsBySem[semId], shareCode });
 		}
 		return shareCode;
+	}
+
+	async function setShareCodeLocked(semId: string, locked: boolean): Promise<boolean> {
+		const { shareCodeLocked } = await api.setShareCodeLocked(semId, locked);
+		options.onShareStateChange(semId, { shareCodeLocked });
+		if (detailsBySem[semId]) {
+			setDetails(semId, { ...detailsBySem[semId], shareCodeLocked });
+		}
+		return shareCodeLocked;
 	}
 
 	async function addAdmin(
@@ -220,6 +295,7 @@ export function createSemesterController(options: SemesterControllerOptions) {
 		loadDetails,
 		share,
 		regenerateCode,
+		setShareCodeLocked,
 		addAdmin,
 		updateAdminCourses,
 		removeAdmin,

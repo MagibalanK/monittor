@@ -7,6 +7,7 @@ import {
 	joinSharedSemester,
 	regenerateSemesterShareCode,
 	removeOrLeaveSemester,
+	setSemesterShareCodeLocked,
 	shareSemester,
 	transferSemesterOwnership
 } from './sharing';
@@ -25,6 +26,7 @@ function semRow(overrides: Record<string, unknown> = {}) {
 		endDate: '2026-12-15',
 		isShared: false,
 		shareCode: null,
+		shareCodeLocked: false,
 		deletedAt: null,
 		createdAt: new Date('2026-08-01T00:00:00.000Z'),
 		...overrides
@@ -121,6 +123,30 @@ describe('semester sharing server actions', () => {
 		expect(shareCode).toHaveLength(SHARE_CODE_LENGTH);
 		expect(shared.updates).toHaveLength(1);
 		expect(shared.updates[0].values).toMatchObject({ shareCode });
+	});
+
+	it('setSemesterShareCodeLocked rejects unshared semesters and toggles lock state for shared ones', async () => {
+		const unshared = createSequencedDb([[semRow({ isShared: false })]]);
+		await expect(
+			setSemesterShareCodeLocked(SEM, OWNER, true, unshared.executor)
+		).rejects.toMatchObject({ code: 'invalid' });
+
+		const lockDb = createSequencedDb([[semRow({ isShared: true, shareCode: 'ABC234', shareCodeLocked: false })]]);
+		await expect(setSemesterShareCodeLocked(SEM, OWNER, true, lockDb.executor)).resolves.toEqual({
+			shareCodeLocked: true
+		});
+		expect(lockDb.updates[0].values).toMatchObject({ shareCodeLocked: true });
+	});
+
+	it('joinSharedSemester rejects joining while share code is locked', async () => {
+		const db = createSequencedDb([
+			[semRow({ isShared: true, shareCode: 'ABC234', shareCodeLocked: true })],
+			[]
+		]);
+		await expect(joinSharedSemester('ABC234', OTHER, db.executor)).rejects.toMatchObject({
+			code: 'invalid'
+		});
+		expect(db.inserts).toHaveLength(0);
 	});
 
 	it('joinSharedSemester validates share code, rejects missing codes, owner, and duplicate joins', async () => {

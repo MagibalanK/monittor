@@ -202,6 +202,16 @@ export async function regenerateShareCodeApi(id: string) {
 	);
 }
 
+export async function setShareCodeLockedApi(id: string, locked: boolean) {
+	return apiRequest<{ ok: boolean; shareCodeLocked: boolean }>(
+		`/api/semesters/${id}/share-lock`,
+		{
+			method: 'PATCH',
+			body: JSON.stringify({ locked })
+		}
+	);
+}
+
 export async function addSemesterAdminApi(
 	id: string,
 	payload: { email: string; courseIds: string[] }

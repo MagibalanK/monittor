@@ -81,7 +81,7 @@
 		<div class="flex items-center gap-2.5">
 			<div>
 				<h2
-					class="text-lg font-extrabold tracking-tight text-ink leading-tight"
+					class="text-xl font-semibold tracking-tight text-ink leading-tight"
 				>
 					Today's Classes
 				</h2>

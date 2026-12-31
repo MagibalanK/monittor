@@ -9,10 +9,6 @@
 		reloadForAppUpdate,
 	} from "$lib/pwa/appUpdateChecker";
 	import { isNativeAndroid } from "$lib/mobile/platform";
-	import {
-		modalExitTransition,
-		modalSwipeClose,
-	} from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
@@ -130,17 +126,12 @@
 		role="presentation"
 	>
 		<div
-			use:modalSwipeClose={{
-				onClose: dismissPopup,
-				enabled: !refreshing,
-			}}
-			in:scale={{
+			transition:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			out:modalExitTransition
 			class="paper-card relative w-full max-w-[340px] bg-surface-raised overflow-visible"
 			role="dialog"
 			aria-modal="true"
@@ -393,7 +384,7 @@
 			<div class="px-6 pt-5 pb-6 text-center">
 				<h2
 					id="app-update-title"
-					class="text-lg font-extrabold text-ink tracking-tight leading-tight"
+					class="text-xl font-semibold text-ink tracking-tight leading-tight"
 				>
 					Update available!
 				</h2>

@@ -13,6 +13,7 @@
 		menuWidth,
 		estimatedHeight,
 		widthClass,
+		zClass = "z-[9999]",
 		ariaLabel,
 		dataSlotMenu = false,
 		dataDayMenu = false,
@@ -26,6 +27,7 @@
 		menuWidth: number;
 		estimatedHeight: number;
 		widthClass: string;
+		zClass?: string;
 		ariaLabel: string;
 		dataSlotMenu?: boolean;
 		dataDayMenu?: boolean;
@@ -91,7 +93,7 @@
 	}}
 	data-slot-action-menu={dataSlotMenu ? "" : undefined}
 	data-day-action-menu={dataDayMenu ? "" : undefined}
-	class="fixed z-[9999] {widthClass} flex {pos.placedAbove
+	class="fixed {zClass} {widthClass} flex {pos.placedAbove
 		? 'flex-col-reverse'
 		: 'flex-col'} items-stretch gap-1.5 pointer-events-none"
 	style="left: {pos.left}px; top: {pos.top}px;"

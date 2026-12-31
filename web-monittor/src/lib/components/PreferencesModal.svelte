@@ -44,16 +44,13 @@
 		handleGuardedNumericKeyDown,
 		type NumericGuardOptions,
 	} from "$lib/utils/inputGuards";
-	import {
-		modalExitTransition,
-		modalSwipeClose,
-	} from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 
 	const DELETE_CONFIRM_PHRASE = "Confirm delete account";
 
 	let {
+		userEmail = "",
 		courses = [],
 		locationPresets = [],
 		customZones = [],
@@ -75,6 +72,7 @@
 		onPersist,
 		onDeleteAccount,
 	}: {
+		userEmail?: string;
 		courses?: CourseDTO[];
 		locationPresets?: LocationZoneDTO[];
 		customZones?: LocationZoneDTO[];
@@ -646,11 +644,6 @@
 
 {#if embedded}
 	<section class="space-y-4 w-full max-w-xl mx-auto">
-		<div class="flex items-center justify-between gap-2 px-0.5">
-			<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
-				Settings
-			</h2>
-		</div>
 		{@render settingsSections()}
 	</section>
 {:else}
@@ -683,17 +676,12 @@
 		tabindex="-1"
 	>
 		<div
-			use:modalSwipeClose={{
-				onClose: () => onClose?.(),
-				enabled: !showDeleteConfirmModal && !hapticModalOpen && !historyModalOpen,
-			}}
-			in:scale={{
+			transition:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			out:modalExitTransition
 			class="modal-card modal-card-full paper-card w-full max-w-md bg-surface-raised p-5 sm:p-6 overflow-hidden"
 		>
 			<div
@@ -701,7 +689,7 @@
 				class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
 			>
 				<div class="flex items-center gap-2">
-					<h2 class="text-lg font-extrabold text-ink">Settings</h2>
+					<h2 class="text-xl font-semibold tracking-tight text-ink">Settings</h2>
 				</div>
 				<div class="flex items-center gap-1.5 shrink-0">
 					{@render locationHistoryBar()}
@@ -769,11 +757,15 @@
 					<div>
 						<h3
 							id="delete-account-title"
-							class="text-base font-extrabold text-ink leading-tight"
+							class="text-lg font-semibold text-ink leading-tight"
 						>
 							Delete your account? 🥺
 						</h3>
 						<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
+							{#if userEmail}
+								This will permanently delete the account for
+								<span class="font-bold text-ink break-all">{userEmail}</span>.
+							{/if}
 							<strong>This action cannot be undone.</strong>
 						</p>
 					</div>

@@ -116,6 +116,7 @@ export interface SemesterSharingDetailsDTO {
 	isOwner: boolean;
 	isAdmin: boolean;
 	shareCode: string | null;
+	shareCodeLocked?: boolean;
 	memberCount: number;
 	owner?: SemesterOwnerDTO | null;
 	admins: SemesterAdminDTO[];
@@ -138,6 +139,7 @@ export interface SemesterDTO {
 	isOwner?: boolean;
 	isAdmin?: boolean;
 	shareCode?: string | null;
+	shareCodeLocked?: boolean;
 	memberCount?: number;
 	allowedCourseIds?: string[];
 	syncVersion?: number;

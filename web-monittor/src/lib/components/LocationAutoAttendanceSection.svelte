@@ -1079,60 +1079,69 @@
 				{/if}
 
 				{#if nativeAndroid}
-					<div class="paper-card-sm p-3.5 bg-surface-muted space-y-2">
-						<div class="flex items-center justify-between gap-2">
-							<button
-								type="button"
-								onclick={() => void toggleLogsView()}
-								class="text-[12.5px] font-extrabold text-ink hover:underline text-left"
-							>
-								{showLogs ? "Hide On-Device Check Logs" : "View On-Device Check Logs"}
-							</button>
-							{#if showLogs && probeLogs.length > 0}
-								<button
-									type="button"
-									onclick={() => void handleClearLogs()}
-									class="text-xs font-bold text-absent-text"
-								>
-									Clear
-								</button>
-							{/if}
-						</div>
+					<div class="paper-card-sm overflow-hidden bg-surface-muted">
+						<button
+							type="button"
+							onclick={() => void toggleLogsView()}
+							aria-expanded={showLogs}
+							class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-[12.5px] font-extrabold text-ink hover:bg-surface-subtle-hover transition-colors"
+						>
+							<span>On-Device Check Logs</span>
+							<ChevronDown
+								class="w-4 h-4 text-ink-muted shrink-0 transition-transform duration-150 {showLogs
+									? 'rotate-180'
+									: ''}"
+							/>
+						</button>
 
 						{#if showLogs}
-							{#if logsLoading}
-								<p class="text-xs text-ink-muted">Loading logs…</p>
-							{:else if probeLogs.length === 0}
-								<p class="text-xs text-ink-muted">
-									No location checks recorded on this device yet.
-								</p>
-							{:else}
-								<div class="max-h-40 overflow-y-auto space-y-1.5">
-									{#each probeLogs as entry (entry.id)}
-										<div class="px-2 py-1.5 rounded-lg bg-surface border border-edge-subtle text-[11px]">
-											<div class="flex items-center justify-between gap-2 font-bold text-ink">
-												<span class="truncate">{entry.courseName}</span>
-												<span>{entry.outcome}</span>
+							<div
+								transition:slide={{ duration: 160, easing: cubicOut }}
+								class="px-3.5 pb-3.5 pt-2 border-t border-dashed border-edge-subtle space-y-2"
+							>
+								{#if logsLoading}
+									<p class="text-xs text-ink-muted">Loading logs…</p>
+								{:else if probeLogs.length === 0}
+									<p class="text-xs text-ink-muted">
+										No location checks recorded on this device yet.
+									</p>
+								{:else}
+									<div class="flex justify-end">
+										<button
+											type="button"
+											onclick={() => void handleClearLogs()}
+											class="text-xs font-bold text-absent-text"
+										>
+											Clear
+										</button>
+									</div>
+									<div class="max-h-40 overflow-y-auto space-y-1.5">
+										{#each probeLogs as entry (entry.id)}
+											<div class="px-2 py-1.5 rounded-lg bg-surface border border-edge-subtle text-[11px]">
+												<div class="flex items-center justify-between gap-2 font-bold text-ink">
+													<span class="truncate">{entry.courseName}</span>
+													<span>{entry.outcome}</span>
+												</div>
+												<div class="text-ink-muted font-mono-num">
+													{new Date(entry.timestampMs).toLocaleTimeString([], {
+														hour: "2-digit",
+														minute: "2-digit",
+													})}
+													{#if entry.zoneName}
+														• {entry.zoneName}
+													{/if}
+													{#if entry.distanceMeters !== null}
+														• {Math.round(entry.distanceMeters)}m
+													{/if}
+													{#if entry.accuracyMeters !== null}
+														(±{Math.round(entry.accuracyMeters)}m)
+													{/if}
+												</div>
 											</div>
-											<div class="text-ink-muted font-mono-num">
-												{new Date(entry.timestampMs).toLocaleTimeString([], {
-													hour: "2-digit",
-													minute: "2-digit",
-												})}
-												{#if entry.zoneName}
-													• {entry.zoneName}
-												{/if}
-												{#if entry.distanceMeters !== null}
-													• {Math.round(entry.distanceMeters)}m
-												{/if}
-												{#if entry.accuracyMeters !== null}
-													(±{Math.round(entry.accuracyMeters)}m)
-												{/if}
-											</div>
-										</div>
-									{/each}
-								</div>
-							{/if}
+										{/each}
+									</div>
+								{/if}
+							</div>
 						{/if}
 					</div>
 				{/if}
@@ -1154,7 +1163,7 @@
 			<div class="space-y-1.5">
 				<h3
 					id="location-disclosure-title"
-					class="text-base font-extrabold text-ink"
+					class="text-lg font-semibold text-ink"
 				>
 					Location Access for Auto-Attendance
 				</h3>

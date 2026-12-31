@@ -54,7 +54,7 @@
 				</span>
 			</div>
 			<div>
-				<h1 class="text-xl sm:text-2xl font-extrabold text-ink tracking-tight">
+				<h1 class="text-2xl sm:text-3xl font-semibold text-ink tracking-tight">
 					Privacy Policy
 				</h1>
 				<p class="text-[13.5px] text-ink-secondary mt-1.5 leading-relaxed">
@@ -66,7 +66,7 @@
 		</header>
 
 		<section class="paper-card p-5 sm:p-6 space-y-2.5">
-			<h2 class="text-base font-extrabold text-ink inline-flex items-center gap-2">
+			<h2 class="text-lg font-semibold text-ink inline-flex items-center gap-2">
 				<ShieldCheck class="w-4 h-4 text-present-text shrink-0" />
 				1. Information We Collect
 			</h2>
@@ -93,7 +93,7 @@
 		</section>
 
 		<section class="paper-card p-5 sm:p-6 space-y-2.5">
-			<h2 class="text-base font-extrabold text-ink inline-flex items-center gap-2">
+			<h2 class="text-lg font-semibold text-ink inline-flex items-center gap-2">
 				<MapPin class="w-4 h-4 text-present-text shrink-0" />
 				2. Location Permissions & On-Device Auto-Attendance
 			</h2>
@@ -125,7 +125,7 @@
 		</section>
 
 		<section class="paper-card p-5 sm:p-6 space-y-2.5">
-			<h2 class="text-base font-extrabold text-ink inline-flex items-center gap-2">
+			<h2 class="text-lg font-semibold text-ink inline-flex items-center gap-2">
 				<Lock class="w-4 h-4 text-present-text shrink-0" />
 				3. Data Security, Ads & Third-Party Sharing
 			</h2>
@@ -148,7 +148,7 @@
 		</section>
 
 		<section id="delete-account" class="paper-card p-5 sm:p-6 space-y-2.5 scroll-mt-6">
-			<h2 class="text-base font-extrabold text-ink inline-flex items-center gap-2">
+			<h2 class="text-lg font-semibold text-ink inline-flex items-center gap-2">
 				<Trash2 class="w-4 h-4 text-absent-text shrink-0" />
 				4. Account & Data Deletion
 			</h2>

@@ -50,7 +50,7 @@
 			{ id: "settings", label: "Settings", icon: Settings },
 			{
 				id: "semesters",
-				label: "Semesters",
+				label: "Semester",
 				icon: GraduationCap,
 				iconClass: "w-[25px] h-[25px]",
 				strokeScale: 22 / 25,

@@ -701,6 +701,7 @@ export function createFakeExecutor(options: {
 						start_date: sem.startDate,
 						end_date: sem.endDate,
 						share_code: sem.shareCode ?? null,
+						share_code_locked: Boolean(sem.shareCodeLocked),
 						sync_version: sem.syncVersion ?? 1,
 						member_count: 1 + rows.semesterMembers.filter((m) => m.semesterId === sem.id).length,
 						is_shared: Boolean(sem.isShared),

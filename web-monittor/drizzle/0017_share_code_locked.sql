@@ -1,0 +1,1 @@
+ALTER TABLE "semesters" ADD COLUMN "share_code_locked" boolean DEFAULT false NOT NULL;

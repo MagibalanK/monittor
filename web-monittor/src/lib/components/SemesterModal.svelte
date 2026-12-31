@@ -4,22 +4,24 @@
 	import { cubicOut } from "svelte/easing";
 	import {
 		Check,
-		ChevronDown,
 		Copy,
 		Eye,
 		EyeOff,
 		Globe,
-		LogOut,
-		Pencil,
+		Lock,
+		MoreVertical,
 		Plus,
 		RefreshCw,
-		Share2,
-		Trash2,
-		UserPlus,
+		Search,
 		Users,
 		X,
+		Zap,
 	} from "lucide-svelte";
-	import type { SemesterDTO, SemesterSharingDetailsDTO } from "$lib/types";
+	import type {
+		RawCourseDTO,
+		SemesterDTO,
+		SemesterSharingDetailsDTO,
+	} from "$lib/types";
 	import {
 		addDaysIso,
 		formatDateDDMMYYYY,
@@ -28,10 +30,6 @@
 	} from "$lib/utils/dates";
 	import { focusOnMount } from "$lib/utils/focus";
 	import { stripLeadingWhitespace } from "$lib/utils/inputGuards";
-	import {
-		modalExitTransition,
-		modalSwipeClose,
-	} from "$lib/utils/modalSwipeClose";
 	import { portal } from "$lib/utils/portal";
 	import { lockScroll } from "$lib/utils/scrollLock";
 	import {
@@ -41,25 +39,29 @@
 	} from "$lib/utils/sharedSemester";
 	import {
 		createSemesterController,
-		getOrderedAdminEntries,
+		getOrderedMemberEntries,
 		resolveDeleteTransfer,
 		toggleCourseSelection as toggleSelection,
 		validateSemesterDates,
+		type MemberListEntry,
 	} from "./semesterController";
+	import AnchoredActionMenu from "./AnchoredActionMenu.svelte";
 	import DateInput from "./DateInput.svelte";
-	import SharedSemesterPitch from "./SharedSemesterPitch.svelte";
+	import SharedSemesterArtwork from "./SharedSemesterArtwork.svelte";
 
 	const DEFAULT_SEMESTER_DURATION_DAYS = 180;
 
 	let {
 		semesters,
 		activeSemester,
+		courses,
+		active = true,
 		todayIso = getTodayIso(),
-		initialShowCreate = false,
 		initialAddMode = "create",
-		embedded = false,
 		openAddRequest = null,
-		onClose,
+		switchRequestSeq = 0,
+		menuRequest = null,
+		onActionMenuOpenChange,
 		onCreate,
 		onJoin,
 		onUpdate,
@@ -71,12 +73,14 @@
 	}: {
 		semesters: SemesterDTO[];
 		activeSemester: SemesterDTO | null;
+		courses?: RawCourseDTO[];
+		active?: boolean;
 		todayIso?: string;
-		initialShowCreate?: boolean;
 		initialAddMode?: "create" | "join";
-		embedded?: boolean;
 		openAddRequest?: { seq: number; mode: "create" | "join" } | null;
-		onClose?: () => void;
+		switchRequestSeq?: number;
+		menuRequest?: { seq: number; anchorEl: HTMLElement | null } | null;
+		onActionMenuOpenChange?: (open: boolean) => void;
 		onCreate: (payload: {
 			name: string;
 			startDate: string;
@@ -109,7 +113,8 @@
 		return addDaysIso(startIso, DEFAULT_SEMESTER_DURATION_DAYS);
 	}
 
-	let showCreateForm = $state(untrack(() => initialShowCreate));
+	let showCreateForm = $state(false);
+	let showSwitchModal = $state(false);
 	let addMode = $state<"create" | "join">(untrack(() => initialAddMode));
 	let newName = $state("");
 	let newStart = $state(untrack(() => defaultStartDate()));
@@ -117,7 +122,6 @@
 	let joinCode = $state("");
 	let joining = $state(false);
 
-	let expandedId = $state<string | null>(null);
 	let detailsBySem = $state<Record<string, SemesterSharingDetailsDTO>>({});
 	let loadingDetailsId = $state<string | null>(null);
 
@@ -127,17 +131,37 @@
 	let editEnd = $state("");
 
 	let confirmDeleteId = $state<string | null>(null);
+	let confirmDuplicateId = $state<string | null>(null);
 	let confirmShareId = $state<string | null>(null);
-	let membersModalSemId = $state<string | null>(null);
+	let actionMenuSemId = $state<string | null>(null);
+	let actionMenuAnchorEl = $state<HTMLElement | null>(null);
+	let joinCodeMenuSemId = $state<string | null>(null);
+	let joinCodeMenuAnchorEl = $state<HTMLElement | null>(null);
+	let memberSearchOpen = $state(false);
+	let memberSearchQuery = $state("");
+	let memberMenuState = $state<{
+		semId: string;
+		member: MemberListEntry;
+		anchorEl: HTMLElement;
+	} | null>(null);
+	let adminCoursesModal = $state<{
+		mode: "add" | "edit";
+		semId: string;
+		userId: string;
+		email: string;
+		label: string;
+		courseIds: string[];
+		error: string | null;
+	} | null>(null);
 	let transferTargetUserId = $state("");
 	let deletingId = $state<string | null>(null);
 	let duplicatingId = $state<string | null>(null);
 	let sharingBusyId = $state<string | null>(null);
 	let copiedSemId = $state<string | null>(null);
 	let togglingCourseId = $state<string | null>(null);
-	let expandedCoursesSemId = $state<string | null>(null);
-	let expandedAdminsSemId = $state<string | null>(null);
 	let lastHandledAddSeq = 0;
+	let lastHandledSwitchSeq = 0;
+	let lastHandledMenuSeq = 0;
 
 	$effect(() => {
 		if (!openAddRequest || openAddRequest.seq === lastHandledAddSeq) return;
@@ -147,14 +171,56 @@
 		errorMessage = null;
 	});
 
+	$effect(() => {
+		if (!switchRequestSeq || switchRequestSeq === lastHandledSwitchSeq)
+			return;
+		lastHandledSwitchSeq = switchRequestSeq;
+		actionMenuSemId = null;
+		actionMenuAnchorEl = null;
+		showSwitchModal = true;
+	});
+
+	$effect(() => {
+		if (!menuRequest || menuRequest.seq === lastHandledMenuSeq) return;
+		lastHandledMenuSeq = menuRequest.seq;
+		const target = currentSem;
+		if (!target) return;
+		if (actionMenuSemId === target.id) {
+			actionMenuSemId = null;
+			actionMenuAnchorEl = null;
+		} else {
+			actionMenuAnchorEl = menuRequest.anchorEl;
+			actionMenuSemId = target.id;
+		}
+	});
+
+	$effect(() => {
+		onActionMenuOpenChange?.(Boolean(actionMenuSemId));
+	});
+
 	const confirmShareSem = $derived(
 		confirmShareId
 			? (semesters.find((s) => s.id === confirmShareId) ?? null)
 			: null,
 	);
-	const membersModalSem = $derived(
-		membersModalSemId
-			? (semesters.find((s) => s.id === membersModalSemId) ?? null)
+	const confirmDeleteSem = $derived(
+		confirmDeleteId
+			? (semesters.find((s) => s.id === confirmDeleteId) ?? null)
+			: null,
+	);
+	const confirmDuplicateSem = $derived(
+		confirmDuplicateId
+			? (semesters.find((s) => s.id === confirmDuplicateId) ?? null)
+			: null,
+	);
+	const actionMenuSem = $derived(
+		actionMenuSemId
+			? (semesters.find((s) => s.id === actionMenuSemId) ?? null)
+			: null,
+	);
+	const joinCodeMenuSem = $derived(
+		joinCodeMenuSemId
+			? (semesters.find((s) => s.id === joinCodeMenuSemId) ?? null)
 			: null,
 	);
 	let confirmRemoveAdmin = $state<{
@@ -162,24 +228,60 @@
 		userId: string;
 		label: string;
 	} | null>(null);
-	const hasChildModal = $derived(
-		Boolean(confirmShareSem || membersModalSem || confirmRemoveAdmin),
-	);
-	const hasSharedSemester = $derived(
-		semesters.some((s) => Boolean(s.isShared)),
-	);
-	const hasOwnedSemester = $derived(
-		semesters.some((s) => isSemesterOwner(s)),
-	);
+	const currentSem = $derived(activeSemester ?? semesters[0] ?? null);
+	let lastActiveSemId = "";
+	let wasEmbeddedActive = false;
 
-	let addingAdminForSemId = $state<string | null>(null);
-	let adminEmail = $state("");
-	let adminSelectedCourseIds = $state<string[]>([]);
+	function getSemesterCourses(
+		semId: string,
+		details: SemesterSharingDetailsDTO | undefined,
+	) {
+		if (activeSemester?.id === semId && courses !== undefined) {
+			return courses
+				.filter((c) => c.semesterId === semId)
+				.map((c) => ({
+					id: c.id,
+					name: c.name,
+					color: c.color,
+					iconSvg: c.iconSvg,
+					hidden: Boolean(c.hidden),
+				}));
+		}
+		return details?.courses ?? [];
+	}
+
+	$effect(() => {
+		if (!currentSem) {
+			lastActiveSemId = "";
+			wasEmbeddedActive = false;
+			return;
+		}
+		const semChanged = currentSem.id !== lastActiveSemId;
+		if (semChanged) {
+			lastActiveSemId = currentSem.id;
+			editingId = null;
+			actionMenuSemId = null;
+			actionMenuAnchorEl = null;
+			joinCodeMenuSemId = null;
+			joinCodeMenuAnchorEl = null;
+			memberSearchOpen = false;
+			memberSearchQuery = "";
+			memberMenuState = null;
+			adminCoursesModal = null;
+			confirmDeleteId = null;
+			confirmDuplicateId = null;
+			confirmShareId = null;
+			confirmRemoveAdmin = null;
+		}
+		const becameActive = active && !wasEmbeddedActive;
+		wasEmbeddedActive = active;
+		if (active && (semChanged || becameActive)) {
+			errorMessage = null;
+			void loadDetails(currentSem.id, true);
+		}
+	});
+
 	let adminBusy = $state(false);
-
-	let editingAdminUserId = $state<string | null>(null);
-	let editAdminCourseIds = $state<string[]>([]);
-
 	let errorMessage = $state<string | null>(null);
 
 	const controller = untrack(() =>
@@ -192,21 +294,16 @@
 		}),
 	);
 
-	function openMembersModal(semId: string) {
-		membersModalSemId = semId;
-		if (!detailsBySem[semId]?.members) {
-			void loadDetails(semId, true);
-		}
-	}
-
 	function openCreateForm() {
 		const start = defaultStartDate();
 		newStart = start;
 		newEnd = defaultEndDate(start);
 		addMode = "create";
 		joinCode = "";
+		showSwitchModal = false;
 		showCreateForm = true;
 		confirmDeleteId = null;
+		confirmDuplicateId = null;
 		confirmShareId = null;
 		errorMessage = null;
 	}
@@ -225,33 +322,16 @@
 		}
 	}
 
-	function toggleExpand(semId: string) {
-		errorMessage = null;
-		confirmDeleteId = null;
-		confirmShareId = null;
-		membersModalSemId = null;
-		expandedCoursesSemId = null;
-		expandedAdminsSemId = null;
-		addingAdminForSemId = null;
-		editingAdminUserId = null;
-		confirmRemoveAdmin = null;
-		if (expandedId === semId) {
-			expandedId = null;
-			editingId = null;
-			return;
-		}
-		expandedId = semId;
-		editingId = null;
-		void loadDetails(semId, true);
-	}
-
 	function startEdit(sem: SemesterDTO) {
 		editingId = sem.id;
 		editName = sem.name;
 		editStart = sem.startDate;
 		editEnd = sem.endDate;
 		confirmDeleteId = null;
+		confirmDuplicateId = null;
 		confirmShareId = null;
+		actionMenuSemId = null;
+		actionMenuAnchorEl = null;
 		errorMessage = null;
 	}
 
@@ -321,6 +401,7 @@
 		const transfer = resolveDeleteTransfer(sem, detailsBySem[sem.id]);
 		if (!transfer.ok) {
 			errorMessage = transfer.error;
+			confirmDeleteId = null;
 			return;
 		}
 		if (transfer.needsTransfer && !transferTargetUserId) return;
@@ -332,8 +413,6 @@
 				sem.id,
 				transfer.needsTransfer ? transferTargetUserId : undefined,
 			);
-			confirmDeleteId = null;
-			if (expandedId === sem.id) expandedId = null;
 		} catch (err) {
 			errorMessage =
 				err instanceof Error
@@ -341,6 +420,7 @@
 					: "Failed to remove semester.";
 		} finally {
 			deletingId = null;
+			if (confirmDeleteId === sem.id) confirmDeleteId = null;
 		}
 	}
 
@@ -375,6 +455,81 @@
 		}
 	}
 
+	async function handleToggleShareLock(semId: string, locked: boolean) {
+		sharingBusyId = semId;
+		errorMessage = null;
+		try {
+			await controller.setShareCodeLocked(semId, locked);
+		} catch (err) {
+			errorMessage =
+				err instanceof Error
+					? err.message
+					: locked
+						? "Failed to lock semester joining."
+						: "Failed to unlock semester joining.";
+		} finally {
+			sharingBusyId = null;
+		}
+	}
+
+	function openAdminCoursesModal(
+		mode: "add" | "edit",
+		semId: string,
+		member: MemberListEntry,
+	) {
+		const semCourses = getSemesterCourses(semId, detailsBySem[semId]);
+		adminCoursesModal = {
+			mode,
+			semId,
+			userId: member.userId,
+			email: member.email,
+			label: member.name || member.email,
+			courseIds:
+				mode === "add"
+					? semCourses.map((c) => c.id)
+					: [...member.allowedCourseIds],
+			error: null,
+		};
+	}
+
+	async function submitAdminCoursesModal(e: SubmitEvent) {
+		e.preventDefault();
+		if (!adminCoursesModal) return;
+		const target = adminCoursesModal;
+		adminBusy = true;
+		adminCoursesModal = { ...target, error: null };
+		try {
+			if (target.mode === "add") {
+				await controller.addAdmin(
+					target.semId,
+					target.email,
+					target.courseIds,
+				);
+			} else {
+				await controller.updateAdminCourses(
+					target.semId,
+					target.userId,
+					target.courseIds,
+				);
+			}
+			adminCoursesModal = null;
+		} catch (err) {
+			if (adminCoursesModal) {
+				adminCoursesModal = {
+					...adminCoursesModal,
+					error:
+						err instanceof Error
+							? err.message
+							: target.mode === "add"
+								? "Failed to add admin."
+								: "Failed to update admin subjects.",
+				};
+			}
+		} finally {
+			adminBusy = false;
+		}
+	}
+
 	async function copyCode(semId: string, code: string) {
 		try {
 			await navigator.clipboard.writeText(code);
@@ -399,50 +554,7 @@
 					: "Failed to duplicate semester.";
 		} finally {
 			duplicatingId = null;
-		}
-	}
-
-	function openAddAdmin(semId: string) {
-		errorMessage = null;
-		expandedAdminsSemId = semId;
-		editingAdminUserId = null;
-		addingAdminForSemId = semId;
-		adminEmail = "";
-		adminSelectedCourseIds = (detailsBySem[semId]?.courses ?? []).map(
-			(c) => c.id,
-		);
-	}
-
-	async function submitAddAdmin(e: SubmitEvent, semId: string) {
-		e.preventDefault();
-		if (!adminEmail.trim()) return;
-		adminBusy = true;
-		errorMessage = null;
-		try {
-			await controller.addAdmin(semId, adminEmail, adminSelectedCourseIds);
-			addingAdminForSemId = null;
-			adminEmail = "";
-		} catch (err) {
-			errorMessage =
-				err instanceof Error ? err.message : "Failed to add admin.";
-		} finally {
-			adminBusy = false;
-		}
-	}
-
-	async function saveAdminCourses(semId: string, userId: string) {
-		adminBusy = true;
-		errorMessage = null;
-		try {
-			await controller.updateAdminCourses(semId, userId, editAdminCourseIds);
-			editingAdminUserId = null;
-		} catch (err) {
-			errorMessage =
-				err instanceof Error
-					? err.message
-					: "Failed to update admin courses.";
-		} finally {
-			adminBusy = false;
+			if (confirmDuplicateId === semId) confirmDuplicateId = null;
 		}
 	}
 
@@ -451,7 +563,6 @@
 		errorMessage = null;
 		try {
 			await controller.removeAdmin(semId, userId);
-			if (editingAdminUserId === userId) editingAdminUserId = null;
 		} catch (err) {
 			errorMessage =
 				err instanceof Error ? err.message : "Failed to remove admin.";
@@ -484,9 +595,20 @@
 <svelte:window
 	onkeydown={(e) => {
 		if (e.key === "Escape") {
-			if (membersModalSemId) {
+			if (adminCoursesModal) {
 				e.stopImmediatePropagation();
-				membersModalSemId = null;
+				if (!adminBusy) adminCoursesModal = null;
+				return;
+			}
+			if (memberMenuState) {
+				e.stopImmediatePropagation();
+				memberMenuState = null;
+				return;
+			}
+			if (joinCodeMenuSemId) {
+				e.stopImmediatePropagation();
+				joinCodeMenuSemId = null;
+				joinCodeMenuAnchorEl = null;
 				return;
 			}
 			if (confirmShareId) {
@@ -499,1070 +621,1071 @@
 				if (!adminBusy) confirmRemoveAdmin = null;
 				return;
 			}
-			if (confirmDeleteId) {
-				confirmDeleteId = null;
+			if (actionMenuSemId) {
+				e.stopImmediatePropagation();
+				actionMenuSemId = null;
+				actionMenuAnchorEl = null;
 				return;
 			}
-			if (!embedded) onClose?.();
+			if (confirmDuplicateId) {
+				e.stopImmediatePropagation();
+				if (!duplicatingId) confirmDuplicateId = null;
+				return;
+			}
+			if (confirmDeleteId) {
+				e.stopImmediatePropagation();
+				if (!deletingId) confirmDeleteId = null;
+				return;
+			}
+			if (showSwitchModal) {
+				e.stopImmediatePropagation();
+				showSwitchModal = false;
+				return;
+			}
+			if (showCreateForm) {
+				e.stopImmediatePropagation();
+				showCreateForm = false;
+				errorMessage = null;
+				return;
+			}
+			if (memberSearchOpen) {
+				e.stopImmediatePropagation();
+				memberSearchOpen = false;
+				memberSearchQuery = "";
+				return;
+			}
 		}
 	}}
 />
 
-{#snippet semestersBody()}
-	{#if errorMessage}
-		<div
-			class="shrink-0 p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
-			role="alert"
-		>
-			{errorMessage}
+{#snippet semesterEditForm()}
+	<form onsubmit={handleEdit} class="space-y-2.5">
+		<input
+			type="text"
+			value={editName}
+			oninput={(e) => {
+				const next = stripLeadingWhitespace(e.currentTarget.value);
+				if (next !== e.currentTarget.value) {
+					e.currentTarget.value = next;
+				}
+				editName = next;
+			}}
+			onblur={() => {
+				editName = editName.trim();
+			}}
+			maxlength={60}
+			required
+			class="w-full px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface-muted text-[13.5px] font-bold"
+		/>
+		<div class="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+			<DateInput
+				bind:value={editStart}
+				min="1970-01-01"
+				max="2100-12-31"
+				required
+				{todayIso}
+				ariaLabel="Semester start date"
+				inputClass="px-2.5 py-1.5 rounded-xl border border-edge bg-surface-muted text-[13px]"
+			/>
+			<DateInput
+				bind:value={editEnd}
+				min={isValidIsoDate(editStart) ? editStart : "1970-01-01"}
+				max="2100-12-31"
+				required
+				{todayIso}
+				ariaLabel="Semester end date"
+				inputClass="px-2.5 py-1.5 rounded-xl border border-edge bg-surface-muted text-[13px]"
+			/>
+		</div>
+		<div class="flex justify-end gap-2">
+			<button
+				type="button"
+				onclick={() => (editingId = null)}
+				class="px-3 py-1.5 rounded-xl text-[13px] font-bold text-ink-muted hover:bg-surface-subtle-hover"
+			>
+				Cancel
+			</button>
+			<button
+				type="submit"
+				class="paper-btn px-3.5 py-1.5 rounded-xl bg-present text-[13px] font-extrabold text-present-ink"
+			>
+				Save
+			</button>
+		</div>
+	</form>
+{/snippet}
+
+{#snippet semesterCoursesContent(
+	sem: SemesterDTO,
+	details: SemesterSharingDetailsDTO | undefined,
+	semCourses: ReturnType<typeof getSemesterCourses>,
+)}
+	{#if loadingDetailsId === sem.id && !details && semCourses.length === 0}
+		<p class="text-[12.5px] text-ink-subtle">Loading...</p>
+	{:else if semCourses.length === 0}
+		<p class="text-[12.5px] text-ink-subtle">No courses</p>
+	{:else}
+		<div class="flex flex-wrap gap-1.5">
+			{#each semCourses as c (c.id)}
+				<button
+					type="button"
+					disabled={togglingCourseId === c.id}
+					onclick={() => handleToggleHidden(sem.id, c.id, !c.hidden)}
+					aria-pressed={!c.hidden}
+					title={c.hidden ? "Show course" : "Hide course"}
+					aria-label={c.hidden ? `Show ${c.name}` : `Hide ${c.name}`}
+					class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[12px] font-bold transition-colors cursor-pointer disabled:opacity-50 {c.hidden
+						? 'border-dashed border-edge-subtle bg-surface-muted text-ink-subtle hover:text-ink'
+						: 'border-edge bg-surface hover:bg-surface-subtle-hover text-ink'}"
+				>
+					<span
+						class="w-2.5 h-2.5 rounded-full border border-edge shrink-0 {c.hidden
+							? 'opacity-40'
+							: ''}"
+						style="background-color: {c.color};"
+					></span>
+					<span class="truncate max-w-36 {c.hidden ? 'line-through' : ''}">
+						{c.name}
+					</span>
+					{#if c.hidden}
+						<EyeOff class="w-3 h-3 shrink-0 text-ink-subtle" />
+					{:else}
+						<Eye class="w-3 h-3 shrink-0 text-ink-secondary" />
+					{/if}
+				</button>
+			{/each}
 		</div>
 	{/if}
+{/snippet}
 
-	<div class="{embedded ? 'space-y-2.5' : 'flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain pr-1'}">
-			{#if semesters.length === 0}
-				<p class="text-[13px] text-ink-subtle text-center py-3">
-					Add or join a semester below!
-				</p>
-			{:else}
-				{#each semesters as sem (sem.id)}
-					{@const isActive = activeSemester?.id === sem.id}
-					{@const isExpanded = expandedId === sem.id}
-					{@const semOwner = isSemesterOwner(sem)}
-					{@const details = detailsBySem[sem.id]}
-					{@const semAdmin = Boolean(details?.isAdmin ?? sem.isAdmin)}
-					{@const canViewAdminDetails = semOwner || semAdmin}
-					{@const effectiveShareCode =
-						details?.shareCode ?? sem.shareCode ?? null}
-					{@const effectiveMemberCount =
-						details?.memberCount ?? sem.memberCount ?? 1}
+{#snippet addSemesterForms()}
+	{#if addMode === "create"}
+		<form onsubmit={handleCreate} class="space-y-2.5">
+			<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+				<input
+					type="text"
+					value={newName}
+					oninput={(e) => {
+						const next = stripLeadingWhitespace(e.currentTarget.value);
+						if (next !== e.currentTarget.value) {
+							e.currentTarget.value = next;
+						}
+						newName = next;
+					}}
+					onblur={() => {
+						newName = newName.trim();
+					}}
+					maxlength={60}
+					use:focusOnMount
+					placeholder="e.g. Odd Sem 2026"
+					required
+					class="sm:col-span-3 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-bold"
+				/>
+				<div>
+					<label
+						for="sem-start"
+						class="block text-[11.5px] font-bold text-ink-muted mb-1"
+					>
+						Start Date
+					</label>
+					<DateInput
+						id="sem-start"
+						bind:value={newStart}
+						min="1970-01-01"
+						max="2100-12-31"
+						required
+						{todayIso}
+					/>
+				</div>
+				<div>
+					<label
+						for="sem-end"
+						class="block text-[11.5px] font-bold text-ink-muted mb-1"
+					>
+						End Date
+					</label>
+					<DateInput
+						id="sem-end"
+						bind:value={newEnd}
+						min={isValidIsoDate(newStart) ? newStart : "1970-01-01"}
+						max="2100-12-31"
+						required
+						{todayIso}
+					/>
+				</div>
+				<div class="flex items-end">
+					<button
+						type="submit"
+						class="paper-btn w-full py-2 px-3 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center justify-center gap-1"
+					>
+						<Plus class="w-3.5 h-3.5" /> Add
+					</button>
+				</div>
+			</div>
+		</form>
+	{:else}
+		<form onsubmit={handleJoin} class="flex items-center gap-2">
+			<input
+				type="text"
+				value={joinCode}
+				oninput={(e) => {
+					const next = normalizeShareCode(e.currentTarget.value).slice(0, 6);
+					if (next !== e.currentTarget.value) {
+						e.currentTarget.value = next;
+					}
+					joinCode = next;
+				}}
+				maxlength={6}
+				use:focusOnMount
+				placeholder="6-char code"
+				required
+				class="flex-1 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono-num font-extrabold tracking-widest uppercase"
+			/>
+			<button
+				type="submit"
+				disabled={joining || !isValidShareCode(joinCode)}
+				class="paper-btn py-2 px-4 rounded-xl bg-present text-[13px] font-extrabold text-ink disabled:opacity-40"
+			>
+				{joining ? "Joining..." : "Join"}
+			</button>
+		</form>
+	{/if}
+{/snippet}
 
-					<div class="paper-card-sm overflow-hidden bg-surface-muted">
-						<div
-							role="button"
-							tabindex="0"
-							onclick={() => toggleExpand(sem.id)}
-							onkeydown={(e) => {
-								if (e.key === "Enter" || e.key === " ") {
-									e.preventDefault();
-									toggleExpand(sem.id);
+	<section class="space-y-5 w-full max-w-2xl mx-auto">
+		{#if errorMessage && !showCreateForm}
+			<div
+				class="p-3 rounded-xl bg-absent-subtle border border-absent-border text-[13px] font-bold text-absent-ink"
+				role="alert"
+			>
+				{errorMessage}
+			</div>
+		{/if}
+
+		{#if !currentSem}
+			<div class="py-6 text-center space-y-3">
+				<div class="space-y-1">
+					<h2 class="text-lg font-semibold text-ink">
+						No semesters yet
+					</h2>
+					<p class="text-[13px] text-ink-muted">
+						Create a semester or join one with a 6-character code.
+					</p>
+				</div>
+				<div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+					<button
+						type="button"
+						onclick={openCreateForm}
+						class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-present-ink inline-flex items-center gap-1.5"
+					>
+						<Plus class="w-3.5 h-3.5" /> Add Sem
+					</button>
+					<button
+						type="button"
+						onclick={() => {
+							const start = defaultStartDate();
+							newStart = start;
+							newEnd = defaultEndDate(start);
+							addMode = "join";
+							joinCode = "";
+							showCreateForm = true;
+							errorMessage = null;
+						}}
+						class="paper-btn px-4 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink"
+					>
+						Join with code
+					</button>
+				</div>
+			</div>
+		{:else}
+			{@const sem = currentSem}
+			{@const semOwner = isSemesterOwner(sem)}
+			{@const details = detailsBySem[sem.id]}
+			{@const semCourses = getSemesterCourses(sem.id, details)}
+			{@const semAdmin = Boolean(details?.isAdmin ?? sem.isAdmin)}
+			{@const canViewAdminDetails = semOwner || semAdmin}
+			{@const effectiveShareCode = details?.shareCode ?? sem.shareCode ?? null}
+			{@const effectiveShareCodeLocked = Boolean(
+				details?.shareCodeLocked ?? sem.shareCodeLocked,
+			)}
+			{@const effectiveMemberCount = details?.memberCount ?? sem.memberCount ?? 1}
+			{@const orderedMembers = getOrderedMemberEntries(
+				details,
+				semOwner,
+				semAdmin,
+			)}
+			{@const trimmedMemberQuery = memberSearchQuery.trim().toLowerCase()}
+			{@const filteredMembers = trimmedMemberQuery
+				? orderedMembers.filter(
+						(m) =>
+							(m.name ?? "").toLowerCase().includes(trimmedMemberQuery) ||
+							m.email.toLowerCase().includes(trimmedMemberQuery),
+					)
+				: orderedMembers}
+
+			{#if editingId === sem.id}
+				<div class="pb-4 border-b border-dashed border-edge-subtle">
+					{@render semesterEditForm()}
+				</div>
+			{/if}
+
+			<!-- Courses Section (first, no container, always expanded) -->
+			<div class="space-y-2.5">
+				<div class="space-y-0.5 px-0.5">
+					<div class="flex items-center gap-2">
+						<h3 class="text-sm font-extrabold text-ink">Courses</h3>
+						{#if details?.courses || semCourses.length > 0}
+							<span
+								class="text-[11px] font-extrabold font-mono-num px-2 py-0.5 rounded-full bg-surface-muted text-ink-muted border border-edge-subtle"
+							>
+								{semCourses.length}
+							</span>
+						{/if}
+					</div>
+					<p class="text-[12.5px] text-ink-muted leading-snug">
+						{sem.isShared
+							? "Tap a course to hide or show it on your dashboard without affecting others."
+							: "Tap a course to hide or show it on your dashboard and charts."}
+					</p>
+				</div>
+				{@render semesterCoursesContent(sem, details, semCourses)}
+			</div>
+
+			<!-- Join Code Section (shared only) -->
+			{#if sem.isShared}
+				<div
+					class="pt-4 border-t border-dashed border-edge-subtle flex items-center justify-between gap-3 px-0.5"
+				>
+					<div class="min-w-0 space-y-1">
+						<div class="flex items-center gap-2">
+							<span
+								class="text-xs font-bold uppercase tracking-wider text-ink-subtle"
+							>
+								Join Code
+							</span>
+							{#if effectiveShareCodeLocked}
+								<span
+									class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-surface-muted border border-edge-subtle text-[10.5px] font-bold text-ink-muted"
+								>
+									<Lock class="w-2.5 h-2.5" />
+									Locked
+								</span>
+							{/if}
+						</div>
+
+						{#if effectiveShareCode}
+							<button
+								type="button"
+								onclick={() => copyCode(sem.id, effectiveShareCode)}
+								class="group inline-flex items-center gap-2 rounded-lg py-0.5 -ml-1 px-1 hover:bg-surface-hover transition-colors cursor-pointer"
+								title={copiedSemId === sem.id
+									? "Copied"
+									: "Click to copy code"}
+								aria-label="Copy join code {effectiveShareCode}"
+							>
+								<span
+									class="text-lg font-extrabold font-mono-num tracking-widest leading-tight {effectiveShareCodeLocked
+										? 'text-ink-muted'
+										: 'text-ink'}"
+								>
+									{effectiveShareCode}
+								</span>
+								{#if copiedSemId === sem.id}
+									<Check class="w-4 h-4 text-present-text shrink-0" />
+								{:else}
+									<Copy
+										class="w-3.5 h-3.5 text-ink-secondary group-hover:text-ink shrink-0"
+									/>
+								{/if}
+							</button>
+						{:else}
+							<p class="text-lg font-extrabold font-mono-num tracking-widest text-ink-muted leading-tight">
+								—
+							</p>
+						{/if}
+					</div>
+
+					{#if semOwner}
+						<button
+							type="button"
+							disabled={sharingBusyId === sem.id}
+							onclick={(e) => {
+								memberMenuState = null;
+								actionMenuSemId = null;
+								actionMenuAnchorEl = null;
+								if (joinCodeMenuSemId === sem.id) {
+									joinCodeMenuSemId = null;
+									joinCodeMenuAnchorEl = null;
+								} else {
+									joinCodeMenuAnchorEl = e.currentTarget;
+									joinCodeMenuSemId = sem.id;
 								}
 							}}
-							class="p-3 flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-surface-subtle-hover"
-							title={isExpanded ? "Collapse details" : "Expand details"}
+							class="paper-btn w-8 h-8 rounded-xl bg-surface hover:bg-surface-subtle-hover text-ink flex items-center justify-center shrink-0 disabled:opacity-50"
+							title="Join code options"
+							aria-label="Join code options"
+							aria-haspopup="menu"
+							aria-expanded={joinCodeMenuSemId === sem.id}
 						>
-							<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-								<div class="flex items-center gap-2 min-w-0">
-									{#if sem.isShared}
+							<MoreVertical class="w-4 h-4" />
+						</button>
+					{/if}
+				</div>
+			{/if}
+
+			<!-- Members Section (shared only, no container, always expanded) -->
+			{#if sem.isShared}
+				<div class="space-y-2.5 pt-4 border-t border-dashed border-edge-subtle">
+					<div class="flex items-center justify-between gap-2 px-0.5">
+						<div class="flex items-center gap-2">
+							<h3 class="text-sm font-extrabold text-ink">Members</h3>
+							<span
+								class="text-[11px] font-extrabold font-mono-num px-2 py-0.5 rounded-full bg-surface-muted text-ink-muted border border-edge-subtle"
+							>
+								{effectiveMemberCount}
+							</span>
+						</div>
+						<button
+							type="button"
+							onclick={() => {
+								if (memberSearchOpen) {
+									memberSearchOpen = false;
+									memberSearchQuery = "";
+								} else {
+									memberSearchOpen = true;
+								}
+							}}
+							class="paper-btn w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors {memberSearchOpen
+								? 'bg-surface-hover text-ink'
+								: 'bg-surface hover:bg-surface-subtle-hover text-ink'}"
+							title={memberSearchOpen ? "Close search" : "Search members"}
+							aria-label={memberSearchOpen ? "Close member search" : "Search members"}
+							aria-pressed={memberSearchOpen}
+						>
+							{#if memberSearchOpen}
+								<X class="w-4 h-4" />
+							{:else}
+								<Search class="w-4 h-4" />
+							{/if}
+						</button>
+					</div>
+
+					{#if memberSearchOpen}
+						<div transition:slide={{ duration: 150 }} class="relative">
+							<Search
+								class="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+							/>
+							<input
+								type="text"
+								bind:value={memberSearchQuery}
+								use:focusOnMount
+								placeholder="Search members..."
+								aria-label="Search members"
+								class="w-full pl-8.5 pr-8 py-1.5 rounded-xl border border-edge bg-surface text-[13px] font-semibold text-ink placeholder:text-ink-subtle"
+							/>
+							{#if memberSearchQuery}
+								<button
+									type="button"
+									onclick={() => (memberSearchQuery = "")}
+									class="p-1 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-hover absolute right-1.5 top-1/2 -translate-y-1/2"
+									aria-label="Clear member search"
+								>
+									<X class="w-3.5 h-3.5" />
+								</button>
+							{/if}
+						</div>
+					{/if}
+
+					{#if loadingDetailsId === sem.id && !details}
+						<p class="text-[12.5px] text-ink-subtle px-0.5">Loading...</p>
+					{:else if filteredMembers.length === 0}
+						<p class="text-[12.5px] text-ink-subtle px-0.5">
+							{trimmedMemberQuery ? "No matching members" : "No members"}
+						</p>
+					{:else}
+						<div class="space-y-1.5">
+							{#each filteredMembers as member (member.userId)}
+								{@const showOwnerTag =
+									member.role === "OWNER" && canViewAdminDetails}
+								{@const showAdminTag =
+									member.role === "ADMIN" ||
+									(member.role === "OWNER" && !canViewAdminDetails)}
+								<div
+									class="p-2.5 rounded-xl bg-surface-muted/70 flex items-center justify-between gap-2"
+								>
+									<div class="min-w-0">
+										<p class="text-[12.5px] font-bold text-ink truncate">
+											{member.name || member.email}
+										</p>
+										{#if member.name}
+											<p class="text-[11.5px] text-ink-muted truncate">
+												{member.email}
+											</p>
+										{/if}
+									</div>
+
+									<div class="flex items-center gap-1.5 shrink-0">
+										{#if member.role === "ADMIN" && canViewAdminDetails}
+											<span class="text-[11.5px] font-mono-num text-ink-muted">
+												{member.allowedCourseIds.length}/{semCourses.length}
+											</span>
+										{/if}
+										{#if showOwnerTag}
+											<span
+												class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge shrink-0"
+											>
+												Owner
+											</span>
+										{:else if showAdminTag}
+											<span
+												class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge shrink-0"
+											>
+												Admin
+											</span>
+										{/if}
+										{#if semOwner && member.role !== "OWNER"}
+											<button
+												type="button"
+												onclick={(e) => {
+													joinCodeMenuSemId = null;
+													joinCodeMenuAnchorEl = null;
+													actionMenuSemId = null;
+													actionMenuAnchorEl = null;
+													if (
+														memberMenuState?.member.userId ===
+															member.userId &&
+														memberMenuState.semId === sem.id
+													) {
+														memberMenuState = null;
+													} else {
+														memberMenuState = {
+															semId: sem.id,
+															member,
+															anchorEl: e.currentTarget,
+														};
+													}
+												}}
+												class="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
+												title="Member options"
+												aria-label="Options for {member.name || member.email}"
+												aria-haspopup="menu"
+												aria-expanded={memberMenuState?.member.userId ===
+													member.userId &&
+													memberMenuState.semId === sem.id}
+											>
+												<MoreVertical class="w-4 h-4" />
+											</button>
+										{/if}
+									</div>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#if semOwner && !sem.isShared}
+				<div class="pt-2">
+					<button
+						type="button"
+						disabled={sharingBusyId === sem.id}
+						onclick={() => {
+							confirmDeleteId = null;
+							confirmDuplicateId = null;
+							errorMessage = null;
+							confirmShareId = sem.id;
+						}}
+						class="paper-btn w-full py-3 px-4 rounded-xl bg-surface hover:bg-surface-subtle-hover text-sm font-extrabold text-ink inline-flex items-center justify-center gap-2 disabled:opacity-50"
+					>
+						<Globe class="w-4 h-4" />
+						<span>Make Shared</span>
+					</button>
+				</div>
+			{/if}
+		{/if}
+	</section>
+
+	{#if showSwitchModal}
+		<div
+			use:portal
+			use:lockScroll
+			transition:fade={{ duration: 160 }}
+			class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+			onclick={(e) => {
+				if (e.target === e.currentTarget) showSwitchModal = false;
+			}}
+			role="presentation"
+		>
+			<div
+				transition:scale={{
+					start: 0.94,
+					duration: 200,
+					opacity: 0,
+					easing: cubicOut,
+				}}
+				class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 gap-3 overflow-hidden"
+				role="dialog"
+				aria-modal="true"
+				tabindex="-1"
+				aria-labelledby="switch-semester-title"
+			>
+				<div
+					data-modal-titlebar
+					class="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-dashed border-edge-subtle"
+				>
+					<h3
+						id="switch-semester-title"
+						class="text-lg font-semibold text-ink truncate"
+					>
+						Switch Semester
+					</h3>
+					<button
+						type="button"
+						onclick={() => (showSwitchModal = false)}
+						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover shrink-0"
+						aria-label="Close Switch Semester"
+					>
+						<X class="w-4 h-4" />
+					</button>
+				</div>
+
+				<div class="flex-1 min-h-0 max-h-[55vh] overflow-y-auto pr-0.5 space-y-1.5">
+					{#each semesters as s (s.id)}
+						{@const isSelected = currentSem?.id === s.id}
+						<button
+							type="button"
+							onclick={() => {
+								showSwitchModal = false;
+								if (!isSelected) {
+									onActivate(s.id);
+								}
+							}}
+							aria-pressed={isSelected}
+							class="w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer {isSelected
+								? 'bg-present-soft border-present-border text-ink'
+								: 'bg-surface-muted/70 border-edge-subtle hover:bg-surface-hover text-ink'}"
+						>
+							<div class="min-w-0">
+								<div class="flex items-center gap-1.5 min-w-0">
+									{#if s.isShared}
 										<Globe
 											class="w-3.5 h-3.5 text-ink-secondary shrink-0"
 											aria-label="Shared semester"
 										/>
 									{/if}
-									<p
-										class="text-sm font-extrabold truncate {isActive
-											? 'text-present-text'
-											: 'text-ink'}"
-									>
-										{sem.name}
+									<p class="text-[13.5px] font-bold truncate">
+										{s.name}
 									</p>
 								</div>
-
-								{#if isExpanded && editingId !== sem.id}
-									<span class="text-[12px] font-mono-num text-ink-muted shrink-0">
-										{formatDateDDMMYYYY(sem.startDate)} → {formatDateDDMMYYYY(sem.endDate)}
+								<p class="text-[11.5px] font-mono-num text-ink-muted mt-0.5">
+									{formatDateDDMMYYYY(s.startDate)} → {formatDateDDMMYYYY(s.endDate)}
+								</p>
+							</div>
+							<div class="flex items-center gap-1.5 shrink-0">
+								{#if s.isShared && s.memberCount}
+									<span class="inline-flex items-center gap-0.5 text-[11px] font-mono-num font-bold text-ink-muted">
+										<Users class="w-3 h-3" />
+										{s.memberCount}
 									</span>
 								{/if}
-							</div>
-
-							<button
-								type="button"
-								onclick={(e) => {
-									e.stopPropagation();
-									toggleExpand(sem.id);
-								}}
-								class="p-1.5 rounded-lg hover:bg-surface-hover border border-transparent hover:border-edge-hover text-ink-secondary shrink-0"
-								aria-label={isExpanded
-									? `Collapse ${sem.name}`
-									: `Expand ${sem.name}`}
-								aria-expanded={isExpanded}
-							>
-								<ChevronDown
-									class="w-4 h-4 transition-transform duration-150 {isExpanded
-										? 'rotate-180'
-										: ''}"
-								/>
-							</button>
-						</div>
-
-						{#if isExpanded}
-							<div
-								transition:slide|local={{ duration: 160 }}
-								class="border-t border-dashed border-edge-subtle bg-surface p-3 space-y-3"
-							>
-								{#if editingId === sem.id}
-									<form
-										onsubmit={handleEdit}
-										class="space-y-2"
-									>
-										<input
-											type="text"
-											value={editName}
-											oninput={(e) => {
-												const next =
-													stripLeadingWhitespace(
-														e.currentTarget.value,
-													);
-												if (
-													next !==
-													e.currentTarget.value
-												) {
-													e.currentTarget.value =
-														next;
-												}
-												editName = next;
-											}}
-											onblur={() => {
-												editName = editName.trim();
-											}}
-											maxlength={60}
-											required
-											class="w-full px-2.5 py-1.5 rounded-lg border border-edge bg-surface-muted text-[13px] font-bold"
-										/>
-										<div
-											class="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2"
-										>
-											<DateInput
-												bind:value={editStart}
-												min="1970-01-01"
-												max="2100-12-31"
-												required
-												{todayIso}
-												ariaLabel="Semester start date"
-												inputClass="px-2 py-1 rounded-lg border border-edge bg-surface-muted text-[13px]"
-											/>
-											<DateInput
-												bind:value={editEnd}
-												min={isValidIsoDate(editStart)
-													? editStart
-													: "1970-01-01"}
-												max="2100-12-31"
-												required
-												{todayIso}
-												ariaLabel="Semester end date"
-												inputClass="px-2 py-1 rounded-lg border border-edge bg-surface-muted text-[13px]"
-											/>
-										</div>
-										<div class="flex justify-end gap-2">
-											<button
-												type="button"
-												onclick={() =>
-													(editingId = null)}
-												class="px-2.5 py-1 rounded-lg text-[13px] font-bold text-ink-muted"
-											>
-												Cancel
-											</button>
-											<button
-												type="submit"
-												class="paper-btn px-3 py-1 rounded-lg bg-present text-[13px] font-extrabold text-present-ink"
-											>
-												Save
-											</button>
-										</div>
-									</form>
-								{:else}
-									<!-- Shared Code & Usage Count -->
-									{#if sem.isShared}
-										<div
-											class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-surface-muted border border-edge-subtle"
-										>
-											<div
-												class="flex items-center gap-1.5"
-											>
-												{#if effectiveShareCode}
-													<span
-														class="text-[13px] font-mono-num font-extrabold tracking-widest text-ink"
-													>
-														{effectiveShareCode}
-													</span>
-													<button
-														type="button"
-														onclick={() =>
-															copyCode(
-																sem.id,
-																effectiveShareCode,
-															)}
-														class="p-1 rounded-md hover:bg-surface-hover text-ink-secondary"
-														title="Copy code"
-														aria-label="Copy share code"
-													>
-														{#if copiedSemId === sem.id}
-															<Check
-																class="w-3.5 h-3.5 text-present-text"
-															/>
-														{:else}
-															<Copy
-																class="w-3.5 h-3.5"
-															/>
-														{/if}
-													</button>
-												{/if}
-												{#if semOwner}
-													<button
-														type="button"
-														disabled={sharingBusyId ===
-															sem.id}
-														onclick={() =>
-															handleRegenerateCode(
-																sem.id,
-															)}
-														class="p-1 rounded-md hover:bg-surface-hover text-ink-secondary disabled:opacity-50"
-														title="Regenerate code"
-														aria-label="Regenerate share code"
-													>
-														<RefreshCw
-															class="w-3.5 h-3.5"
-														/>
-													</button>
-												{/if}
-											</div>
-
-											<div class="flex items-center gap-1.5">
-												<button
-													type="button"
-													onclick={() =>
-														openMembersModal(sem.id)}
-													class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[12.5px] font-bold font-mono-num text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
-													title="View members"
-													aria-label="View {effectiveMemberCount} members"
-												>
-													<Users class="w-3.5 h-3.5" />
-													<span>{effectiveMemberCount}</span>
-												</button>
-											</div>
-										</div>
-									{/if}
-
-									<!-- Courses (hide/unhide) -->
-									{@const coursesExpanded =
-										expandedCoursesSemId === sem.id}
-									<div class="space-y-1.5">
-										<button
-											type="button"
-											onclick={() =>
-												(expandedCoursesSemId =
-													coursesExpanded
-														? null
-														: sem.id)}
-											aria-expanded={coursesExpanded}
-											class="w-full flex items-center justify-between gap-2 text-[11.5px] font-extrabold uppercase tracking-wider text-ink-muted hover:text-ink transition-colors cursor-pointer"
-										>
-											<span>Courses</span>
-											<ChevronDown
-												class="w-3.5 h-3.5 shrink-0 transition-transform duration-150 {coursesExpanded
-													? 'rotate-180'
-													: ''}"
-											/>
-										</button>
-										{#if coursesExpanded}
-											<div transition:slide={{ duration: 150 }}>
-												{#if loadingDetailsId === sem.id && !details}
-													<p
-														class="text-[12.5px] text-ink-subtle"
-													>
-														Loading...
-													</p>
-												{:else if (details?.courses ?? []).length === 0}
-													<p
-														class="text-[12.5px] text-ink-subtle"
-													>
-														No courses
-													</p>
-												{:else}
-													<div class="space-y-1">
-														{#each details?.courses ?? [] as c (c.id)}
-															<div
-																class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-surface-muted/70"
-															>
-																<div
-																	class="flex items-center gap-2 min-w-0"
-																>
-																	<span
-																		class="w-2.5 h-2.5 rounded-full border border-edge shrink-0 {c.hidden
-																			? 'opacity-40'
-																			: ''}"
-																		style="background-color: {c.color};"
-																	></span>
-																	<span
-																		class="text-[13px] font-bold truncate {c.hidden
-																			? 'line-through text-ink-subtle'
-																			: 'text-ink'}"
-																	>
-																		{c.name}
-																	</span>
-																</div>
-																<button
-																	type="button"
-																	disabled={togglingCourseId ===
-																		c.id}
-																	onclick={() =>
-																		handleToggleHidden(
-																			sem.id,
-																			c.id,
-																			!c.hidden,
-																		)}
-																	class="p-1 rounded-md hover:bg-surface-hover text-ink-secondary disabled:opacity-50 shrink-0"
-																	title={c.hidden
-																		? "Show course"
-																		: "Hide course"}
-																	aria-label={c.hidden
-																		? `Show ${c.name}`
-																		: `Hide ${c.name}`}
-																>
-																	{#if c.hidden}
-																		<EyeOff
-																			class="w-3.5 h-3.5 text-ink-subtle"
-																		/>
-																	{:else}
-																		<Eye
-																			class="w-3.5 h-3.5"
-																		/>
-																	{/if}
-																</button>
-															</div>
-														{/each}
-													</div>
-												{/if}
-											</div>
-										{/if}
-									</div>
-
-									<!-- Admins (shared only) -->
-									{#if sem.isShared}
-										{@const adminsExpanded =
-											expandedAdminsSemId === sem.id}
-										{@const adminEntries =
-											getOrderedAdminEntries(
-												details,
-												semOwner,
-												semAdmin,
-											)}
-										<div class="space-y-1.5 pt-0.5">
-											<button
-												type="button"
-												onclick={() =>
-													(expandedAdminsSemId =
-														adminsExpanded
-															? null
-															: sem.id)}
-												aria-expanded={adminsExpanded}
-												class="w-full flex items-center justify-between gap-2 text-[11.5px] font-extrabold uppercase tracking-wider text-ink-muted hover:text-ink transition-colors cursor-pointer"
-											>
-												<span>Admins</span>
-												<ChevronDown
-													class="w-3.5 h-3.5 shrink-0 transition-transform duration-150 {adminsExpanded
-														? 'rotate-180'
-														: ''}"
-												/>
-											</button>
-
-											{#if adminsExpanded}
-												<div
-													transition:slide={{
-														duration: 150,
-													}}
-													class="space-y-1.5"
-												>
-													{#if semOwner && addingAdminForSemId !== sem.id}
-														<div
-															class="flex justify-end"
-														>
-															<button
-																type="button"
-																onclick={() =>
-																	openAddAdmin(
-																		sem.id,
-																	)}
-																class="text-[12px] font-extrabold text-ink-secondary hover:text-ink-hover inline-flex items-center gap-1"
-															>
-																<UserPlus
-																	class="w-3 h-3"
-																/>
-																<span>Add</span>
-															</button>
-														</div>
-													{/if}
-
-											{#if semOwner && addingAdminForSemId === sem.id}
-												<form
-													onsubmit={(e) =>
-														submitAddAdmin(
-															e,
-															sem.id,
-														)}
-													class="p-2.5 rounded-xl bg-surface-muted border border-edge-subtle space-y-2"
-												>
-													<input
-														type="email"
-														bind:value={adminEmail}
-														placeholder="Email"
-														required
-														class="w-full px-2.5 py-1.5 rounded-lg border border-edge bg-surface text-[13px] font-semibold"
-													/>
-													{#if (details?.courses ?? []).length > 0}
-														<div
-															class="flex flex-wrap gap-1.5"
-														>
-															{#each details?.courses ?? [] as c (c.id)}
-																<label
-																	class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-edge bg-surface text-[12px] font-bold text-ink cursor-pointer select-none"
-																>
-																	<input
-																		type="checkbox"
-																		checked={adminSelectedCourseIds.includes(
-																			c.id,
-																		)}
-																		onchange={() =>
-																			(adminSelectedCourseIds =
-																				toggleSelection(
-																					adminSelectedCourseIds,
-																					c.id,
-																				))}
-																		class="w-3.5 h-3.5 accent-present-accent"
-																	/>
-																	<span
-																		class="truncate max-w-32"
-																	>
-																		{c.name}
-																	</span>
-																</label>
-															{/each}
-														</div>
-													{/if}
-													<div
-														class="flex justify-end gap-2"
-													>
-														<button
-															type="button"
-															onclick={() =>
-																(addingAdminForSemId =
-																	null)}
-															class="px-2 py-1 rounded-lg text-[12px] font-bold text-ink-muted"
-														>
-															Cancel
-														</button>
-														<button
-															type="submit"
-															disabled={adminBusy}
-															class="paper-btn px-2.5 py-1 rounded-lg bg-present text-[12px] font-extrabold text-present-ink disabled:opacity-50"
-														>
-															Add
-														</button>
-													</div>
-												</form>
-											{/if}
-
-											{#if adminEntries.length === 0}
-												<p
-													class="text-[12.5px] text-ink-subtle"
-												>
-													None
-												</p>
-											{:else}
-												<div class="space-y-1.5">
-													{#each adminEntries as entry (entry.kind === "owner" ? "owner" : entry.admin.userId)}
-														{#if entry.kind === "owner"}
-															<div
-																class="p-2 rounded-xl bg-surface-muted/70 flex items-center justify-between gap-2"
-															>
-																<div
-																	class="min-w-0"
-																>
-																	<p
-																		class="text-[12.5px] font-bold text-ink truncate"
-																	>
-																		{entry
-																			.owner
-																			.name ||
-																			entry
-																				.owner
-																				.email}
-																	</p>
-																	{#if entry.owner.name}
-																		<p
-																			class="text-[11.5px] text-ink-muted truncate"
-																		>
-																			{entry
-																				.owner
-																				.email}
-																		</p>
-																	{/if}
-																</div>
-																{#if canViewAdminDetails}
-																	<span
-																		class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge shrink-0"
-																	>
-																		Owner
-																	</span>
-																{/if}
-															</div>
-														{:else}
-															{@const admin =
-																entry.admin}
-															<div
-																class="p-2 rounded-xl bg-surface-muted/70 space-y-1.5"
-															>
-																<div
-																	class="flex items-center justify-between gap-2"
-																>
-																	<div
-																		class="min-w-0"
-																	>
-																		<p
-																			class="text-[12.5px] font-bold text-ink truncate"
-																		>
-																			{admin.name ||
-																				admin.email}
-																		</p>
-																		{#if admin.name}
-																			<p
-																				class="text-[11.5px] text-ink-muted truncate"
-																			>
-																				{admin.email}
-																			</p>
-																		{/if}
-																	</div>
-																	{#if canViewAdminDetails}
-																		<div
-																			class="flex items-center gap-1 shrink-0"
-																		>
-																			<span
-																				class="text-[11.5px] font-mono-num text-ink-muted mr-1"
-																			>
-																				{admin
-																					.allowedCourseIds
-																					.length}/{(
-																					details?.courses ??
-																					[]
-																				)
-																					.length}
-																			</span>
-																			{#if semOwner}
-																				<button
-																					type="button"
-																					onclick={() => {
-																						if (
-																							editingAdminUserId ===
-																							admin.userId
-																						) {
-																							editingAdminUserId =
-																								null;
-																						} else {
-																							editingAdminUserId =
-																								admin.userId;
-																							editAdminCourseIds =
-																								[
-																									...admin.allowedCourseIds,
-																								];
-																						}
-																					}}
-																					class="p-1 rounded-md hover:bg-surface-hover text-ink-secondary"
-																					title="Edit allowed courses"
-																					aria-label="Edit allowed courses"
-																				>
-																					<Pencil
-																						class="w-3 h-3"
-																					/>
-																				</button>
-																				<button
-																					type="button"
-																					disabled={adminBusy}
-																					onclick={() => {
-																						confirmRemoveAdmin = {
-																							semId: sem.id,
-																							userId: admin.userId,
-																							label:
-																								admin.name ||
-																								admin.email,
-																						};
-																					}}
-																					class="p-1 rounded-md hover:bg-surface-hover text-ink-secondary disabled:opacity-50"
-																					title="Remove admin"
-																					aria-label="Remove admin"
-																				>
-																					<X
-																						class="w-3 h-3"
-																					/>
-																				</button>
-																			{/if}
-																		</div>
-																	{/if}
-																</div>
-
-																{#if semOwner && editingAdminUserId === admin.userId}
-																	<div
-																		class="pt-1 border-t border-dashed border-edge-subtle space-y-2"
-																	>
-																		<div
-																			class="flex flex-wrap gap-1.5"
-																		>
-																			{#each details?.courses ?? [] as c (c.id)}
-																				<label
-																					class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-edge bg-surface text-[12px] font-bold text-ink cursor-pointer select-none"
-																				>
-																					<input
-																						type="checkbox"
-																						checked={editAdminCourseIds.includes(
-																							c.id,
-																						)}
-																						onchange={() =>
-																							(editAdminCourseIds =
-																								toggleSelection(
-																									editAdminCourseIds,
-																									c.id,
-																								))}
-																						class="w-3.5 h-3.5 accent-present-accent"
-																					/>
-																					<span
-																						class="truncate max-w-32"
-																					>
-																						{c.name}
-																					</span>
-																				</label>
-																			{/each}
-																		</div>
-																		<div
-																			class="flex justify-end gap-2"
-																		>
-																			<button
-																				type="button"
-																				onclick={() =>
-																					(editingAdminUserId =
-																						null)}
-																				class="px-2 py-1 rounded-lg text-[12px] font-bold text-ink-muted"
-																			>
-																				Cancel
-																			</button>
-																			<button
-																				type="button"
-																				disabled={adminBusy}
-																				onclick={() =>
-																					saveAdminCourses(
-																						sem.id,
-																						admin.userId,
-																					)}
-																				class="paper-btn px-2.5 py-1 rounded-lg bg-present text-[12px] font-extrabold text-present-ink disabled:opacity-50"
-																			>
-																				Save
-																			</button>
-																		</div>
-																	</div>
-																{/if}
-															</div>
-														{/if}
-													{/each}
-												</div>
-											{/if}
-												</div>
-											{/if}
-										</div>
-									{/if}
-
-									{#if confirmDeleteId === sem.id}
-										{@const needsTransfer =
-											semOwner &&
-											Boolean(sem.isShared) &&
-											effectiveMemberCount > 1}
-										<div
-											class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border space-y-2"
-										>
-											{#if needsTransfer}
-												<div
-													class="flex flex-wrap items-center gap-2"
-												>
-													<select
-														bind:value={
-															transferTargetUserId
-														}
-														aria-label="Transfer ownership to admin"
-														class="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-edge bg-surface text-[12.5px] font-bold text-ink"
-													>
-														{#each details?.admins ?? [] as admin (admin.userId)}
-															<option
-																value={admin.userId}
-															>
-																{admin.name
-																	? `${admin.name} (${admin.email})`
-																	: admin.email}
-															</option>
-														{/each}
-													</select>
-												</div>
-											{/if}
-											<div
-												class="flex items-center justify-end gap-2"
-											>
-												<button
-													type="button"
-													onclick={() =>
-														(confirmDeleteId = null)}
-													class="px-2.5 py-1 rounded-lg text-[12.5px] font-bold text-ink-muted"
-												>
-													Cancel
-												</button>
-												<button
-													type="button"
-													disabled={deletingId === sem.id}
-													onclick={() =>
-														handleDeleteConfirmed(sem)}
-													class="paper-btn px-2.5 py-1 rounded-lg bg-absent hover:bg-absent-hover text-[12.5px] font-extrabold text-absent-ink disabled:opacity-50"
-												>
-													{#if needsTransfer}
-														Transfer &amp; Delete
-													{:else if semOwner}
-														Confirm delete
-													{:else}
-														Confirm leave
-													{/if}
-												</button>
-											</div>
-										</div>
-									{/if}
-
-									<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-dashed border-edge-subtle">
-										<div class="flex flex-wrap items-center gap-1">
-											{#if semOwner}
-												<button
-													type="button"
-													onclick={() => startEdit(sem)}
-													class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary"
-													title="Edit semester"
-													aria-label="Edit semester"
-												>
-													<Pencil class="w-3.5 h-3.5" />
-												</button>
-
-												{#if !sem.isShared}
-													<button
-														type="button"
-														disabled={sharingBusyId === sem.id}
-														onclick={() => {
-															confirmDeleteId = null;
-															errorMessage = null;
-															confirmShareId = sem.id;
-														}}
-														class="px-2 py-1 rounded-lg hover:bg-surface-subtle-hover text-[12px] font-bold text-ink-secondary inline-flex items-center gap-1 disabled:opacity-50"
-														title="Share semester"
-													>
-														<Share2 class="w-3.5 h-3.5" />
-														<span>Share</span>
-													</button>
-												{/if}
-											{/if}
-
-											<button
-												type="button"
-												disabled={duplicatingId === sem.id}
-												onclick={() => handleDuplicate(sem.id)}
-												class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary disabled:opacity-50"
-												title="Duplicate semester"
-												aria-label="Duplicate semester"
-											>
-												<Copy class="w-3.5 h-3.5" />
-											</button>
-
-											{#if confirmDeleteId !== sem.id}
-												<button
-													type="button"
-													onclick={() => requestDelete(sem)}
-													class="p-1.5 rounded-lg hover:bg-surface-subtle-hover text-ink-secondary"
-													title={semOwner ? "Delete semester" : "Leave semester"}
-													aria-label={semOwner ? "Delete semester" : "Leave semester"}
-												>
-													{#if semOwner}
-														<Trash2 class="w-3.5 h-3.5" />
-													{:else}
-														<LogOut class="w-3.5 h-3.5" />
-													{/if}
-												</button>
-											{/if}
-										</div>
-
-										<button
-											type="button"
-											disabled={isActive}
-											onclick={() => {
-												confirmDeleteId = null;
-												onActivate(sem.id);
-											}}
-											class="paper-btn px-3 py-1.5 rounded-xl text-[12.5px] font-extrabold transition-colors shrink-0 {isActive
-												? 'bg-surface-track text-ink-subtle opacity-55 cursor-not-allowed'
-												: 'bg-present hover:bg-present-hover text-present-ink'}"
-										>
-											{isActive ? "Selected" : "Select"}
-										</button>
-									</div>
+								{#if isSelected}
+									<Check class="w-4 h-4 text-present-text shrink-0" strokeWidth={2.5} />
 								{/if}
 							</div>
-						{/if}
-					</div>
-				{/each}
-			{/if}
-
-			{#if !embedded && !hasSharedSemester && !showCreateForm}
-				<div class="pt-1.5">
-					{@render sharedSemesterPitch()}
+						</button>
+					{/each}
 				</div>
-			{/if}
-		</div>
 
-		<div class="shrink-0 pt-1">
-			{#if !showCreateForm}
-				<div class="flex items-center justify-between gap-2">
+				<div class="shrink-0 pt-2.5 border-t border-dashed border-edge-subtle">
 					<button
 						type="button"
 						onclick={openCreateForm}
-						class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center gap-1.5"
+						class="paper-btn w-full py-2 px-3 rounded-xl bg-surface hover:bg-surface-subtle-hover text-[13px] font-extrabold text-ink inline-flex items-center justify-center gap-1.5"
 					>
-						<Plus class="w-3.5 h-3.5" /> Add Sem
+						<Plus class="w-3.5 h-3.5" /> Add or Join Semester
 					</button>
-					{#if !embedded}
-						<button
-							type="button"
-							onclick={() => onClose?.()}
-							class="paper-btn px-4 py-2 rounded-xl bg-present text-[13px] font-extrabold text-ink"
-						>
-							Done
-						</button>
-					{/if}
 				</div>
-			{:else}
-				<div class="space-y-3 pt-1 border-t border-dashed border-edge-subtle">
-					<div class="flex items-center justify-between gap-2">
-						<div
-							class="inline-flex rounded-xl border-[1.5px] border-edge bg-surface overflow-hidden shrink-0 text-[12.5px] font-extrabold"
-						>
-							<button
-								type="button"
-								aria-pressed={addMode === "create"}
-								onclick={() => {
-									addMode = "create";
-									errorMessage = null;
-								}}
-								class="px-3 py-1 transition-colors cursor-pointer {addMode ===
-								'create'
-									? 'bg-present text-present-ink'
-									: 'text-ink-muted hover:bg-surface-subtle hover:text-ink'}"
-							>
-								Create
-							</button>
-							<button
-								type="button"
-								aria-pressed={addMode === "join"}
-								onclick={() => {
-									addMode = "join";
-									errorMessage = null;
-								}}
-								class="px-3 py-1 border-l border-edge transition-colors cursor-pointer {addMode ===
-								'join'
-									? 'bg-present text-present-ink'
-									: 'text-ink-muted hover:bg-surface-subtle hover:text-ink'}"
-							>
-								Join
-							</button>
-						</div>
-
-						<button
-							type="button"
-							onclick={() => {
-								showCreateForm = false;
-								errorMessage = null;
-							}}
-							class="text-[13px] font-bold text-ink-muted hover:text-ink-hover"
-						>
-							Cancel
-						</button>
-					</div>
-
-					{#if addMode === "create"}
-						<form onsubmit={handleCreate} class="space-y-2.5">
-							<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-								<input
-									type="text"
-									value={newName}
-									oninput={(e) => {
-										const next = stripLeadingWhitespace(
-											e.currentTarget.value,
-										);
-										if (next !== e.currentTarget.value) {
-											e.currentTarget.value = next;
-										}
-										newName = next;
-									}}
-									onblur={() => {
-										newName = newName.trim();
-									}}
-									maxlength={60}
-									use:focusOnMount
-									placeholder="e.g. Odd Sem 2026"
-									required
-									class="sm:col-span-3 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-bold"
-								/>
-								<div>
-									<label
-										for="sem-start"
-										class="block text-[11.5px] font-bold text-ink-muted mb-1"
-									>
-										Start Date
-									</label>
-									<DateInput
-										id="sem-start"
-										bind:value={newStart}
-										min="1970-01-01"
-										max="2100-12-31"
-										required
-										{todayIso}
-									/>
-								</div>
-								<div>
-									<label
-										for="sem-end"
-										class="block text-[11.5px] font-bold text-ink-muted mb-1"
-									>
-										End Date
-									</label>
-									<DateInput
-										id="sem-end"
-										bind:value={newEnd}
-										min={isValidIsoDate(newStart)
-											? newStart
-											: "1970-01-01"}
-										max="2100-12-31"
-										required
-										{todayIso}
-									/>
-								</div>
-								<div class="flex items-end">
-									<button
-										type="submit"
-										class="paper-btn w-full py-2 px-3 rounded-xl bg-present text-[13px] font-extrabold text-ink inline-flex items-center justify-center gap-1"
-									>
-										<Plus class="w-3.5 h-3.5" /> Add
-									</button>
-								</div>
-							</div>
-						</form>
-					{:else}
-						<form
-							onsubmit={handleJoin}
-							class="flex items-center gap-2"
-						>
-							<input
-								type="text"
-								value={joinCode}
-								oninput={(e) => {
-									const next = normalizeShareCode(
-										e.currentTarget.value,
-									).slice(0, 6);
-									if (next !== e.currentTarget.value) {
-										e.currentTarget.value = next;
-									}
-									joinCode = next;
-								}}
-								maxlength={6}
-								use:focusOnMount
-								placeholder="6-char code"
-								required
-								class="flex-1 px-3 py-2 rounded-xl border-[1.5px] border-edge bg-surface text-[13px] font-mono-num font-extrabold tracking-widest uppercase"
-							/>
-							<button
-								type="submit"
-								disabled={joining ||
-									!isValidShareCode(joinCode)}
-								class="paper-btn py-2 px-4 rounded-xl bg-present text-[13px] font-extrabold text-ink disabled:opacity-40"
-							>
-								{joining ? "Joining..." : "Join"}
-							</button>
-						</form>
-					{/if}
-				</div>
-			{/if}
-		</div>
-	{#if embedded && !hasSharedSemester && !showCreateForm}
-		<div class="pt-3">
-			{@render sharedSemesterPitch()}
+			</div>
 		</div>
 	{/if}
-{/snippet}
 
-{#snippet sharedSemesterPitch()}
-	<SharedSemesterPitch
-		{hasOwnedSemester}
-		onJoinClick={() => {
-			const start = defaultStartDate();
-			newStart = start;
-			newEnd = defaultEndDate(start);
-			addMode = "join";
-			joinCode = "";
-			showCreateForm = true;
-			confirmDeleteId = null;
-			confirmShareId = null;
-			errorMessage = null;
-		}}
-	/>
-{/snippet}
+	{#if showCreateForm}
+		<div
+			use:portal
+			use:lockScroll
+			transition:fade={{ duration: 160 }}
+			class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+			onclick={(e) => {
+				if (e.target === e.currentTarget) {
+					showCreateForm = false;
+					errorMessage = null;
+				}
+			}}
+			role="presentation"
+		>
+			<div
+				transition:scale={{
+					start: 0.94,
+					duration: 200,
+					opacity: 0,
+					easing: cubicOut,
+				}}
+				class="modal-card paper-card w-full max-w-md bg-surface-raised p-5 space-y-3.5"
+				role="dialog"
+				aria-modal="true"
+				tabindex="-1"
+				aria-labelledby="add-semester-title"
+			>
+				<div
+					data-modal-titlebar
+					class="flex items-center justify-between gap-2 pb-2.5 border-b border-dashed border-edge-subtle"
+				>
+					<h3
+						id="add-semester-title"
+						class="text-lg font-semibold text-ink"
+					>
+						Add Semester
+					</h3>
+					<button
+						type="button"
+						onclick={() => {
+							showCreateForm = false;
+							errorMessage = null;
+						}}
+						class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover shrink-0"
+						aria-label="Close Add Semester"
+					>
+						<X class="w-4 h-4" />
+					</button>
+				</div>
 
-{#if embedded}
-	<section class="space-y-4 w-full max-w-xl mx-auto">
-		<div class="flex items-center justify-between gap-2 px-0.5">
-			<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
-				Semesters
-			</h2>
+				{#if errorMessage}
+					<div
+						class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border text-[12.5px] font-bold text-absent-ink"
+						role="alert"
+					>
+						{errorMessage}
+					</div>
+				{/if}
+
+				<div
+					class="inline-flex rounded-xl border-[1.5px] border-edge bg-surface overflow-hidden shrink-0 text-[12.5px] font-extrabold self-start"
+				>
+					<button
+						type="button"
+						aria-pressed={addMode === "create"}
+						onclick={() => {
+							addMode = "create";
+							errorMessage = null;
+						}}
+						class="px-3 py-1 transition-colors cursor-pointer {addMode ===
+						'create'
+							? 'bg-present text-present-ink'
+							: 'text-ink-muted hover:bg-surface-subtle hover:text-ink'}"
+					>
+						Create
+					</button>
+					<button
+						type="button"
+						aria-pressed={addMode === "join"}
+						onclick={() => {
+							addMode = "join";
+							errorMessage = null;
+						}}
+						class="px-3 py-1 border-l border-edge transition-colors cursor-pointer {addMode ===
+						'join'
+							? 'bg-present text-present-ink'
+							: 'text-ink-muted hover:bg-surface-subtle hover:text-ink'}"
+					>
+						Join
+					</button>
+				</div>
+
+				{@render addSemesterForms()}
+			</div>
 		</div>
-		{@render semestersBody()}
-	</section>
-{:else}
+	{/if}
+
+{#if actionMenuSem && actionMenuAnchorEl}
+	{@const menuSemOwner = isSemesterOwner(actionMenuSem)}
+	<AnchoredActionMenu
+		anchorEl={actionMenuAnchorEl}
+		ignoreOutsideEl={actionMenuAnchorEl}
+		menuWidth={176}
+		estimatedHeight={160}
+		widthClass="min-w-44"
+		zClass="z-[10002]"
+		ariaLabel="Semester options"
+		refreshKey={actionMenuSem.id}
+		onClose={() => {
+			actionMenuSemId = null;
+			actionMenuAnchorEl = null;
+		}}
+	>
+		{#snippet children({ placedAbove })}
+			<div
+				transition:scale={{
+					start: 0.94,
+					duration: 150,
+					opacity: 0,
+					easing: cubicOut,
+				}}
+				class="paper-card-sm {placedAbove
+					? 'origin-bottom-left'
+					: 'origin-top-left'} bg-surface-raised p-1.5 whitespace-nowrap flex flex-col gap-1 pointer-events-auto"
+				role="menu"
+			>
+				{#if menuSemOwner}
+					<button
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							const target = actionMenuSem;
+							actionMenuSemId = null;
+							actionMenuAnchorEl = null;
+							startEdit(target);
+						}}
+						class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left"
+					>
+						<span>Edit</span>
+					</button>
+				{/if}
+
+				<button
+					type="button"
+					role="menuitem"
+					disabled={duplicatingId === actionMenuSem.id}
+					onclick={() => {
+						const targetId = actionMenuSem.id;
+						actionMenuSemId = null;
+						actionMenuAnchorEl = null;
+						errorMessage = null;
+						confirmDuplicateId = targetId;
+					}}
+					class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left disabled:opacity-50"
+				>
+					<span>Duplicate</span>
+				</button>
+
+				<button
+					type="button"
+					role="menuitem"
+					onclick={() => {
+						const target = actionMenuSem;
+						actionMenuSemId = null;
+						actionMenuAnchorEl = null;
+						requestDelete(target);
+					}}
+					class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-absent-text hover:bg-absent-subtle flex items-center gap-2 transition-colors text-left"
+				>
+					{#if menuSemOwner}
+						<span>Delete</span>
+					{:else}
+						<span>Leave</span>
+					{/if}
+				</button>
+			</div>
+		{/snippet}
+	</AnchoredActionMenu>
+{/if}
+
+{#if confirmDuplicateSem}
+	{@const isDuplicating = duplicatingId === confirmDuplicateSem.id}
 	<div
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
-		class="modal-backdrop modal-backdrop-full fixed inset-0 z-[10000] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 		onclick={(e) => {
-			if (e.target === e.currentTarget && !hasChildModal) onClose?.();
+			if (e.target === e.currentTarget && !isDuplicating) {
+				confirmDuplicateId = null;
+			}
 		}}
-		onkeydown={(e) => {
-			if (e.key === "Escape" && !hasChildModal) onClose?.();
-		}}
-		role="dialog"
-		aria-modal="true"
-		tabindex="-1"
+		role="presentation"
 	>
 		<div
-			use:modalSwipeClose={{ onClose: () => onClose?.(), enabled: !hasChildModal }}
-			in:scale={{
+			transition:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			out:modalExitTransition
-			class="modal-card modal-card-full paper-card w-full max-w-xl bg-surface-raised p-5 sm:p-6 gap-4 overflow-hidden"
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			aria-labelledby="confirm-duplicate-semester-title"
 		>
 			<div
 				data-modal-titlebar
-				class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-dashed border-edge-subtle"
+				class="flex items-start justify-between gap-3"
 			>
-				<h2 class="text-lg font-extrabold text-ink">Semesters</h2>
+				<div class="min-w-0">
+					<h3
+						id="confirm-duplicate-semester-title"
+						class="text-lg font-semibold text-ink leading-tight break-words"
+					>
+						Duplicate "{confirmDuplicateSem.name}"?
+					</h3>
+					<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
+						Creates a private copy named "{confirmDuplicateSem.name} copy"
+						with your courses, schedule, attendance, notes, and timetable
+						image, then switches to it.
+					</p>
+				</div>
 				<button
 					type="button"
-					onclick={() => onClose?.()}
-					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover"
-					aria-label="Close Semesters"
+					disabled={isDuplicating}
+					onclick={() => (confirmDuplicateId = null)}
+					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0 disabled:opacity-50"
+					aria-label="Close duplicate semester confirmation"
 				>
 					<X class="w-4 h-4" />
 				</button>
 			</div>
 
-			{@render semestersBody()}
+			<div class="flex items-center justify-end gap-2 pt-1">
+				<button
+					type="button"
+					disabled={isDuplicating}
+					onclick={() => (confirmDuplicateId = null)}
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-[13px] font-bold text-ink-strong disabled:opacity-50"
+				>
+					Cancel
+				</button>
+				<button
+					type="button"
+					disabled={isDuplicating}
+					onclick={() => void handleDuplicate(confirmDuplicateSem.id)}
+					class="paper-btn px-4 py-2 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-present-ink disabled:opacity-50"
+				>
+					{isDuplicating ? "Duplicating..." : "Duplicate"}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if confirmDeleteSem}
+	{@const semOwner = isSemesterOwner(confirmDeleteSem)}
+	{@const details = detailsBySem[confirmDeleteSem.id]}
+	{@const effectiveMemberCount =
+		details?.memberCount ?? confirmDeleteSem.memberCount ?? 1}
+	{@const needsTransfer =
+		semOwner &&
+		Boolean(confirmDeleteSem.isShared) &&
+		effectiveMemberCount > 1}
+	{@const isDeleting = deletingId === confirmDeleteSem.id}
+	<div
+		use:portal
+		use:lockScroll
+		transition:fade={{ duration: 160 }}
+		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
+		onclick={(e) => {
+			if (e.target === e.currentTarget && !isDeleting) {
+				confirmDeleteId = null;
+			}
+		}}
+		role="presentation"
+	>
+		<div
+			transition:scale={{
+				start: 0.94,
+				duration: 200,
+				opacity: 0,
+				easing: cubicOut,
+			}}
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			aria-labelledby="confirm-delete-semester-title"
+		>
+			<div
+				data-modal-titlebar
+				class="flex items-start justify-between gap-3"
+			>
+				<div class="min-w-0">
+					<h3
+						id="confirm-delete-semester-title"
+						class="text-lg font-semibold text-ink leading-tight break-words"
+					>
+						{semOwner
+							? `Delete "${confirmDeleteSem.name}"?`
+							: `Leave "${confirmDeleteSem.name}"?`}
+					</h3>
+					<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
+						{#if needsTransfer}
+							Choose an admin to take over ownership before
+							deleting this semester.
+						{:else if semOwner}
+							This will remove this semester along with its
+							courses, attendance records, and notes.
+						{:else}
+							You will be removed from this shared semester.
+						{/if}
+					</p>
+				</div>
+				<button
+					type="button"
+					disabled={isDeleting}
+					onclick={() => (confirmDeleteId = null)}
+					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0 disabled:opacity-50"
+					aria-label={semOwner
+						? "Close delete semester confirmation"
+						: "Close leave semester confirmation"}
+				>
+					<X class="w-4 h-4" />
+				</button>
+			</div>
+
+			{#if needsTransfer}
+				<select
+					bind:value={transferTargetUserId}
+					aria-label="Transfer ownership to admin"
+					class="w-full px-3 py-2 rounded-xl border border-edge bg-surface text-[13px] font-bold text-ink"
+				>
+					{#each details?.admins ?? [] as admin (admin.userId)}
+						<option value={admin.userId}>
+							{admin.name
+								? `${admin.name} (${admin.email})`
+								: admin.email}
+						</option>
+					{/each}
+				</select>
+			{/if}
+
+			<div class="flex items-center justify-end gap-2 pt-1">
+				<button
+					type="button"
+					disabled={isDeleting}
+					onclick={() => (confirmDeleteId = null)}
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-[13px] font-bold text-ink-strong disabled:opacity-50"
+				>
+					Cancel
+				</button>
+				<button
+					type="button"
+					disabled={isDeleting ||
+						(needsTransfer && !transferTargetUserId)}
+					onclick={() => handleDeleteConfirmed(confirmDeleteSem)}
+					class="paper-btn px-4 py-2 rounded-xl bg-absent hover:bg-absent-hover text-[13px] font-extrabold text-absent-ink disabled:opacity-50"
+				>
+					{#if isDeleting}
+						{needsTransfer
+							? "Transferring..."
+							: semOwner
+								? "Deleting..."
+								: "Leaving..."}
+					{:else if needsTransfer}
+						Transfer &amp; Delete
+					{:else if semOwner}
+						Delete
+					{:else}
+						Leave
+					{/if}
+				</button>
+			</div>
 		</div>
 	</div>
 {/if}
@@ -1582,19 +1705,13 @@
 		role="presentation"
 	>
 		<div
-			use:modalSwipeClose={{
-				onClose: () => {
-					if (!isSharing) confirmShareId = null;
-				},
-			}}
-			in:scale={{
+			transition:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			out:modalExitTransition
-			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
+			class="modal-card paper-card w-full max-w-md bg-surface-raised p-5 sm:p-6 space-y-4"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
@@ -1607,27 +1724,102 @@
 				<div class="min-w-0">
 					<h3
 						id="confirm-share-title"
-						class="text-base font-extrabold text-ink leading-tight"
+						class="text-xl font-semibold tracking-tight text-ink leading-tight break-words"
 					>
-						Share "{confirmShareSem.name}"?
+						Make "{confirmShareSem.name}" Shared
 					</h3>
-					<p class="text-[13px] text-ink-muted mt-1.5 leading-relaxed">
-						Anyone with the code can join. Once shared, this cannot
-						be undone.
-					</p>
 				</div>
 				<button
 					type="button"
 					disabled={isSharing}
 					onclick={() => (confirmShareId = null)}
-					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0 disabled:opacity-50"
+					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover shrink-0 disabled:opacity-50"
 					aria-label="Close share confirmation"
 				>
 					<X class="w-4 h-4" />
 				</button>
 			</div>
 
-			<div class="flex items-center justify-end gap-2 pt-1">
+			<div class="py-1 flex flex-col items-center text-center gap-2">
+				<SharedSemesterArtwork class="w-52 sm:w-56 h-auto" />
+				<div class="space-y-1">
+					<p class="text-[15px] font-semibold tracking-tight text-ink leading-snug">
+						One timetable, everyone in sync.
+					</p>
+					<p class="text-[12.5px] text-ink-muted leading-relaxed">
+						Build the schedule once and share a code. Everyone keeps their own attendance without the back-and-forth.
+					</p>
+				</div>
+			</div>
+
+			<div class="space-y-2.5 pt-3 border-t border-dashed border-edge-subtle">
+				<div class="flex items-start gap-2.5">
+					<span
+						class="w-6 h-6 rounded-lg bg-surface border border-edge-subtle flex items-center justify-center text-ink-secondary shrink-0 mt-0.5"
+					>
+						<Zap class="w-3.5 h-3.5" />
+					</span>
+					<div class="min-w-0">
+						<p class="text-[12.5px] font-extrabold text-ink leading-snug">
+							One setup for the whole class
+						</p>
+						<p class="text-[12px] text-ink-muted leading-snug mt-0.5">
+							Share a 6-character code so nobody has to re-enter courses or timings.
+						</p>
+					</div>
+				</div>
+				<div class="flex items-start gap-2.5">
+					<span
+						class="w-6 h-6 rounded-lg bg-surface border border-edge-subtle flex items-center justify-center text-ink-secondary shrink-0 mt-0.5"
+					>
+						<RefreshCw class="w-3.5 h-3.5" />
+					</span>
+					<div class="min-w-0">
+						<p class="text-[12.5px] font-extrabold text-ink leading-snug">
+							No cancellation guesswork
+						</p>
+						<p class="text-[12px] text-ink-muted leading-snug mt-0.5">
+							Cancelled classes sync for everyone instead of getting lost in chats.
+						</p>
+					</div>
+				</div>
+				<div class="flex items-start gap-2.5">
+					<span
+						class="w-6 h-6 rounded-lg bg-surface border border-edge-subtle flex items-center justify-center text-ink-secondary shrink-0 mt-0.5"
+					>
+						<Lock class="w-3.5 h-3.5" />
+					</span>
+					<div class="min-w-0">
+						<p class="text-[12.5px] font-extrabold text-ink leading-snug">
+							Your attendance stays yours
+						</p>
+						<p class="text-[12px] text-ink-muted leading-snug mt-0.5">
+							Marks, notes, colors, thresholds, and hidden courses remain private.
+						</p>
+					</div>
+				</div>
+				<div class="flex items-start gap-2.5">
+					<span
+						class="w-6 h-6 rounded-lg bg-surface border border-edge-subtle flex items-center justify-center text-ink-secondary shrink-0 mt-0.5"
+					>
+						<Users class="w-3.5 h-3.5" />
+					</span>
+					<div class="min-w-0">
+						<p class="text-[12.5px] font-extrabold text-ink leading-snug">
+							Shared upkeep &amp; class stats
+						</p>
+						<p class="text-[12px] text-ink-muted leading-snug mt-0.5">
+							Let course admins update slots and view anonymous class distribution.
+						</p>
+					</div>
+				</div>
+			</div>
+
+			<p class="text-[12px] font-semibold text-od-text leading-snug">
+				Once shared, this semester cannot be reverted to private.
+			</p>
+
+			<div class="flex items-center justify-end gap-2 pt-0.5">
 				<button
 					type="button"
 					disabled={isSharing}
@@ -1640,9 +1832,10 @@
 					type="button"
 					disabled={isSharing}
 					onclick={() => handleShare(confirmShareSem.id)}
-					class="paper-btn px-4 py-2 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-present-ink disabled:opacity-50"
+					class="paper-btn px-4 py-2 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-present-ink inline-flex items-center gap-1.5 disabled:opacity-50"
 				>
-					{isSharing ? "Sharing..." : "Share"}
+					<Globe class="w-3.5 h-3.5" />
+					<span>{isSharing ? "Updating..." : "Make Shared"}</span>
 				</button>
 			</div>
 		</div>
@@ -1663,18 +1856,12 @@
 		role="presentation"
 	>
 		<div
-			use:modalSwipeClose={{
-				onClose: () => {
-					if (!adminBusy) confirmRemoveAdmin = null;
-				},
-			}}
-			in:scale={{
+			transition:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			out:modalExitTransition
 			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 space-y-4"
 			role="dialog"
 			aria-modal="true"
@@ -1688,7 +1875,7 @@
 				<div class="min-w-0">
 					<h3
 						id="confirm-remove-admin-title"
-						class="text-base font-extrabold text-ink leading-tight break-words"
+						class="text-lg font-semibold text-ink leading-tight break-words"
 					>
 						Remove {confirmRemoveAdmin.label}?
 					</h3>
@@ -1735,110 +1922,265 @@
 	</div>
 {/if}
 
-{#if membersModalSem}
-	{@const modalDetails = detailsBySem[membersModalSem.id]}
-	{@const modalMembers = modalDetails?.members ?? []}
-	{@const modalMemberCount =
-		modalDetails?.memberCount ?? membersModalSem.memberCount ?? 1}
+{#if joinCodeMenuSem && joinCodeMenuAnchorEl}
+	{@const menuCodeLocked = Boolean(
+		detailsBySem[joinCodeMenuSem.id]?.shareCodeLocked ??
+			joinCodeMenuSem.shareCodeLocked,
+	)}
+	<AnchoredActionMenu
+		anchorEl={joinCodeMenuAnchorEl}
+		ignoreOutsideEl={joinCodeMenuAnchorEl}
+		menuWidth={192}
+		estimatedHeight={108}
+		widthClass="min-w-48"
+		zClass="z-[10002]"
+		ariaLabel="Join code options"
+		refreshKey={joinCodeMenuSem.id}
+		onClose={() => {
+			joinCodeMenuSemId = null;
+			joinCodeMenuAnchorEl = null;
+		}}
+	>
+		{#snippet children({ placedAbove })}
+			<div
+				transition:scale={{
+					start: 0.94,
+					duration: 150,
+					opacity: 0,
+					easing: cubicOut,
+				}}
+				class="paper-card-sm {placedAbove
+					? 'origin-bottom-right'
+					: 'origin-top-right'} bg-surface-raised p-1.5 whitespace-nowrap flex flex-col gap-1 pointer-events-auto"
+				role="menu"
+			>
+				<button
+					type="button"
+					role="menuitem"
+					disabled={sharingBusyId === joinCodeMenuSem.id}
+					onclick={() => {
+						const targetId = joinCodeMenuSem.id;
+						joinCodeMenuSemId = null;
+						joinCodeMenuAnchorEl = null;
+						void handleRegenerateCode(targetId);
+					}}
+					class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left disabled:opacity-50"
+				>
+					<span>Generate New Code</span>
+				</button>
+
+				<button
+					type="button"
+					role="menuitem"
+					disabled={sharingBusyId === joinCodeMenuSem.id}
+					onclick={() => {
+						const targetId = joinCodeMenuSem.id;
+						const nextLocked = !menuCodeLocked;
+						joinCodeMenuSemId = null;
+						joinCodeMenuAnchorEl = null;
+						void handleToggleShareLock(targetId, nextLocked);
+					}}
+					class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left disabled:opacity-50"
+				>
+					<span>{menuCodeLocked ? "Unlock Joining" : "Lock Joining"}</span>
+				</button>
+			</div>
+		{/snippet}
+	</AnchoredActionMenu>
+{/if}
+
+{#if memberMenuState}
+	{@const menuSemId = memberMenuState.semId}
+	{@const menuMember = memberMenuState.member}
+	<AnchoredActionMenu
+		anchorEl={memberMenuState.anchorEl}
+		ignoreOutsideEl={memberMenuState.anchorEl}
+		menuWidth={176}
+		estimatedHeight={108}
+		widthClass="min-w-44"
+		zClass="z-[10002]"
+		ariaLabel="Member options"
+		refreshKey={menuMember.userId}
+		onClose={() => (memberMenuState = null)}
+	>
+		{#snippet children({ placedAbove })}
+			<div
+				transition:scale={{
+					start: 0.94,
+					duration: 150,
+					opacity: 0,
+					easing: cubicOut,
+				}}
+				class="paper-card-sm {placedAbove
+					? 'origin-bottom-right'
+					: 'origin-top-right'} bg-surface-raised p-1.5 whitespace-nowrap flex flex-col gap-1 pointer-events-auto"
+				role="menu"
+			>
+				{#if menuMember.role === "ADMIN"}
+					<button
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							memberMenuState = null;
+							openAdminCoursesModal("edit", menuSemId, menuMember);
+						}}
+						class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left"
+					>
+						<span>Edit Subjects</span>
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						disabled={adminBusy}
+						onclick={() => {
+							memberMenuState = null;
+							confirmRemoveAdmin = {
+								semId: menuSemId,
+								userId: menuMember.userId,
+								label: menuMember.name || menuMember.email,
+							};
+						}}
+						class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-absent-text hover:bg-absent-subtle flex items-center gap-2 transition-colors text-left disabled:opacity-50"
+					>
+						<span>Remove Admin</span>
+					</button>
+				{:else}
+					<button
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							memberMenuState = null;
+							openAdminCoursesModal("add", menuSemId, menuMember);
+						}}
+						class="w-full px-3 py-1.5 rounded-lg text-[13px] font-extrabold text-ink-strong hover:bg-surface-subtle-hover flex items-center gap-2 transition-colors text-left"
+					>
+						<span>Add Admin</span>
+					</button>
+				{/if}
+			</div>
+		{/snippet}
+	</AnchoredActionMenu>
+{/if}
+
+{#if adminCoursesModal}
+	{@const modalCourses = getSemesterCourses(
+		adminCoursesModal.semId,
+		detailsBySem[adminCoursesModal.semId],
+	)}
 	<div
 		use:portal
 		use:lockScroll
 		transition:fade={{ duration: 160 }}
 		class="modal-backdrop fixed inset-0 z-[10005] bg-backdrop backdrop-blur-[1px] flex items-center justify-center overflow-hidden overscroll-contain"
 		onclick={(e) => {
-			if (e.target === e.currentTarget) {
-				membersModalSemId = null;
+			if (e.target === e.currentTarget && !adminBusy) {
+				adminCoursesModal = null;
 			}
 		}}
 		role="presentation"
 	>
 		<div
-			use:modalSwipeClose={{
-				onClose: () => {
-					membersModalSemId = null;
-				},
-			}}
-			in:scale={{
+			transition:scale={{
 				start: 0.94,
 				duration: 200,
 				opacity: 0,
 				easing: cubicOut,
 			}}
-			out:modalExitTransition
-			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5 gap-3 overflow-hidden"
+			class="modal-card paper-card w-full max-w-sm bg-surface-raised p-5"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
-			aria-labelledby="semester-members-title"
+			aria-labelledby="admin-subjects-modal-title"
 		>
+			<form onsubmit={submitAdminCoursesModal} class="space-y-4">
 			<div
 				data-modal-titlebar
-				class="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-dashed border-edge-subtle"
+				class="flex items-start justify-between gap-3"
 			>
-				<div class="flex items-center gap-2 min-w-0">
+				<div class="min-w-0">
 					<h3
-						id="semester-members-title"
-						class="text-base font-extrabold text-ink truncate"
+						id="admin-subjects-modal-title"
+						class="text-lg font-semibold text-ink leading-tight break-words"
 					>
-						Members
+						{adminCoursesModal.mode === "add"
+							? "Add Admin"
+							: "Edit Admin Subjects"}
 					</h3>
-					<span
-						class="text-[11px] font-extrabold font-mono-num px-2 py-0.5 rounded-full bg-surface-muted text-ink-muted border border-edge-subtle shrink-0"
-					>
-						{modalMemberCount}
-					</span>
+					<p class="text-[13px] text-ink-muted mt-1 leading-relaxed break-words">
+						Select which subjects <span class="font-bold text-ink">{adminCoursesModal.label}</span> can manage.
+					</p>
 				</div>
 				<button
 					type="button"
-					onclick={() => (membersModalSemId = null)}
-					class="paper-btn p-1.5 rounded-xl bg-surface hover:bg-surface-subtle-hover shrink-0"
-					aria-label="Close Members"
+					disabled={adminBusy}
+					onclick={() => (adminCoursesModal = null)}
+					class="p-1 rounded-lg text-ink-subtle hover:text-ink-hover hover:bg-surface-subtle-hover shrink-0 disabled:opacity-50"
+					aria-label="Close admin subjects dialog"
 				>
 					<X class="w-4 h-4" />
 				</button>
 			</div>
 
-			<div
-				class="flex-1 min-h-0 max-h-[55vh] overflow-y-auto pr-1 space-y-1.5"
-			>
-				{#if loadingDetailsId === membersModalSem.id && modalMembers.length === 0}
-					<p class="text-[13px] text-ink-subtle text-center py-4">
-						Loading...
-					</p>
-				{:else if modalMembers.length === 0}
-					<p class="text-[13px] text-ink-subtle text-center py-4">
-						No members
-					</p>
-				{:else}
-					{#each modalMembers as member (member.userId)}
-						<div
-							class="p-2.5 rounded-xl bg-surface-muted/70 flex items-center justify-between gap-2"
+			{#if modalCourses.length === 0}
+				<p class="text-[12.5px] text-ink-subtle">No courses</p>
+			{:else}
+				<div class="flex flex-wrap gap-1.5">
+					{#each modalCourses as c (c.id)}
+						<label
+							class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-edge bg-surface text-[12px] font-bold text-ink cursor-pointer select-none"
 						>
-							<div class="min-w-0">
-								<p
-									class="text-[12.5px] font-bold text-ink truncate"
-								>
-									{member.name || member.email}
-								</p>
-								{#if member.name}
-									<p
-										class="text-[11.5px] text-ink-muted truncate"
-									>
-										{member.email}
-									</p>
-								{/if}
-							</div>
-							{#if member.role === "OWNER" || member.role === "ADMIN"}
-								<span
-									class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-surface text-ink border border-edge shrink-0"
-								>
-									Admin
-								</span>
-							{/if}
-						</div>
+							<input
+								type="checkbox"
+								checked={adminCoursesModal.courseIds.includes(c.id)}
+								onchange={() => {
+									if (!adminCoursesModal) return;
+									adminCoursesModal = {
+										...adminCoursesModal,
+										courseIds: toggleSelection(
+											adminCoursesModal.courseIds,
+											c.id,
+										),
+									};
+								}}
+								class="w-3.5 h-3.5 accent-present-accent"
+							/>
+							<span class="truncate max-w-32">{c.name}</span>
+						</label>
 					{/each}
-				{/if}
+				</div>
+			{/if}
+
+			{#if adminCoursesModal.error}
+				<div
+					class="p-2.5 rounded-xl bg-absent-subtle border border-absent-border text-[12.5px] font-bold text-absent-ink"
+					role="alert"
+				>
+					{adminCoursesModal.error}
+				</div>
+			{/if}
+
+			<div class="flex items-center justify-end gap-2 pt-1">
+				<button
+					type="button"
+					disabled={adminBusy}
+					onclick={() => (adminCoursesModal = null)}
+					class="paper-btn px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-muted-hover text-[13px] font-bold text-ink-strong disabled:opacity-50"
+				>
+					Cancel
+				</button>
+				<button
+					type="submit"
+					disabled={adminBusy}
+					class="paper-btn px-4 py-2 rounded-xl bg-present hover:bg-present-hover text-[13px] font-extrabold text-present-ink disabled:opacity-50"
+				>
+					{adminBusy
+						? "Saving..."
+						: adminCoursesModal.mode === "add"
+							? "Add Admin"
+							: "Save"}
+				</button>
 			</div>
+			</form>
 		</div>
 	</div>
 {/if}

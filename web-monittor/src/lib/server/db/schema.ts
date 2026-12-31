@@ -126,6 +126,7 @@ export const semesters = pgTable(
 		endDate: date('end_date', { mode: 'string' }).notNull(),
 		isShared: boolean('is_shared').notNull().default(false),
 		shareCode: text('share_code').unique(),
+		shareCodeLocked: boolean('share_code_locked').notNull().default(false),
 		syncVersion: integer('sync_version').notNull().default(1),
 		deletedAt: timestamp('deleted_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()

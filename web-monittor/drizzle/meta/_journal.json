@@ -113,6 +113,13 @@
       "when": 1798601719431,
       "tag": "0015_semester_timetable_images",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798700788852,
+      "tag": "0016_auto_attendance_default_on",
+      "breakpoints": true
     }
   ]
 }

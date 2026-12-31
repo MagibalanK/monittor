@@ -1,0 +1,1 @@
+ALTER TABLE "users" ALTER COLUMN "auto_attendance_enabled" SET DEFAULT true;

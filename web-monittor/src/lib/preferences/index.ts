@@ -26,7 +26,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 	themeMode: 'system',
 	darkPalette: DEFAULT_DARK_PALETTE,
 	todaySwipeAction: false,
-	autoAttendanceEnabled: false,
+	autoAttendanceEnabled: true,
 	autoMarkAbsentOnMiss: true
 };
 

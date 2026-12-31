@@ -83,7 +83,7 @@ export const users = pgTable('users', {
 	themeMode: text('theme_mode').notNull().default('system'),
 	darkPalette: text('dark_palette').notNull().default('graphite'),
 	todaySwipeAction: boolean('today_swipe_action').notNull().default(false),
-	autoAttendanceEnabled: boolean('auto_attendance_enabled').notNull().default(false),
+	autoAttendanceEnabled: boolean('auto_attendance_enabled').notNull().default(true),
 	autoMarkAbsentOnMiss: boolean('auto_mark_absent_on_miss').notNull().default(true),
 
 	// Active Semester Context (Spec Section 2.2)

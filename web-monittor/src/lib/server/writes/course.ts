@@ -178,6 +178,39 @@ function toCourseRow(raw: RawCourseJson): CourseRow {
 	};
 }
 
+function defaultLocationCtes(
+	userId: string,
+	courseTable: 'ins_course' | 'ins_courses',
+	presetKey: string | null
+) {
+	const tableSql = courseTable === 'ins_course' ? sql`ins_course` : sql`ins_courses`;
+	return sql`
+		default_loc AS (
+			SELECT
+				${presetKey}::text AS preset_key,
+				CASE
+					WHEN ${presetKey}::text IS NULL THEN (
+						SELECT z.id
+						FROM user_location_zones z
+						WHERE z.user_id = ${userId}::uuid AND z.deleted_at IS NULL
+						ORDER BY z.created_at ASC, z.name ASC
+						LIMIT 1
+					)
+					ELSE NULL::uuid
+				END AS zone_id
+		),
+		ins_default_location AS (
+			INSERT INTO course_location_zones (user_id, course_id, preset_key, zone_id)
+			SELECT ${userId}::uuid, c.id, d.preset_key, d.zone_id
+			FROM ${tableSql} c
+			CROSS JOIN default_loc d
+			WHERE d.preset_key IS NOT NULL OR d.zone_id IS NOT NULL
+			ON CONFLICT DO NOTHING
+			RETURNING id
+		),
+	`;
+}
+
 export const CourseWrites = {
 	async create(input: CourseInput, ctx: WriteContext): Promise<{ course: CourseRow }> {
 		const executor = executorFor(ctx);
@@ -250,6 +283,11 @@ export const CourseWrites = {
 						`
 						: sql`SELECT NULL::uuid AS id WHERE false`}
 				),
+				${defaultLocationCtes(
+					ctx.userId,
+					'ins_course',
+					ctx.defaults?.defaultLocationPresetKey ?? null
+				)}
 				logged AS (${logActivityCte(ctx, 'ins_course')})
 				SELECT
 					(SELECT owner_id FROM sem) AS owner_id,
@@ -360,6 +398,11 @@ export const CourseWrites = {
 						`
 						: sql`SELECT NULL::uuid AS id WHERE false`}
 				),
+				${defaultLocationCtes(
+					ctx.userId,
+					'ins_courses',
+					ctx.defaults?.defaultLocationPresetKey ?? null
+				)}
 				logged AS (${logActivityCte(ctx, 'auth', activity)})
 				SELECT
 					(SELECT owner_id FROM sem) AS owner_id,

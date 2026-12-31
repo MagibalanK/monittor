@@ -1308,22 +1308,9 @@
 				{/each}
 			{/if}
 
-			{#if !hasSharedSemester && !showCreateForm}
+			{#if !embedded && !hasSharedSemester && !showCreateForm}
 				<div class="pt-1.5">
-					<SharedSemesterPitch
-						{hasOwnedSemester}
-						onJoinClick={() => {
-							const start = defaultStartDate();
-							newStart = start;
-							newEnd = defaultEndDate(start);
-							addMode = "join";
-							joinCode = "";
-							showCreateForm = true;
-							confirmDeleteId = null;
-							confirmShareId = null;
-							errorMessage = null;
-						}}
-					/>
+					{@render sharedSemesterPitch()}
 				</div>
 			{/if}
 		</div>
@@ -1500,10 +1487,32 @@
 				</div>
 			{/if}
 		</div>
+	{#if embedded && !hasSharedSemester && !showCreateForm}
+		<div class="pt-3">
+			{@render sharedSemesterPitch()}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet sharedSemesterPitch()}
+	<SharedSemesterPitch
+		{hasOwnedSemester}
+		onJoinClick={() => {
+			const start = defaultStartDate();
+			newStart = start;
+			newEnd = defaultEndDate(start);
+			addMode = "join";
+			joinCode = "";
+			showCreateForm = true;
+			confirmDeleteId = null;
+			confirmShareId = null;
+			errorMessage = null;
+		}}
+	/>
 {/snippet}
 
 {#if embedded}
-	<section class="space-y-4">
+	<section class="space-y-4 w-full max-w-xl mx-auto">
 		<div class="flex items-center justify-between gap-2 px-0.5">
 			<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
 				Semesters

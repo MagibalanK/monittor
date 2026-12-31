@@ -110,4 +110,15 @@ describe("tabBlobPhysics", () => {
 			"left: calc((100% + 0.25rem) * 0.75000); right: calc((100% + 0.25rem) * 0.00000); transform: scaleY(1.0000);",
 		);
 	});
+
+	it("formats vertical CSS positions matching gap-1 equal slots", () => {
+		const geo = computeBlobGeometry(createBlobState(0), 4);
+		expect(formatBlobStyle(geo, 4, "vertical")).toBe(
+			"top: calc((100% + 0.25rem) * 0.00000); bottom: calc((100% + 0.25rem) * 0.75000); transform: scaleX(1.0000);",
+		);
+		const lastGeo = computeBlobGeometry(createBlobState(3), 4);
+		expect(formatBlobStyle(lastGeo, 4, "vertical")).toBe(
+			"top: calc((100% + 0.25rem) * 0.75000); bottom: calc((100% + 0.25rem) * 0.00000); transform: scaleX(1.0000);",
+		);
+	});
 });

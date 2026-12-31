@@ -1,5 +1,6 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { NITT_LOCATION_PRESETS } from '$lib/locationPresets';
 import { CourseWrites } from '$lib/server/writes/course';
 import { COURSE_ACTIVITY_TYPES, parseActivity } from '$lib/server/writes/activity';
 import { mapWriteError } from '$lib/server/httpErrors';
@@ -34,7 +35,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			userId: locals.user.id,
 			defaults: {
 				defaultThreshold: locals.user.defaultThreshold,
-				defaultOdIsPresent: locals.user.defaultOdIsPresent
+				defaultOdIsPresent: locals.user.defaultOdIsPresent,
+				defaultLocationPresetKey: locals.user.isDauthUser
+					? (NITT_LOCATION_PRESETS[0]?.presetKey ?? null)
+					: null
 			},
 			activity
 		});

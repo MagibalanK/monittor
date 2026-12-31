@@ -1,5 +1,6 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { NITT_LOCATION_PRESETS } from '$lib/locationPresets';
 import { getDb } from '$lib/server/db';
 import { mapWriteError } from '$lib/server/httpErrors';
 import { COURSES_IMPORT_ACTIVITY_TYPES, parseActivity } from '$lib/server/writes/activity';
@@ -30,7 +31,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		const userId = locals.user.id;
 		const defaults = {
 			defaultThreshold: locals.user.defaultThreshold,
-			defaultOdIsPresent: locals.user.defaultOdIsPresent
+			defaultOdIsPresent: locals.user.defaultOdIsPresent,
+			defaultLocationPresetKey: locals.user.isDauthUser
+				? (NITT_LOCATION_PRESETS[0]?.presetKey ?? null)
+				: null
 		};
 		const created = await CourseWrites.createMany(
 			body.courses!.map((course) => ({ ...course, semesterId: body.semesterId })),

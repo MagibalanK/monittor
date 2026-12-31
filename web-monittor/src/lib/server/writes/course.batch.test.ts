@@ -270,6 +270,7 @@ describe('Course batch import', () => {
 		expect(db.executions).toHaveLength(1);
 		const [{ sql, params }] = db.executions;
 		expect(sql).toContain('INSERT INTO activity_logs');
+		expect(sql).toContain('INSERT INTO course_location_zones');
 		expect(sql).toContain('WHERE activity_logs.user_id =');
 		expect(params).toEqual(
 			expect.arrayContaining([
@@ -280,6 +281,20 @@ describe('Course batch import', () => {
 				JSON.stringify(activity)
 			])
 		);
+	});
+
+	it('assigns the configured default preset location inside the same import CTE', async () => {
+		const db = createFakeExecutor({ rows: { semesters: [semesterRow()] } });
+		await CourseWrites.createMany(courseInputs(), {
+			userId: USER,
+			executor: db.executor,
+			defaults: { ...DEFAULTS, defaultLocationPresetKey: 'nitt_orion' }
+		});
+		const [{ sql, params }] = db.executions;
+		expect(db.executions).toHaveLength(1);
+		expect(sql).toContain('INSERT INTO course_location_zones');
+		expect(sql).toContain('FROM user_location_zones z');
+		expect(params).toContain('nitt_orion');
 	});
 
 	it('rejects a mismatched Activity before any read or write', async () => {

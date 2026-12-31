@@ -3,8 +3,8 @@
 	import { slide } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import {
+		ChevronDown,
 		Crosshair,
-		Eye,
 		Lock,
 		Pencil,
 		Plus,
@@ -40,6 +40,7 @@
 		type NativePermissionStatus,
 		type NativeProbeLogEntry,
 	} from "$lib/mobile/autoAttendance";
+	import { listenAppResume } from "$lib/mobile/nativeChrome";
 	import { isNativeAndroid } from "$lib/mobile/platform";
 	import { scheduleNativeAutoAttendanceSync } from "$lib/mobile/syncHelper";
 	import type { PreferencePatch } from "$lib/preferences";
@@ -63,6 +64,7 @@
 		courseZoneMap = {},
 		locationsLoading = false,
 		locationsError = null,
+		active = true,
 		onZoneFormOpenChange,
 		onEnsureLocations,
 		onPersist,
@@ -77,6 +79,7 @@
 		courseZoneMap?: Record<string, string[]>;
 		locationsLoading?: boolean;
 		locationsError?: string | null;
+		active?: boolean;
 		onZoneFormOpenChange?: (open: boolean) => void;
 		onEnsureLocations?: () => void;
 		onPersist: (patch: PreferencePatch) => void;
@@ -111,6 +114,7 @@
 	let pendingRadiusOrigin = $state<MapDraftSnapshot | null>(null);
 	let pendingCoordOrigin = $state<MapDraftSnapshot | null>(null);
 
+	let showSubjectLocations = $state(false);
 	let showLogs = $state(false);
 	let probeLogs = $state<NativeProbeLogEntry[]>([]);
 	let logsLoading = $state(false);
@@ -214,6 +218,17 @@
 	onMount(() => {
 		onEnsureLocations?.();
 		if (nativeAndroid) {
+			void refreshPermissions();
+			return listenAppResume(() => {
+				if (active) {
+					void refreshPermissions();
+				}
+			});
+		}
+	});
+
+	$effect(() => {
+		if (nativeAndroid && active) {
 			void refreshPermissions();
 		}
 	});
@@ -608,9 +623,9 @@
 				{/if}
 
 				<!-- Saved Locations -->
-				<div class="paper-card-sm p-3.5 bg-surface-muted space-y-2.5">
-					<div class="flex items-center justify-between gap-2">
-						<p class="text-[13px] font-extrabold text-ink">
+				<div class="paper-card-sm bg-surface-muted overflow-hidden">
+					<div class="px-3.5 py-3 flex items-center justify-between gap-2">
+						<p class="text-[13.5px] font-extrabold text-ink">
 							Locations
 						</p>
 						<button
@@ -624,31 +639,71 @@
 					</div>
 
 					{#if locationsLoading}
-						<p class="text-xs text-ink-muted">Loading locations…</p>
+						<p class="px-3.5 py-3 border-t border-dashed border-edge-subtle text-xs text-ink-muted">Loading locations…</p>
 					{:else if locationsError}
-						<p class="text-xs font-bold text-absent-text">{locationsError}</p>
+						<p class="px-3.5 py-3 border-t border-dashed border-edge-subtle text-xs font-bold text-absent-text">{locationsError}</p>
 					{:else if allZones.length === 0}
-						<p class="text-xs text-ink-muted">
+						<p class="px-3.5 py-3 border-t border-dashed border-edge-subtle text-xs text-ink-muted">
 							No locations added yet. Tap <strong>Add</strong> to save a classroom or campus zone.
 						</p>
 					{:else}
-						<div class="space-y-1.5">
+						<div>
 							{#each allZones as zone (zone.id)}
-								<div
-									class="rounded-xl border border-edge-subtle bg-surface overflow-hidden"
-								>
-									<div class="flex items-center justify-between gap-2 px-2.5 py-2">
-										<div class="min-w-0">
-											<p class="text-[13px] font-bold text-ink truncate flex items-center gap-1.5">
-												<span>{zone.name}</span>
-												{#if zone.isPreset}
-													<span
-														class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-surface-muted border border-edge-subtle text-[10.5px] font-extrabold text-ink-muted"
+								{@const isExpanded = previewZone?.id === zone.id}
+								<div class="border-t border-dashed border-edge-subtle">
+									<div
+										class="flex items-center gap-1.5 px-3.5 py-2.5 transition-colors hover:bg-surface-muted-hover"
+									>
+										<button
+											type="button"
+											onclick={() =>
+												(previewZoneId = isExpanded ? null : zone.id)}
+											aria-expanded={isExpanded}
+											class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer"
+										>
+											<span class="text-[13px] font-bold text-ink truncate">
+												{zone.name}
+											</span>
+											{#if zone.isPreset}
+												<span
+													class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-surface border border-edge-subtle text-[10.5px] font-extrabold text-ink-muted shrink-0"
+												>
+													<Lock class="w-2.5 h-2.5" /> NITT
+												</span>
+											{/if}
+										</button>
+
+										{#if zone.editable || zone.deletable}
+											<div class="flex items-center gap-1 shrink-0">
+												{#if zone.editable}
+													<button
+														type="button"
+														onclick={() => openEditZone(zone)}
+														class="p-1.5 rounded-lg text-ink-secondary hover:bg-surface-subtle-hover"
+														aria-label="Edit {zone.name}"
 													>
-														<Lock class="w-2.5 h-2.5" /> NITT
-													</span>
+														<Pencil class="w-3.5 h-3.5" />
+													</button>
 												{/if}
-											</p>
+												{#if zone.deletable}
+													<button
+														type="button"
+														onclick={() => void handleDeleteZone(zone)}
+														class="p-1.5 rounded-lg text-absent-text hover:bg-absent-subtle"
+														aria-label="Delete {zone.name}"
+													>
+														<Trash2 class="w-3.5 h-3.5" />
+													</button>
+												{/if}
+											</div>
+										{/if}
+									</div>
+
+									{#if isExpanded}
+										<div
+											transition:slide={{ duration: 150, easing: cubicOut }}
+											class="px-3.5 pb-3.5 space-y-1.5"
+										>
 											<p class="text-[11px] font-mono-num text-ink-muted">
 												{#if zone.polygon && zone.polygon.length >= 3}
 													Boundary • {zone.polygon.length} corners
@@ -656,48 +711,6 @@
 													{zone.latitude.toFixed(4)}, {zone.longitude.toFixed(4)} • {zone.radiusMeters}m
 												{/if}
 											</p>
-										</div>
-
-										<div class="flex items-center gap-1 shrink-0">
-											<button
-												type="button"
-												onclick={() =>
-													(previewZoneId =
-														previewZoneId === zone.id ? null : zone.id)}
-												class="p-1.5 rounded-lg transition-colors {previewZoneId ===
-												zone.id
-													? 'bg-present text-ink'
-													: 'text-ink-secondary hover:bg-surface-subtle-hover'}"
-												aria-label="View {zone.name} on map"
-												title="View on map"
-											>
-												<Eye class="w-3.5 h-3.5" />
-											</button>
-											{#if zone.editable}
-												<button
-													type="button"
-													onclick={() => openEditZone(zone)}
-													class="p-1.5 rounded-lg text-ink-secondary hover:bg-surface-subtle-hover"
-													aria-label="Edit {zone.name}"
-												>
-													<Pencil class="w-3.5 h-3.5" />
-												</button>
-											{/if}
-											{#if zone.deletable}
-												<button
-													type="button"
-													onclick={() => void handleDeleteZone(zone)}
-													class="p-1.5 rounded-lg text-absent-text hover:bg-absent-subtle"
-													aria-label="Delete {zone.name}"
-												>
-													<Trash2 class="w-3.5 h-3.5" />
-												</button>
-											{/if}
-										</div>
-									</div>
-
-									{#if previewZone && previewZone.id === zone.id}
-										<div class="p-2 pt-0">
 											<LocationZoneMapEditor
 												readonly={true}
 												mode={zone.polygon && zone.polygon.length >= 3
@@ -718,10 +731,11 @@
 					{/if}
 
 					{#if showZoneForm}
-						<form
-							onsubmit={handleSaveZone}
-							class="p-3 rounded-xl border border-edge bg-surface-raised space-y-2.5"
-						>
+						<div class="p-3.5 border-t border-dashed border-edge-subtle">
+							<form
+								onsubmit={handleSaveZone}
+								class="p-3 rounded-xl border border-edge bg-surface-raised space-y-2.5"
+							>
 							<div class="flex items-center justify-between gap-2">
 								<p class="text-xs font-extrabold text-ink">
 									{editingZoneId ? "Edit Location" : "New Location"}
@@ -1007,47 +1021,60 @@
 									Save Location
 								</button>
 							</div>
-						</form>
+							</form>
+						</div>
 					{/if}
 				</div>
 
 				<!-- Subject -> Locations assignment -->
 				{#if visibleCourses.length > 0 && allZones.length > 0}
-					<div class="paper-card-sm p-3.5 bg-surface-muted space-y-2.5">
-						<div>
-							<p class="text-[13px] font-extrabold text-ink">
+					<div class="paper-card-sm bg-surface-muted overflow-hidden">
+						<button
+							type="button"
+							onclick={() => (showSubjectLocations = !showSubjectLocations)}
+							aria-expanded={showSubjectLocations}
+							class="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left transition-colors hover:bg-surface-muted-hover cursor-pointer"
+						>
+							<span class="text-[13.5px] font-extrabold text-ink">
 								Subject Locations
-							</p>
-							<p class="text-[11.5px] text-ink-muted mt-0.5">
-								Select one or more locations per subject. Subjects with none are skipped.
-							</p>
-						</div>
+							</span>
+							<ChevronDown
+								class="w-4 h-4 text-ink-muted shrink-0 transition-transform duration-150 {showSubjectLocations
+									? 'rotate-180'
+									: ''}"
+							/>
+						</button>
 
-						<div class="space-y-2">
-							{#each visibleCourses as course (course.id)}
-								{@const selectedIds = courseZoneMap[course.id] ?? []}
-								<div class="p-2.5 rounded-xl border border-edge-subtle bg-surface space-y-1.5">
-									<p class="text-[12.5px] font-extrabold text-ink truncate">
-										{course.name}
-									</p>
-									<div class="flex flex-wrap gap-1.5">
-										{#each allZones as zone (zone.id)}
-											{@const selected = selectedIds.includes(zone.id)}
-											<button
-												type="button"
-												aria-pressed={selected}
-												onclick={() => toggleCourseZone(course.id, zone.id)}
-												class="px-2.5 py-1 rounded-lg border text-[11.5px] font-bold transition-colors cursor-pointer {selected
-													? 'bg-present border-edge text-ink'
-													: 'bg-surface-muted border-edge-subtle text-ink-muted hover:text-ink'}"
-											>
-												{zone.name}
-											</button>
-										{/each}
+						{#if showSubjectLocations}
+							<div transition:slide={{ duration: 150, easing: cubicOut }}>
+								<p class="px-3.5 pb-2.5 text-[11.5px] text-ink-muted">
+									Select one or more locations per subject. Subjects with none are skipped.
+								</p>
+								{#each visibleCourses as course (course.id)}
+									{@const selectedIds = courseZoneMap[course.id] ?? []}
+									<div class="px-3.5 py-2.5 border-t border-dashed border-edge-subtle space-y-1.5">
+										<p class="text-[13px] font-bold text-ink truncate">
+											{course.name}
+										</p>
+										<div class="flex flex-wrap gap-1.5">
+											{#each allZones as zone (zone.id)}
+												{@const selected = selectedIds.includes(zone.id)}
+												<button
+													type="button"
+													aria-pressed={selected}
+													onclick={() => toggleCourseZone(course.id, zone.id)}
+													class="px-2.5 py-1 rounded-lg border text-[11.5px] font-bold transition-colors cursor-pointer {selected
+														? 'bg-present border-edge text-ink'
+														: 'bg-surface border-edge-subtle text-ink-muted hover:text-ink'}"
+												>
+													{zone.name}
+												</button>
+											{/each}
+										</div>
 									</div>
-								</div>
-							{/each}
-						</div>
+								{/each}
+							</div>
+						{/if}
 					</div>
 				{/if}
 

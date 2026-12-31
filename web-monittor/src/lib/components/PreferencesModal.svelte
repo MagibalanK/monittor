@@ -62,6 +62,7 @@
 		locationsError = null,
 		historyModalOpen = false,
 		embedded = false,
+		active = true,
 		onEnsureLocations,
 		onCreateLocationZone,
 		onUpdateLocationZone,
@@ -82,6 +83,7 @@
 		locationsError?: string | null;
 		historyModalOpen?: boolean;
 		embedded?: boolean;
+		active?: boolean;
 		onEnsureLocations?: () => void;
 		onCreateLocationZone?: (input: LocationZoneInput) => void;
 		onUpdateLocationZone?: (zoneId: string, input: LocationZoneInput) => void;
@@ -570,6 +572,7 @@
 				{courseZoneMap}
 				{locationsLoading}
 				{locationsError}
+				{active}
 				onZoneFormOpenChange={(open) => (zoneFormOpen = open)}
 				{onEnsureLocations}
 				{onPersist}
@@ -642,7 +645,7 @@
 {/snippet}
 
 {#if embedded}
-	<section class="space-y-4">
+	<section class="space-y-4 w-full max-w-xl mx-auto">
 		<div class="flex items-center justify-between gap-2 px-0.5">
 			<h2 class="text-lg font-extrabold tracking-tight text-ink leading-tight">
 				Settings

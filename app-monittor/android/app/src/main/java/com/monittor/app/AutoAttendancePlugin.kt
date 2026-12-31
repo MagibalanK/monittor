@@ -150,11 +150,28 @@ class AutoAttendancePlugin : Plugin() {
 
     @PluginMethod
     fun openBatteryOptimizationSettings(call: PluginCall) {
-        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
+            call.resolve()
+            return
         }
-        context.startActivity(intent)
-        call.resolve()
+        val pkgUri = Uri.fromParts("package", context.packageName, null)
+        val candidates = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(intent)
+                call.resolve()
+                return
+            } catch (_: Exception) {
+                // Fall back to the next settings screen on OEMs that block direct prompts
+            }
+        }
+        call.reject("Could not open battery optimization settings.")
     }
 
     @SuppressLint("MissingPermission")

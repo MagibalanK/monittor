@@ -166,15 +166,19 @@ export function computeBlobGeometry(
 }
 
 /**
- * Exact horizontal position inside a flex row of `tabCount` equal `flex-1`
- * buttons separated by Tailwind `gap-1` (0.25rem).
+ * Exact position along the main axis inside a flex row/column of `tabCount`
+ * equal buttons separated by Tailwind `gap-1` (0.25rem).
  */
 export function formatBlobStyle(
 	geometry: BlobGeometry,
 	tabCount: number,
+	orientation: "horizontal" | "vertical" = "horizontal",
 ): string {
 	const count = Math.max(1, tabCount);
-	const leftFrac = geometry.left / count;
-	const rightFrac = (count - 1 - geometry.right) / count;
-	return `left: calc((100% + 0.25rem) * ${leftFrac.toFixed(5)}); right: calc((100% + 0.25rem) * ${rightFrac.toFixed(5)}); transform: scaleY(${geometry.scaleY.toFixed(4)});`;
+	const startFrac = geometry.left / count;
+	const endFrac = (count - 1 - geometry.right) / count;
+	if (orientation === "vertical") {
+		return `top: calc((100% + 0.25rem) * ${startFrac.toFixed(5)}); bottom: calc((100% + 0.25rem) * ${endFrac.toFixed(5)}); transform: scaleX(${geometry.scaleY.toFixed(4)});`;
+	}
+	return `left: calc((100% + 0.25rem) * ${startFrac.toFixed(5)}); right: calc((100% + 0.25rem) * ${endFrac.toFixed(5)}); transform: scaleY(${geometry.scaleY.toFixed(4)});`;
 }

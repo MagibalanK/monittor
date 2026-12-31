@@ -99,14 +99,14 @@
 		type="button"
 		disabled={!$hapticsPreferences.enabled}
 		onclick={openStrengthModal}
-		class="w-full px-3.5 py-3 border-t border-dashed border-edge-subtle text-left transition-colors {$hapticsPreferences.enabled
+		class="w-full px-3.5 py-3 border-t border-dashed border-edge-subtle flex items-center justify-between gap-3 text-left transition-colors {$hapticsPreferences.enabled
 			? 'hover:bg-surface-muted-hover cursor-pointer'
 			: 'opacity-45 cursor-not-allowed'}"
 	>
-		<p class="text-[13.5px] font-extrabold text-ink">Vibration strength</p>
-		<p class="text-[12.5px] font-mono-num text-ink-muted mt-0.5">
+		<span class="text-[13.5px] font-extrabold text-ink">Vibration strength</span>
+		<span class="text-[12.5px] font-mono-num text-ink-muted shrink-0">
 			{$hapticsPreferences.durationMs} ms
-		</p>
+		</span>
 	</button>
 </div>
 

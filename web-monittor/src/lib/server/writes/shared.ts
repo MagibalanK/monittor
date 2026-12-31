@@ -21,7 +21,11 @@ export interface WriteContext {
 	userId: string;
 	executor?: Executor;
 	/** Saved Preferences used when a payload omits a default. */
-	defaults?: { defaultThreshold: number; defaultOdIsPresent: boolean };
+	defaults?: {
+		defaultThreshold: number;
+		defaultOdIsPresent: boolean;
+		defaultLocationPresetKey?: string | null;
+	};
 	/** Forward Activity to persist atomically with this write's domain rows. */
 	activity?: UndoableActivity;
 }

@@ -8,6 +8,9 @@ const isMobileBuild = process.env.BUILD_TARGET === 'mobile';
 const config = {
 	preprocess: vitePreprocess(),
 	kit: {
+		csrf: {
+			trustedOrigins: ['https://localhost', 'http://localhost', 'capacitor://localhost']
+		},
 		adapter: isMobileBuild
 			? adapterStatic({
 					pages: 'build-mobile',

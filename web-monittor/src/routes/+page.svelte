@@ -14,6 +14,10 @@
 		scheduleNativeTodayWidgetSync,
 	} from "$lib/mobile/widgetSync";
 	import { listenAppResume } from "$lib/mobile/nativeChrome";
+	import {
+		hasCompletedAndroidOnboarding,
+		markAndroidOnboardingCompleted,
+	} from "$lib/mobile/onboarding";
 	import { isNativeAndroid } from "$lib/mobile/platform";
 	import { scheduleNativeAutoAttendanceSync } from "$lib/mobile/syncHelper";
 	import type { PageData } from "./$types";
@@ -66,6 +70,7 @@
 	import { getJumpSteps } from "$lib/activities/timeline";
 	import ActivityToast from "$lib/components/ActivityToast.svelte";
 	import AddHolidaysModal from "$lib/components/AddHolidaysModal.svelte";
+	import AndroidOnboarding from "$lib/components/AndroidOnboarding.svelte";
 	import AttendanceDonut from "$lib/components/AttendanceDonut.svelte";
 	import BottomNavBar from "$lib/components/BottomNavBar.svelte";
 	import CourseDetailModal from "$lib/components/CourseDetailModal.svelte";
@@ -199,10 +204,7 @@
 	let localCommitVersion = 0;
 	let applyingServerDashboard = false;
 
-	let showPreferencesModal = $state(false);
 	let showNotesModal = $state(false);
-	let showSemesterModal = $state(false);
-	let semesterModalInitialCreate = $state(false);
 	let semesterModalInitialMode = $state<"create" | "join">("create");
 	let showCourseFormModal = $state(false);
 	let showImportCoursesModal = $state(false);
@@ -215,6 +217,16 @@
 	let showDateSelector = $state(false);
 	let showTimetableWeekends = $state(false);
 	let undoingToday = $state(false);
+	let showAndroidOnboarding = $state(
+		untrack(
+			() => isNativeAndroid() && !hasCompletedAndroidOnboarding(userId),
+		),
+	);
+
+	function handleFinishAndroidOnboarding() {
+		markAndroidOnboardingCompleted(userId);
+		showAndroidOnboarding = false;
+	}
 
 	function clearCutoff() {
 		cutoffDate = null;
@@ -317,9 +329,7 @@
 		getPendingSaveCount: () => $saveStatus.pendingCount,
 		getLocalCommitVersion: () => localCommitVersion,
 		isAnyModalOpen: () =>
-			showPreferencesModal ||
 			showNotesModal ||
-			showSemesterModal ||
 			showCourseFormModal ||
 			showImportCoursesModal ||
 			showAddHolidaysModal ||
@@ -600,13 +610,7 @@
 		if (isNativeAndroid()) {
 			scheduleNativeAutoAttendanceSync(300);
 			return listenAppResume(() => {
-				if (
-					!dashboardReady ||
-					!activeSemesterId ||
-					showCourseFormModal ||
-					showSemesterModal ||
-					showPreferencesModal
-				) {
+				if (!dashboardReady || !activeSemesterId || showCourseFormModal) {
 					return;
 				}
 				const semId = activeSemesterId;
@@ -706,9 +710,8 @@
 
 	$effect(() => {
 		setModalBlocked(
-			showPreferencesModal ||
+			showAndroidOnboarding ||
 				showNotesModal ||
-				showSemesterModal ||
 				showCourseFormModal ||
 				showImportCoursesModal ||
 				showAddHolidaysModal ||
@@ -1099,6 +1102,14 @@
 					}),
 				{ recordedByPersist: true },
 			);
+
+			const defaultZoneId = locationPresets[0]?.id ?? locationZones[0]?.id ?? null;
+			if (locationsLoaded && defaultZoneId) {
+				activities.patchLocations(locationZones, {
+					...courseZoneMap,
+					[courseId]: [defaultZoneId],
+				});
+			}
 		}
 	}
 
@@ -1149,6 +1160,14 @@
 				}),
 			{ recordedByPersist: true },
 		);
+		const defaultZoneId = locationPresets[0]?.id ?? locationZones[0]?.id ?? null;
+		if (locationsLoaded && defaultZoneId) {
+			const nextCourseZoneMap = { ...courseZoneMap };
+			for (const course of courses) {
+				nextCourseZoneMap[course.id] = [defaultZoneId];
+			}
+			activities.patchLocations(locationZones, nextCourseZoneMap);
+		}
 		showImportCoursesModal = false;
 		if (shouldSaveTimetableImage && timetableImage) {
 			void uploadTimetableImageApi(semesterId, timetableImage)
@@ -1262,6 +1281,7 @@
 				}),
 			{ recordedByPersist: true },
 		);
+		selectNavTab("home");
 	}
 
 	function handleUpdateSemester(
@@ -1482,7 +1502,7 @@
 		navDragOriginTab ? navTabs.indexOf(navDragOriginTab) : activeNavIndex,
 	);
 	const showCutoffNotch = $derived(
-		!showBottomNav || activeNavTab === "home" || activeNavTab === "timetable",
+		activeNavTab === "home" || activeNavTab === "timetable",
 	);
 
 	$effect(() => {
@@ -1515,25 +1535,16 @@
 	}
 
 	function openSemestersView(create = false, mode: "create" | "join" = "create") {
-		semesterModalInitialCreate = create;
 		semesterModalInitialMode = mode;
-		if (showBottomNav) {
-			if (create) {
-				openSemestersAddSeq += 1;
-				openSemestersAddRequest = { seq: openSemestersAddSeq, mode };
-			}
-			selectNavTab("semesters");
-		} else {
-			showSemesterModal = true;
+		if (create) {
+			openSemestersAddSeq += 1;
+			openSemestersAddRequest = { seq: openSemestersAddSeq, mode };
 		}
+		selectNavTab("semesters");
 	}
 
 	function openPreferencesView() {
-		if (showBottomNav) {
-			selectNavTab("settings");
-		} else {
-			showPreferencesModal = true;
-		}
+		selectNavTab("settings");
 	}
 
 	function handleNavDragStart() {
@@ -1612,7 +1623,7 @@
 	}
 
 	$effect(() => {
-		if (!showBottomNav || !dashboardReady || activeNavTab !== "stats") {
+		if (!dashboardReady || activeNavTab !== "stats") {
 			return;
 		}
 		if (!activeSemester?.isShared) {
@@ -1629,12 +1640,9 @@
 	});
 
 	$effect(() => {
-		const settingsVisible = showBottomNav
-			? activeNavTab === "settings"
-			: showPreferencesModal;
 		if (
 			dashboardReady &&
-			settingsVisible &&
+			activeNavTab === "settings" &&
 			!locationsLoaded &&
 			$saveStatus.pendingCount === 0
 		) {
@@ -1659,23 +1667,24 @@
 	});
 
 	function applyPendingNativeNavTab() {
-		if (!isNativeAndroid() || !dashboardReady || !showBottomNav) return;
+		if (!isNativeAndroid() || !dashboardReady) return;
 		void consumePendingNativeNavTab().then((tab) => {
-			if ((tab === "timetable" || tab === "home") && showBottomNav) {
+			if (tab === "timetable" || tab === "home") {
 				selectNavTab(tab);
 			}
 		});
 	}
 
 	$effect(() => {
-		if (isNativeAndroid() && dashboardReady && showBottomNav) {
+		if (isNativeAndroid() && dashboardReady) {
 			untrack(() => applyPendingNativeNavTab());
 		}
 	});
 
 	onMount(() => {
 		const onNativeBack = (event: Event) => {
-			if (showBottomNav && activeNavTab !== "home") {
+			if (showAndroidOnboarding) return;
+			if (activeNavTab !== "home") {
 				event.preventDefault();
 				selectNavTab("home");
 			}
@@ -1941,15 +1950,24 @@
 				{/each}
 			</svg>
 
-			<p class="text-sm font-medium text-ink-muted">
-				{#if rawCourses.length > 0}
+			{#if rawCourses.length > 0}
+				<p class="text-sm font-medium text-ink-muted">
 					All courses in this semester are hidden
-				{:else if isSemesterOwner(activeSemester)}
-					Now lets add your courses
-				{:else}
+				</p>
+			{:else if isSemesterOwner(activeSemester)}
+				<div class="space-y-1">
+					<p class="text-sm font-medium text-ink-muted">
+						Now lets add your courses to
+					</p>
+					<p class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink leading-tight">
+						{activeSemester.name}
+					</p>
+				</div>
+			{:else}
+				<p class="text-sm font-medium text-ink-muted">
 					No courses in this semester yet
-				{/if}
-			</p>
+				</p>
+			{/if}
 
 			{#if rawCourses.length > 0}
 				<div class="mt-1 flex flex-wrap items-center justify-center gap-2.5">
@@ -2078,9 +2096,9 @@
 		isAdmin={mobileIsAdmin}
 		hasSharedSemester={semesters.some((s) => Boolean(s.isShared))}
 		canManageCourses={isSemesterOwner(activeSemester)}
-		hideNavLinks={showBottomNav}
+		hideNavLinks={true}
 		cutoffDate={showCutoffNotch ? cutoffDate : null}
-		onGoHome={showBottomNav ? () => selectNavTab("home") : undefined}
+		onGoHome={() => selectNavTab("home")}
 		onResetCutoff={clearCutoff}
 		onJumpToCutoff={handleJumpToDate}
 		onUndo={handleUndo}
@@ -2108,24 +2126,15 @@
 	/>
 
 	<main
-		class={showBottomNav
-			? "w-full pt-4 flex-1 flex flex-col"
-			: `w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex-1 ${
-					dashboardReady && (!activeSemester || view.courses.length === 0)
-						? "flex flex-col"
-						: "space-y-5 pb-6"
-				}`}
+		class="w-full pt-4 flex-1 flex flex-col"
+		class:desktop-side-nav-pad={!showBottomNav}
 	>
-		{#if showBottomNav}
-			<div class="w-full max-w-6xl mx-auto px-4 sm:px-6">
-				<PwaInstallBanner />
-			</div>
-		{:else}
+		<div class="w-full max-w-6xl mx-auto px-4 sm:px-6">
 			<PwaInstallBanner />
-		{/if}
+		</div>
 
 		{#if dashboardError}
-			<div class={showBottomNav ? "w-full max-w-6xl mx-auto px-4 sm:px-6" : ""}>
+			<div class="w-full max-w-6xl mx-auto px-4 sm:px-6">
 				<div class="paper-card p-6 text-center space-y-3 my-4">
 					<p class="text-sm font-extrabold text-ink">
 						Couldn't load your dashboard
@@ -2143,10 +2152,10 @@
 				</div>
 			</div>
 		{:else if !dashboardReady}
-			<div class={showBottomNav ? "w-full max-w-6xl mx-auto px-4 sm:px-6" : ""}>
+			<div class="w-full max-w-6xl mx-auto px-4 sm:px-6">
 				<DashboardSkeleton />
 			</div>
-		{:else if showBottomNav}
+		{:else}
 			<div
 				bind:this={navDragViewportEl}
 				class="tab-pager-viewport overflow-x-clip w-full flex-1 flex flex-col"
@@ -2192,6 +2201,7 @@
 						>
 							<div
 								class="bottom-nav-slide-pad w-full max-w-6xl mx-auto px-4 sm:px-6 flex-1 flex flex-col"
+								class:compact={showBottomNav}
 							>
 								{#if tab === "home"}
 									{#if !activeSemester}
@@ -2243,6 +2253,7 @@
 									<div class="flex-1 flex flex-col gap-6">
 										<PreferencesModal
 											embedded
+											active={activeNavTab === "settings"}
 											courses={view.courses}
 											{locationPresets}
 											customZones={locationZones}
@@ -2289,24 +2300,13 @@
 					{/each}
 				</div>
 			</div>
-		{:else if !activeSemester}
-			{@render emptySemesterState("desktop")}
-		{:else if view.courses.length === 0}
-			{@render emptyCoursesState("desktop")}
-		{:else}
-			{@render todayClassesBlock()}
-			{@render attendanceOverviewBlock()}
-			{@render timetableBlock()}
-			{@render timetableImageBlock()}
 		{/if}
 	</main>
-
-	{#if !showBottomNav}
-		<div class="w-full max-w-6xl mx-auto px-4 sm:px-6 mt-auto">
-			{@render appFooter()}
-		</div>
-	{/if}
 </div>
+
+{#if showAndroidOnboarding}
+	<AndroidOnboarding onFinish={handleFinishAndroidOnboarding} />
+{/if}
 
 {#if showUndoTodayConfirm}
 	<UndoTodayConfirmModal
@@ -2338,10 +2338,11 @@
 	/>
 {/if}
 
-{#if showBottomNav && dashboardReady}
+{#if dashboardReady}
 	<BottomNavBar
 		activeTab={activeNavTab}
 		showStats={showStatsTab}
+		orientation={showBottomNav ? "horizontal" : "vertical"}
 		onSelect={selectNavTab}
 	/>
 {/if}
@@ -2433,53 +2434,17 @@
 	/>
 {/if}
 
-{#if !showBottomNav && showPreferencesModal}
-	<PreferencesModal
-		courses={view.courses}
-		{locationPresets}
-		customZones={locationZones}
-		{courseZoneMap}
-		{locationsLoading}
-		{locationsError}
-		historyModalOpen={showUndoHistoryModal}
-		onEnsureLocations={() => void ensureLocationsLoaded()}
-		onCreateLocationZone={handleCreateLocationZone}
-		onUpdateLocationZone={handleUpdateLocationZone}
-		onDeleteLocationZone={handleDeleteLocationZone}
-		onToggleCourseZone={handleToggleCourseZone}
-		onUndoActivity={handleUndoActivity}
-		onRedoActivity={handleRedoActivity}
-		onOpenHistory={() => (showUndoHistoryModal = true)}
-		onClose={() => (showPreferencesModal = false)}
-		onPersist={handlePersistPreferences}
-		onDeleteAccount={handleDeleteAccount}
-	/>
-{/if}
-
-{#if !showBottomNav && showSemesterModal}
-	<SemesterModal
-		{semesters}
-		{activeSemester}
-		{todayIso}
-		initialShowCreate={semesterModalInitialCreate}
-		initialAddMode={semesterModalInitialMode}
-		onClose={() => {
-			showSemesterModal = false;
-			semesterModalInitialCreate = false;
-			semesterModalInitialMode = "create";
-		}}
-		onCreate={handleCreateSemester}
-		onJoin={handleJoinSemester}
-		onUpdate={handleUpdateSemester}
-		onActivate={handleActivateSemester}
-		onDelete={handleDeleteSemester}
-		onDuplicate={handleDuplicateSemester}
-		onShareStateChange={handleShareStateChange}
-		onToggleCourseHidden={handleToggleCourseHidden}
-	/>
-{/if}
-
 <style>
+	.desktop-side-nav-pad {
+		padding-left: 5.25rem;
+	}
+
+	@media (min-width: 1320px) {
+		.desktop-side-nav-pad {
+			padding-left: 0;
+		}
+	}
+
 	.tab-pager-slide.is-hidden {
 		height: 0;
 		align-self: flex-start;
@@ -2497,6 +2462,10 @@
 	}
 
 	.bottom-nav-slide-pad {
+		padding-bottom: 1.5rem;
+	}
+
+	.bottom-nav-slide-pad.compact {
 		padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 	}
 
